@@ -1597,6 +1597,7 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
         args = {
             "description": str(params.get("description") or params.get("text") or ""),
             "selector": str(params.get("selector") or ""),
+            "confirmed": bool(params.get("confirmed", False)),
         }
     elif action in ("smart_type", "type"):
         operation = "type"
@@ -1680,6 +1681,12 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
         return outcome.done(
             "browser_control", operation="list_tabs",
             tabs=outcome.untrusted("browser tabs", str(result.get("tabs") or [])),
+        )
+    if operation == "press":
+        return outcome.unverified(
+            "browser_control",
+            "the key event was delivered, but the resulting page action has not been verified",
+            operation="press", key=result.get("key", ""),
         )
     if action in ("smart_type", "type"):
         if result.get("verified"):
@@ -1998,7 +2005,7 @@ TOOL = {
             },
             "confirmed": {
                 "type": "BOOLEAN",
-                "description": "For Enter on a POST form, true only after the user explicitly approved the submission"
+                "description": "For a browser submit, send, publish, delete, share or Enter on a POST form, true only after the user explicitly approved that exact action"
             },
             "tab_id": {
                 "type": "INTEGER",
