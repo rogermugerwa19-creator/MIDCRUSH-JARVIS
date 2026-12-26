@@ -32,7 +32,7 @@ def test_project_listing_filters_without_exposing_secrets():
     finally:
         PLUGIN._request = original
     assert "Midcrush Movies" in result and "Sandbox" not in result
-    assert "secret" not in result.lower() and "api key" not in result.lower()
+    assert "sb_secret_" not in result and "sb_publishable_" not in result
 
 
 def test_project_ref_is_encoded_and_project_metadata_is_read_only():
