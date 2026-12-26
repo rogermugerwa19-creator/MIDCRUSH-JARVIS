@@ -90,10 +90,15 @@ def _list() -> str:
     files = _notes()
     if not files:
         return "The Notes Vault is empty."
-    return "Saved notes:\n" + "\n".join(
-        f"- {path.stem.replace('-', ' ')}"
-        for path in files[:100]
-    )
+    titles = []
+    for path in files[:100]:
+        try:
+            first_line = path.read_text(encoding="utf-8").splitlines()[0]
+            title = first_line[2:].strip() if first_line.startswith("# ") else path.stem
+        except (OSError, IndexError):
+            title = path.stem
+        titles.append(f"- {title}")
+    return "Saved notes:\n" + "\n".join(titles)
 
 
 def _search(query: str) -> str:
