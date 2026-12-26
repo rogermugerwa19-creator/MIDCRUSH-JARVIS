@@ -211,6 +211,7 @@ class TaskEngine:
             "id": tid, "agent": prof.name, "title": _title(title or text), "task": text,
             "origin": origin, "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
             "status": "scheduled" if not_before > now else "queued",
+            "priority": "normal",
             "created": now, "started": 0.0, "finished": 0.0, "not_before": not_before,
             "budget": {"minutes": minutes, "rounds": rounds},
             "used": {"rounds": 0, "seconds": 0.0},
@@ -247,6 +248,19 @@ class TaskEngine:
             self._wake.set()
             return True
         self._finish(tid, "cancelled")
+        return True
+
+    def set_priority(self, tid: str, priority: str) -> bool:
+        """Set queue priority for a task waiting to run or currently paused."""
+        value = str(priority or "").strip().lower()
+        if value not in {"low", "normal", "high"}:
+            return False
+        task = self.store.get(tid)
+        if not task or task.get("status") not in ("queued", "scheduled", "waiting_quota", "paused"):
+            return False
+        self.store.update(tid, priority=value)
+        self._event(tid, "state", f"priority set to {value}")
+        self._wake.set()
         return True
 
     def pause(self, tid: str) -> bool:
@@ -303,7 +317,14 @@ class TaskEngine:
         now = self._clock()
         with self._lock:
             self._workers = {k: v for k, v in self._workers.items() if v.is_alive()}
-            for t in self.store.all():
+            queued = sorted(
+                self.store.all(),
+                key=lambda task: (
+                    {"high": 0, "normal": 1, "low": 2}.get(task.get("priority", "normal"), 1),
+                    float(task.get("created") or 0),
+                ),
+            )
+            for t in queued:
                 if len(self._workers) >= self.max_parallel:
                     return
                 if t["status"] not in ("queued", "scheduled", "waiting_quota") or t["id"] in self._workers:
