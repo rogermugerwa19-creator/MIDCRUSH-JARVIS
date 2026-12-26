@@ -3223,6 +3223,7 @@ class MainWindow(QMainWindow):
         ov.background_requested.connect(self._queue_workspace_research)
         ov.background_status_requested.connect(self._check_workspace_research)
         ov.background_cancel_requested.connect(self._cancel_workspace_research)
+        ov.background_action_requested.connect(self._control_workspace_research)
         self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
         self._workspace_overlay = ov
 
@@ -3313,7 +3314,9 @@ class MainWindow(QMainWindow):
         overlay = getattr(self, "_workspace_overlay", None)
         try:
             from core.tasks.desktop import workspace_tasks
-            tasks = workspace_tasks(10, player=self)
+            tasks = workspace_tasks(20, player=self)
+            if overlay is not None:
+                overlay.set_background_tasks(tasks)
             if not tasks:
                 message = "BACKGROUND RESEARCH — no Workspace background tasks found."
             else:
@@ -3336,6 +3339,24 @@ class MainWindow(QMainWindow):
             message = f"STATUS UNAVAILABLE — {str(exc)[:140]}"
         if overlay is not None:
             overlay.status_updated.emit(message)
+
+    def _control_workspace_research(self, action: str, task_id: str):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import control_workspace_task
+            ok = control_workspace_task(task_id, action, player=self)
+            if ok:
+                message = f"{action.upper()} REQUESTED — {task_id}. Refresh the list to verify its new state."
+                self._log.append_log(
+                    f"WORKSPACE: {action.title()} requested for selected background task {task_id}."
+                )
+            else:
+                message = f"NOT {action.upper()}ED — task is unavailable or no longer supports that action."
+        except Exception as exc:
+            message = f"{action.upper()} FAILED — {str(exc)[:140]}"
+        if overlay is not None:
+            overlay.status_updated.emit(message)
+            self._check_workspace_research()
 
     def _cancel_workspace_research(self):
         overlay = getattr(self, "_workspace_overlay", None)
