@@ -3,6 +3,7 @@ import importlib.util
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 SPEC = importlib.util.spec_from_file_location(
     "send_message_tested", ROOT / "actions" / "send_message.py"
 )
