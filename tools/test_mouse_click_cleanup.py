@@ -22,6 +22,12 @@ class ClickCleanupTests(unittest.TestCase):
             method = getattr(self.fake, name)
             method.reset_mock()
             method.side_effect = None
+        # Patch LazyModule's cache too. Otherwise a previous test may have
+        # resolved the real module and this test could click the real desktop.
+        proxy = screenact.pyautogui
+        previous = object.__getattribute__(proxy, "_module")
+        object.__setattr__(proxy, "_module", self.fake)
+        self.addCleanup(lambda: object.__setattr__(proxy, "_module", previous))
         patcher = patch.dict(sys.modules, {"pyautogui": self.fake})
         patcher.start()
         self.addCleanup(patcher.stop)
