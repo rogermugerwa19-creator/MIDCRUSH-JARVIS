@@ -11,8 +11,8 @@ SPEC.loader.exec_module(PLUGIN)
 
 
 class Response:
-    def __init__(self, data, status=200):
-        self.data, self.status_code = data, status
+    def __init__(self, data, status=200, text=""):
+        self.data, self.status_code, self.text = data, status, text
     def json(self):
         return self.data
     def raise_for_status(self):
@@ -91,20 +91,47 @@ def test_invalid_item_numbers_and_provider_are_rejected():
 
 def test_connector_exposes_only_read_operations_and_secure_fields():
     operations = PLUGIN.PLUGIN["parameters"]["properties"]["operation"]["enum"]
-    assert operations == ["list_repositories", "repo_summary", "list_issues",
-                          "list_pull_requests", "get_issue", "get_pull_request", "search_issues",\n                          "list_branches", "list_commits", "read_file"]
+    assert operations == [
+        "list_repositories", "repo_summary", "list_issues", "list_pull_requests",
+        "get_issue", "get_pull_request", "search_issues", "list_branches",
+        "list_commits", "read_file",
+    ]
     assert all(field.get("secure") for field in PLUGIN.PLUGIN_SETTINGS["fields"]
                if field["key"] in {"gitlab_token", "bitbucket_token"})
+    assert PLUGIN.PLUGIN_SETTINGS["namespace"] == "repository_hub"
     assert "merge" not in operations and "delete" not in operations
-    assert PLUGIN.PLUGIN_SETTINGS["namespace"] == "repository_hub"\n\n\ndef test_repository_file_reader_rejects_path_traversal():\n    for path in ("../secrets.txt", "/etc/passwd", "src/../../secret"):\n        try:\n            PLUGIN._read_file("gitlab", "team", "app", "main", path)\n        except ValueError:\n            continue\n        raise AssertionError(f"accepted unsafe repository path: {path!r}")
+
+
+def test_repository_file_reader_rejects_path_traversal():
+    for path in ("../secrets.txt", "/etc/passwd", "src/../../secret"):
+        try:
+            PLUGIN._read_file("gitlab", "team", "app", "main", path)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted unsafe repository path: {path!r}")
+
+
+def test_branch_listing_formats_results():
+    original = PLUGIN._request
+    PLUGIN._request = lambda provider, path, params=None: [
+        {"name": "main", "default": True, "commit": {"short_id": "abc123"}}
+    ]
+    try:
+        result = PLUGIN._list_branches("gitlab", "team", "app")
+    finally:
+        PLUGIN._request = original
+    assert "GitLab branches" in result and "main" in result and "abc123" in result
 
 
 if __name__ == "__main__":
-    for fn in (test_gitlab_project_path_is_encoded_and_read_only,
-               test_bitbucket_pull_request_list_uses_basic_auth,
-               test_invalid_item_numbers_and_provider_are_rejected,
-               test_connector_exposes_only_read_operations_and_secure_fields,
-               test_repository_file_reader_rejects_path_traversal):
+    for fn in (
+        test_gitlab_project_path_is_encoded_and_read_only,
+        test_bitbucket_pull_request_list_uses_basic_auth,
+        test_invalid_item_numbers_and_provider_are_rejected,
+        test_connector_exposes_only_read_operations_and_secure_fields,
+        test_repository_file_reader_rejects_path_traversal,
+        test_branch_listing_formats_results,
+    ):
         fn()
         print("PASS", fn.__name__)
     print("All repository hub tests passed.")
