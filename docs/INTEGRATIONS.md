@@ -52,6 +52,9 @@ Start JERVIS and open **PLUGINS**. The manager should list:
 
 - \`gmail_control\`
 - \`calendar_control\`
+- \`whatsapp_control\`
+- \`github_control\`
+- \`supabase_control\`
 
 Use the Google Workspace settings section's **CHECK GOOGLE CONNECTION**
 button after authorization. Ask JERVIS to authorize Google Workspace; the
@@ -88,6 +91,51 @@ event belongs elsewhere.
 
 The confirmation banner is intentional. Sending an email or changing a
 calendar is an external action, so a tool call by itself must not approve it.
+
+
+## GitHub (read-only)
+
+GitHub search works with public repositories without a token. For private
+repositories, create a fine-grained personal access token limited to the
+repository or repositories JERVIS needs to read. Give it only:
+
+- **Metadata: Read-only**
+- **Contents: Read-only**
+- **Issues: Read-only**
+
+The plugin can search repositories, read repository metadata, list issues and
+pull requests, and fetch text files. It cannot push commits, change files,
+create issues, or change repository settings. Paste the token into
+**PLUGINS → GitHub → Fine-grained GitHub token**. The plugin settings input
+protects the token locally; leaving it blank preserves the saved token.
+
+GitHub recommends fine-grained tokens because they can be restricted to
+specific repositories and permissions. See
+[Managing personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+and the
+[permissions required for fine-grained tokens](https://docs.github.com/en/rest/authentication/permissions-required-for-fine-grained-personal-access-tokens).
+
+## Supabase (read-only)
+
+Open **PLUGINS → Supabase** and enter the Project URL and a **publishable**
+key beginning with \`sb_publishable_\`. Older projects can use the legacy
+\`anon\` JWT key. The plugin rejects \`sb_secret_\` and legacy
+\`service_role\` keys because they bypass Row Level Security. Supabase says
+publishable keys are appropriate for desktop/CLI clients, while secret keys
+must remain in server-side components. See
+[Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
+and [securing the Data API](https://supabase.com/docs/guides/api/securing-your-api).
+
+The connection test checks the public Auth settings endpoint. It does not use
+the PostgREST OpenAPI root because that endpoint requires an elevated key.
+To preview data, ask JERVIS to select a named table, for example
+\`supabase_control action=select table=movies limit=10\`.
+
+The plugin does not yet sign in through Supabase Auth. It therefore uses the
+publishable/anon role and can see only rows allowed to that role by your table
+grants and Row Level Security policies. It does not write, update, delete, or
+enumerate every table. Enable RLS and grant only the minimum access required
+for the particular table; do not store a service-role or secret key in JERVIS.
 
 ## Personal WhatsApp Web (not WhatsApp Business)
 
