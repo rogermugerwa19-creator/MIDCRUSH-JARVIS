@@ -509,11 +509,11 @@ class PluginManagerOverlay(QWidget):
         ("Gmail", "Email search and drafts"),
         ("Google Calendar", "Events and schedule planning"),
         ("Google Drive", "Search and organise files"),
-        ("Google Sheets", "Read and update spreadsheets"),
-        ("YouTube", "Channel data and uploads"),
-        ("GitHub", "Repositories, issues and pull requests"),
+        ("Google Sheets", "Read spreadsheet ranges"),
+        ("YouTube", "Read channel statistics"),
+        ("GitHub", "Read repositories, issues and pull requests"),
         ("WhatsApp Personal", "Personal WhatsApp Desktop/Web"),
-        ("Telegram", "Personal messaging"),
+        ("Telegram", "Telegram bot integration"),
         ("Discord", "Servers and direct messages"),
     )
 
