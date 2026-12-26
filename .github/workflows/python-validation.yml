@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m py_compile \
             actions/computer_control.py \
+            core/screenact.py \
             actions/browser_control.py \
             plugins/_whatsapp_core.py \
             plugins/whatsapp_control.py \
@@ -38,7 +39,8 @@ jobs:
             plugins/calendar_control.py \
             plugins/github_control.py \
             plugins/supabase_control.py \
-            tests/test_existing_browser_routing.py
+            tests/test_existing_browser_routing.py \
+            tests/test_chrome_foreground_matching.py
 
       - name: Test existing-browser routing
         run: python -m unittest discover -s tests -p "test_*.py"
