@@ -2114,10 +2114,6 @@ TOOL = {
                 "type": "STRING",
                 "description": "Save path for screenshot"
             },
-            "confirmed": {
-                "type": "BOOLEAN",
-                "description": "For a browser submit, send, publish, delete, share or Enter on a POST form, true only after the user explicitly approved that exact action"
-            },
             "tab_id": {
                 "type": "INTEGER",
                 "description": "Tab ID from list_tabs for switch_tab"
