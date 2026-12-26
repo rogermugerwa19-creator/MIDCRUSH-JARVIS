@@ -698,6 +698,22 @@ class WorkspaceOverlay(QWidget):
         intro.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
         lay.addWidget(intro)
 
+        task_heading = QLabel("BACKGROUND WORK")
+        task_heading.setFont(hud_font(9, QFont.Weight.Bold))
+        task_heading.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(task_heading)
+
+        self._workspace_task_box = QWidget()
+        self._workspace_task_layout = QVBoxLayout(self._workspace_task_box)
+        self._workspace_task_layout.setContentsMargins(0, 0, 0, 0)
+        self._workspace_task_layout.setSpacing(4)
+        lay.addWidget(self._workspace_task_box)
+        self._workspace_task_timer = QTimer(self)
+        self._workspace_task_timer.setInterval(4000)
+        self._workspace_task_timer.timeout.connect(self._refresh_background_tasks)
+        self._workspace_task_timer.start()
+        self._refresh_background_tasks()
+
         self._kind = QComboBox()
         self._kind.addItems([
             "General workspace task",
@@ -742,6 +758,88 @@ class WorkspaceOverlay(QWidget):
         run.clicked.connect(self._submit)
         foot.addWidget(run)
         lay.addLayout(foot)
+
+    def _refresh_background_tasks(self):
+        """Show and control durable Workspace jobs without touching chat tasks."""
+        try:
+            from core.tasks import desktop
+            tasks = desktop.workspace_tasks(4)
+        except Exception:
+            tasks = []
+
+        while self._workspace_task_layout.count():
+            item = self._workspace_task_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        if not tasks:
+            empty = QLabel("No background Workspace jobs yet.")
+            empty.setFont(hud_font(8))
+            empty.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+            self._workspace_task_layout.addWidget(empty)
+            return
+
+        for task in tasks:
+            tid = str(task.get("id") or "")
+            status = str(task.get("status") or "unknown")
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(6, 3, 6, 3)
+            row_layout.setSpacing(5)
+
+            title = QLabel(f"{(task.get('title') or 'Workspace task')[:30]} · {status.upper()}")
+            title.setMinimumWidth(120)
+            title.setWordWrap(False)
+            title.setFont(hud_font(8))
+            title.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
+            row_layout.addWidget(title, 1)
+
+            priority = QComboBox()
+            priority.addItems(["low", "normal", "high"])
+            priority.setCurrentText(str(task.get("priority") or "normal"))
+            priority.setFixedWidth(76)
+            priority.setFixedHeight(27)
+            priority.setToolTip("Queue priority")
+            priority.currentTextChanged.connect(
+                lambda value, task_id=tid: self._set_workspace_priority(task_id, value)
+            )
+            row_layout.addWidget(priority)
+
+            if status not in ("done", "failed", "cancelled"):
+                action = "resume" if status == "paused" else "pause"
+                control = QPushButton("RESUME" if action == "resume" else "PAUSE")
+                control.setFixedHeight(27)
+                control.clicked.connect(
+                    lambda _checked=False, task_id=tid, op=action: self._control_workspace_task(task_id, op)
+                )
+                row_layout.addWidget(control)
+
+                cancel = QPushButton("STOP")
+                cancel.setFixedHeight(27)
+                cancel.clicked.connect(
+                    lambda _checked=False, task_id=tid: self._control_workspace_task(task_id, "cancel")
+                )
+                row_layout.addWidget(cancel)
+
+            self._workspace_task_layout.addWidget(row)
+
+    def _control_workspace_task(self, task_id: str, action: str):
+        try:
+            from core.tasks import desktop
+            changed = desktop.control_workspace_task(task_id, action)
+            if not changed:
+                return
+        except Exception as exc:
+            print(f"[WORKSPACE] Could not {action} task: {exc}")
+        self._refresh_background_tasks()
+
+    def _set_workspace_priority(self, task_id: str, priority: str):
+        try:
+            from core.tasks import desktop
+            desktop.set_workspace_task_priority(task_id, priority)
+        except Exception as exc:
+            print(f"[WORKSPACE] Could not change task priority: {exc}")
 
     def _submit(self):
         task = self._task.toPlainText().strip()
