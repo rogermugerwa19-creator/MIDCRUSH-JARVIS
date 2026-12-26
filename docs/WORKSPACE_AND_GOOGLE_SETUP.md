@@ -43,6 +43,7 @@ Only use OAuth credentials from a Google Cloud project you created or trust. Do 
 4. Select **SAVE**. The client secret is stored separately using Windows DPAPI; it is not written to api_keys.json.
 5. Select **CONNECT GOOGLE ACCOUNT**.
 6. Complete Google's sign-in and consent flow in the browser that opens.
+7. After installing an update that adds Gmail sending, reconnect Google Workspace and approve the additional Gmail send permission. Existing tokens do not gain new permissions automatically.
 
 JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windows user under `%LOCALAPPDATA%\MIDCRUSH-JARVIS\credentials`. The token is not committed to GitHub.
 
