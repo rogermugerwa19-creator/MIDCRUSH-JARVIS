@@ -22,12 +22,13 @@ PLUGIN = {
         "properties": {
             "operation": {"type": "STRING", "enum": [
                 "list_projects", "list_repositories", "list_branches",
-                "list_commits", "list_pull_requests"
+                "list_commits", "list_pull_requests", "read_file"
             ]},
             "organization": {"type": "STRING", "description": "Azure DevOps organization name."},
             "project": {"type": "STRING", "description": "Project name or ID."},
             "repo": {"type": "STRING", "description": "Repository name or ID."},
-            "branch": {"type": "STRING", "description": "Optional branch name for commit listing."},
+            "branch": {"type": "STRING", "description": "Branch name for commit listing or file inspection."},
+            "path": {"type": "STRING", "description": "Repository-relative path to a text file, such as src/app.py."},
             "query": {"type": "STRING", "description": "Optional project or repository name filter."},
         },
         "required": ["operation"],
@@ -198,6 +199,54 @@ def _list_pull_requests(org, project, repo):
     )
 
 
+
+def _read_file(org, project, repo, branch, path):
+    """Read one small UTF-8 text file from a selected Azure Repos branch."""
+    p, r = _project(org, project), _repo(org, project, repo)
+    branch = str(branch or "").strip()
+    path = str(path or "").replace("\\\\", "/").strip()
+    parts = path.split("/")
+    if (not branch or len(branch) > 255
+            or any(ch in branch for ch in ("\\r", "\\n", "\\x00"))
+            or not path or len(path) > 1024 or path.startswith("/")
+            or any(part in {"", ".", ".."} for part in parts)):
+        raise ValueError("Provide a branch and safe repository-relative file path.")
+    import requests
+    saved_org, pat = _credentials()
+    if saved_org.casefold() != _org(org).casefold():
+        raise RuntimeError("The requested organization does not match the connected Azure DevOps organization.")
+    token = base64.b64encode((":" + pat).encode("utf-8")).decode("ascii")
+    encoded_path = "/" + "/".join(urllib.parse.quote(part, safe="") for part in parts)
+    url = f"https://dev.azure.com/{urllib.parse.quote(_org(org), safe='')}/{p}/_apis/git/repositories/{r}/items"
+    response = requests.get(
+        url,
+        params={
+            "path": encoded_path,
+            "includeContentMetadata": "true",
+            "download": "true",
+            "versionDescriptor.version": branch.removeprefix("refs/heads/"),
+            "versionDescriptor.versionType": "branch",
+            "api-version": "7.1",
+        },
+        headers={"Authorization": f"Basic {token}", "Accept": "text/plain"},
+        timeout=(8, 20),
+    )
+    if response.status_code == 401:
+        raise RuntimeError("Azure DevOps rejected the PAT. Reconnect with a valid scoped token.")
+    if response.status_code == 403:
+        raise RuntimeError("Azure DevOps denied this file read. Check the PAT's Code: Read scope.")
+    response.raise_for_status()
+    raw = response.content
+    if len(raw) > 128 * 1024:
+        raise ValueError("File is larger than the 128 KB safe inspection limit.")
+    try:
+        content = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise ValueError("Binary or non-UTF-8 files cannot be displayed.") from None
+    if "\\x00" in content:
+        raise ValueError("Binary files cannot be displayed.")
+    return f"File: {project}/{repo}/{path} ({branch})\\n" + content[:16000]
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     operation = str(parameters.get("operation") or "").strip()
     try:
@@ -214,6 +263,9 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _list_commits(org or _credentials()[0], project, repo, parameters.get("branch"))
         if operation == "list_pull_requests":
             return _list_pull_requests(org or _credentials()[0], project, repo)
+        if operation == "read_file":
+            return _read_file(org or _credentials()[0], project, repo,
+                              parameters.get("branch"), parameters.get("path"))
         return "Unknown Azure DevOps operation."
     except Exception as exc:
         return f"Azure DevOps could not complete {operation}: {exc}"
