@@ -143,6 +143,44 @@ class WhatsAppTransport:
             )
         return True, "The exact message appeared in the confirmed outgoing conversation."
 
+    async def _open_async(self):
+        page = await self._ensure_page()
+        if not str(page.url or "").startswith("https://web.whatsapp.com"):
+            await page.goto(
+                "https://web.whatsapp.com/",
+                wait_until="domcontentloaded",
+                timeout=45_000,
+            )
+        await page.wait_for_timeout(1500)
+        search = await self._first_visible(page, (
+            'div[contenteditable="true"][data-tab="3"]',
+            'div[contenteditable="true"][aria-label*="Search"]',
+            'div[contenteditable="true"][data-testid*="chat-list-search"]',
+        ))
+        if search is not None:
+            return True, (
+                "WhatsApp Web's chat search is visible in the JERVIS browser session."
+            )
+        return None, (
+            "WhatsApp Web opened, but its chat search was not detected. It may be "
+            "waiting for you to link your own account with the QR code, or the page "
+            "layout may have changed. Check the JERVIS browser window."
+        )
+
+    def open_web(self):
+        """Open personal WhatsApp Web and report whether the account is ready."""
+        with self._operation_lock:
+            try:
+                return self._session.run(self._open_async(), timeout=60)
+            except TimeoutError:
+                return None, (
+                    "Opening WhatsApp Web timed out. Check the JERVIS browser window."
+                )
+            except Exception as exc:
+                return False, (
+                    f"WhatsApp Web could not be opened: {type(exc).__name__}: {exc}"
+                )
+
     def send_message_to(self, receiver: str, message: str):
         receiver = str(receiver or "").strip()
         message = str(message or "")
