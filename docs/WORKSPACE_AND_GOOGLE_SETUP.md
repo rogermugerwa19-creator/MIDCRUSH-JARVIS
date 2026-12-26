@@ -73,3 +73,38 @@ The token is encrypted with Windows DPAPI for the current Windows account. It is
 - Google Workspace and GitHub have actual connector code in this branch.
 - WhatsApp Personal still relies on the existing messaging action and has not yet received its dedicated verified driver.
 - Telegram and Discord connectors are not yet implemented. The directory labels them as unavailable rather than connected.
+
+
+## Connect WhatsApp Personal
+
+This connector uses WhatsApp Web in a separate JARVIS-controlled browser profile. It does not require WhatsApp Business and does not ask for your WhatsApp password.
+
+1. Make sure Google Chrome is installed. If Chrome is unavailable, install the Playwright Chromium browser using the command shown in the connection error.
+2. Open JARVIS → **PLUGINS HUB → PLUGIN SETTINGS**.
+3. Find **WhatsApp Personal** and select **CONNECT / LINK WHATSAPP PERSONAL**.
+4. A dedicated WhatsApp Web window opens. On your phone, open WhatsApp → Linked devices → Link a device, then scan the QR code in that JARVIS window.
+5. Wait for JARVIS to report that the account is linked.
+
+JARVIS keeps this browser profile separately under `%LOCALAPPDATA%\MIDCRUSH-JARVIS\whatsapp_personal_profile`. Your normal Chrome profile is not modified.
+
+When sending a WhatsApp message, JARVIS must show the exact recipient and message on its confirmation panel first. The driver searches for one exact contact, checks the conversation header, and verifies that the outgoing message appears. If the recipient is ambiguous or the screen cannot be verified, it refuses to send. It does not fall back to blind keyboard typing.
+
+## Connect Telegram (bot integration)
+
+This is a Telegram **bot** connection, not a connector to a personal Telegram account.
+
+1. In Telegram, open the official **@BotFather** account and create a bot.
+2. Copy the bot token it gives you. Keep it private.
+3. Open JARVIS → **PLUGINS HUB → PLUGIN SETTINGS**.
+4. Find **Telegram bot connection**, paste the token and select **CONNECT / TEST TELEGRAM BOT**.
+5. Open your new bot in Telegram and send it a message so the bot receives an update.
+
+JARVIS can check the bot identity and read recent updates delivered to that bot. To send a message, it requires an on-screen confirmation showing the exact chat ID and message. It cannot read your personal Telegram conversations.
+
+The bot token is stored using Windows DPAPI and is not written to the repository or plaintext plugin settings.
+
+## Integration status
+
+- Implemented connector code: Google Workspace, GitHub read-only, WhatsApp Personal (QR-linked WhatsApp Web), Telegram Bot API.
+- Not yet implemented: Discord.
+- Real sign-in and messaging tests still need to be performed on the target Windows PC. Automated tests do not prove that the user's accounts are linked or that WhatsApp's live interface has not changed.
