@@ -167,12 +167,25 @@ class MainWindow(QMainWindow):
         self._remote_overlay: RemoteKeyOverlay | None = None
         self._customize_overlay: CustomizeOverlay | None = None
 
-        # A separate click-through pointer makes JERVIS desktop actions visible.
+        # One click-through pointer is shared by direct mouse actions and
+        # accessibility-target feedback. The real Windows cursor still performs
+        # input; these signals only draw a visual indicator.
         self._computer_cursor = ComputerCursorOverlay()
         self._cursor_position_sig.connect(self._computer_cursor.show_at)
         try:
             from core import screenact as _screenact
             _screenact.set_cursor_observer(self._cursor_position_sig.emit)
+            from core import pointer_feedback as _pointer_feedback
+
+            def _dispatch_pointer_feedback(action, details):
+                if action == "clear":
+                    self._cursor_position_sig.emit(0, 0, False)
+                    return
+                x, y = details.get("x"), details.get("y")
+                if x is not None and y is not None:
+                    self._cursor_position_sig.emit(int(x), int(y), True)
+
+            _pointer_feedback.set_dispatcher(_dispatch_pointer_feedback)
         except Exception as _cursor_error:
             print(f"[CURSOR] visual pointer unavailable: {_cursor_error}")
 
