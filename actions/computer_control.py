@@ -322,11 +322,6 @@ def _window_title_matches(actual: str, requested: str) -> bool:
     return bool(actual and requested and requested.strip().casefold() in actual.strip().casefold())
 
 
-def _window_title_matches(actual: str, requested: str) -> bool:
-    """Case-insensitive substring match for a visible top-level window title."""
-    return bool(actual and requested and requested.strip().casefold() in actual.strip().casefold())
-
-
 def _focus_window(title: str) -> str:
     """Focus an existing Windows window through Win32 APIs, not PowerShell.
 
