@@ -1160,10 +1160,28 @@ def computer_control(
             )
 
         if action in ("click", "left_click", "mouse_click"):
-            return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 1)
+            x, y = params.get("x"), params.get("y")
+            label = _coordinate_target_label(x, y) if x is not None and y is not None else ""
+            if label:
+                return _request_action_confirmation(
+                    title="Confirm desktop action",
+                    detail="JERVIS wants to click " + repr(label) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _safe_coordinate_click(x, y, "left", 1),
+                    player=player,
+                )
+            return _safe_coordinate_click(x, y, "left", 1)
 
         if action == "double_click":
-            return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 2)
+            x, y = params.get("x"), params.get("y")
+            label = _coordinate_target_label(x, y) if x is not None and y is not None else ""
+            if label:
+                return _request_action_confirmation(
+                    title="Confirm desktop action",
+                    detail="JERVIS wants to double-click " + repr(label) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _safe_coordinate_click(x, y, "left", 2),
+                    player=player,
+                )
+            return _safe_coordinate_click(x, y, "left", 2)
 
         if action == "right_click":
             return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
@@ -1192,7 +1210,16 @@ def computer_control(
             return _hotkey(*keys)
 
         if action == "press":
-            return _press(params.get("key", "enter"), presses=params.get("presses", 1))
+            key = str(params.get("key", "enter"))
+            focused_label = _focused_control_label() if key.strip().lower() in {"enter", "return"} else ""
+            if _requires_confirmation(focused_label):
+                return _request_action_confirmation(
+                    title="Confirm desktop key action",
+                    detail="JERVIS wants to press Enter while " + repr(focused_label) + " is focused. This may submit or send data.",
+                    run=lambda: _press(key, presses=params.get("presses", 1)),
+                    player=player,
+                )
+            return _press(key, presses=params.get("presses", 1))
 
         if action == "scroll":
             return _scroll(
@@ -1224,9 +1251,15 @@ def computer_control(
             )
 
         if action == "screen_click":
-            return _screen_click(
-                params.get("description", ""), params.get("target_app", "")
-            )
+            description = str(params.get("description", ""))
+            if _requires_confirmation(description):
+                return _request_action_confirmation(
+                    title="Confirm desktop action",
+                    detail="JERVIS wants to activate " + repr(description) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _screen_click(description, params.get("target_app", "")),
+                    player=player,
+                )
+            return _screen_click(description, params.get("target_app", ""))
 
         if action == "wait":
             secs = float(params.get("seconds", 1.0))
@@ -1241,9 +1274,12 @@ def computer_control(
             return _focus_window(params.get("title", ""))
 
         if action in ("close_app", "close_application", "quit_app"):
-            return _close_app(
-                params.get("app_name") or params.get("text") or "",
-                confirmed_index=params.get("confirmed"),
+            app_name = params.get("app_name") or params.get("text") or ""
+            return _request_action_confirmation(
+                title="Confirm closing application",
+                detail="JERVIS wants to close " + repr(str(app_name)) + ". The application may contain unsaved work.",
+                run=lambda: _close_app(app_name, confirmed_index=None),
+                player=player,
             )
 
         if action == "random_data":
