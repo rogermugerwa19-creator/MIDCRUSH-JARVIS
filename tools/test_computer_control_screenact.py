@@ -353,6 +353,46 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("accepted the approved", approved_result)
         self.assertTrue(calls[1][1]["confirmed"])
 
+    def test_close_app_waits_for_ui_confirmation(self):
+        with patch.object(
+            computer_control, "_request_action_confirmation",
+            return_value="confirmation pending",
+        ) as gate, patch.object(computer_control, "_close_app") as close_app:
+            result = computer_control.computer_control(
+                {"action": "close_app", "app_name": "Chrome"}, player=object()
+            )
+        self.assertEqual(result, "confirmation pending")
+        close_app.assert_not_called()
+        run = gate.call_args.kwargs["run"]
+        with patch.object(computer_control, "_close_app", return_value="closed") as close_app:
+            self.assertEqual(run(), "closed")
+            close_app.assert_called_once_with("Chrome", confirmed_index=None)
+
+    def test_screen_click_of_publish_button_waits_for_ui_confirmation(self):
+        with patch.object(
+            computer_control, "_request_action_confirmation",
+            return_value="confirmation pending",
+        ) as gate, patch.object(computer_control, "_screen_click") as click:
+            result = computer_control.computer_control(
+                {"action": "screen_click", "description": "Publish"}
+            )
+        self.assertEqual(result, "confirmation pending")
+        click.assert_not_called()
+        self.assertIn("Publish", gate.call_args.kwargs["detail"])
+
+    def test_coordinate_click_on_delete_control_waits_for_confirmation(self):
+        with patch.object(computer_control, "_coordinate_target_label",
+                          return_value="Delete"), \
+             patch.object(computer_control, "_request_action_confirmation",
+                          return_value="confirmation pending") as gate, \
+             patch.object(computer_control, "_safe_coordinate_click") as click:
+            result = computer_control.computer_control(
+                {"action": "click", "x": 100, "y": 100}
+            )
+        self.assertEqual(result, "confirmation pending")
+        click.assert_not_called()
+        self.assertIn("Delete", gate.call_args.kwargs["detail"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
