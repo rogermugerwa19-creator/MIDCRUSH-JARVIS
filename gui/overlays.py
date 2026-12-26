@@ -761,6 +761,11 @@ class WorkspaceOverlay(QWidget):
 
     def _refresh_background_tasks(self):
         """Show and control durable Workspace jobs without touching chat tasks."""
+        focused = QApplication.focusWidget()
+        if focused is not None and (
+            focused is self._workspace_task_box or self._workspace_task_box.isAncestorOf(focused)
+        ):
+            return
         try:
             from core.tasks import desktop
             tasks = desktop.workspace_tasks(4)
@@ -801,6 +806,7 @@ class WorkspaceOverlay(QWidget):
             priority.setFixedWidth(76)
             priority.setFixedHeight(27)
             priority.setToolTip("Queue priority")
+            priority.setEnabled(status in ("queued", "scheduled", "waiting_quota", "paused"))
             priority.currentTextChanged.connect(
                 lambda value, task_id=tid: self._set_workspace_priority(task_id, value)
             )
