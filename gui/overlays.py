@@ -1558,14 +1558,25 @@ class PluginSettingsOverlay(QWidget):
                 w.setCursor(Qt.CursorShape.PointingHandCursor)
                 self._style_toggle(w)
                 w.toggled.connect(lambda _=False, b=w: self._style_toggle(b))
-            else:  # text / password
-                w = QLineEdit("" if stored is None else str(stored))
+            else:  # text / password / protected secret
+                if ftype == "secret":
+                    # Secrets are never put back into a visible or masked input.
+                    # Empty means "keep the existing protected value".
+                    w = QLineEdit("")
+                    placeholder = (
+                        "Saved securely — leave blank to keep, enter a new value to replace"
+                        if stored else
+                        field.get("placeholder", "Enter a secret value")
+                    )
+                    w.setPlaceholderText(str(placeholder))
+                else:
+                    w = QLineEdit("" if stored is None else str(stored))
+                    if field.get("placeholder"):
+                        w.setPlaceholderText(str(field["placeholder"]))
                 w.setFont(hud_font(10))
                 w.setFixedHeight(30)
                 w.setStyleSheet(self._fs)
-                if field.get("placeholder"):
-                    w.setPlaceholderText(str(field["placeholder"]))
-                if ftype == "password":
+                if ftype in ("password", "secret"):
                     w.setEchoMode(QLineEdit.EchoMode.Password)
 
             self._widgets[(ns, key)] = w
@@ -1618,22 +1629,48 @@ class PluginSettingsOverlay(QWidget):
             elif t == "toggle":
                 out[key] = w.isChecked()
             else:
-                out[key] = w.text().strip()
+                value = w.text().strip()
+                if t == "secret" and not value:
+                    # Blank protected-secret fields deliberately preserve the
+                    # already saved value; users can replace them by typing.
+                    continue
+                out[key] = value
         return out
 
     def _save_ns(self, ns: str):
         from memory.config_manager import save_plugin_config
-        save_plugin_config(ns, self._gather(ns))
+        values = self._gather(ns)
+        for (namespace, key), field_type in self._types.items():
+            if namespace != ns or field_type != "secret" or key not in values:
+                continue
+            from core import secretstore
+            if not secretstore.available():
+                raise RuntimeError(
+                    f"secure storage is unavailable; '{key}' was not saved"
+                )
+            protected = secretstore.protect(values[key], f"plugin:{ns}:{key}")
+            if not secretstore.is_protected(protected):
+                raise RuntimeError(
+                    f"'{key}' could not be protected; it was not saved"
+                )
+            values[key] = protected
+        save_plugin_config(ns, values)
 
     def _save_all(self):
         for sec in self._sections:
             ns = sec.get("namespace") or sec.get("plugin")
-            if ns:
+            if not ns:
+                continue
+            lbl = self._status_labels.get(ns)
+            try:
                 self._save_ns(ns)
-                lbl = self._status_labels.get(ns)
                 if lbl:
                     lbl.setText("Saved ✓")
                     lbl.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+            except Exception as e:
+                if lbl:
+                    lbl.setText(f"Not saved: {e}")
+                    lbl.setStyleSheet("color: #ff6b6b; background: transparent;")
 
     def _run_action(self, ns: str):
         sec = next((s for s in self._sections
@@ -1643,9 +1680,15 @@ class PluginSettingsOverlay(QWidget):
         run_fn = (sec.get("action") or {}).get("run")
         if not callable(run_fn):
             return
-        self._save_ns(ns)                 # persist what the user typed before testing
-        values = self._gather(ns)
         lbl = self._status_labels.get(ns)
+        try:
+            self._save_ns(ns)                 # persist entered secrets before testing
+            values = self._gather(ns)
+        except Exception as e:
+            if lbl:
+                lbl.setText(f"Not saved: {e}")
+                lbl.setStyleSheet("color: #ff6b6b; background: transparent;")
+            return
         if lbl:
             lbl.setText("Testing…")
             lbl.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
