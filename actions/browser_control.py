@@ -1623,7 +1623,7 @@ def _label_requires_confirmation(label: str) -> bool:
 
 
 
-def _browser_bridge_action(action: str, params: dict) -> str | None:
+def _browser_bridge_action(action: str, params: dict, player=None) -> str | None:
     """Use the installed extension against the user's real Chrome tab when connected."""
     requested_browser = str(params.get("browser") or "").strip().lower()
     if requested_browser and _ALIASES.get(requested_browser, requested_browser) != "chrome":
@@ -1874,7 +1874,7 @@ def browser_control(
             _log(player, result)
             return result
 
-        bridge_result = _browser_bridge_action(action, params)
+        bridge_result = _browser_bridge_action(action, params, player=player)
         if bridge_result is not None:
             _log(player, bridge_result)
             return bridge_result
