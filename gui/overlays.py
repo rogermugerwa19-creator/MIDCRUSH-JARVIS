@@ -2139,3 +2139,143 @@ class PointerOverlay(QWidget):
                        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                        self._label)
         p.end()
+
+
+class WorkspaceOverlay(QWidget):
+    """Task workspace that routes scoped multi-step requests through JARVIS."""
+
+    task_submitted = pyqtSignal(str, str)
+
+    _OW = 620
+
+    def __init__(self, history=None, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            WorkspaceOverlay {{
+                background: rgba(0, 6, 10, 247);
+                border: 1px solid {C.BORDER_B};
+                border-radius: 0px;
+            }}
+        """)
+        self.setFixedWidth(self._OW)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 18, 22, 18)
+        lay.setSpacing(9)
+
+        title = QLabel("◈  JARVIS WORKSPACE")
+        title.setFont(hud_font(13, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(title)
+
+        intro = QLabel(
+            "Give JARVIS an outcome. It can plan steps and use the enabled PC, "
+            "browser, file and plugin tools. It must report what it could not verify."
+        )
+        intro.setWordWrap(True)
+        intro.setFont(hud_font(8))
+        intro.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        lay.addWidget(intro)
+
+        mode_row = QHBoxLayout()
+        mode_label = QLabel("WORKSPACE")
+        mode_label.setFont(hud_font(8, QFont.Weight.Bold))
+        mode_label.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        mode_row.addWidget(mode_label)
+        self.mode = QComboBox()
+        self.mode.addItems([
+            "Full workspace", "PC control", "Browser", "Files and folders",
+            "Research and planning",
+        ])
+        self.mode.setFont(hud_font(8))
+        self.mode.setStyleSheet(f"""
+            QComboBox {{ color: {C.TEXT}; background: rgba(0,20,28,220);
+                border: 1px solid {C.BORDER}; padding: 6px; }}
+            QComboBox QAbstractItemView {{ color: {C.TEXT}; background: #001018;
+                selection-background-color: {C.PRI_GHO}; }}
+        """)
+        mode_row.addWidget(self.mode, 1)
+        lay.addLayout(mode_row)
+
+        task_label = QLabel("TASK")
+        task_label.setFont(hud_font(8, QFont.Weight.Bold))
+        task_label.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(task_label)
+
+        self.task = QTextEdit()
+        self.task.setPlaceholderText(
+            "Example: Open my browser, find the document I was editing, "
+            "and help me finish it. Tell me before making important changes."
+        )
+        self.task.setMinimumHeight(112)
+        self.task.setMaximumHeight(170)
+        self.task.setFont(hud_font(9))
+        self.task.setStyleSheet(f"""
+            QTextEdit {{ color: {C.TEXT}; background: rgba(0,15,22,220);
+                border: 1px solid {C.BORDER}; padding: 8px; }}
+        """)
+        lay.addWidget(self.task)
+
+        history_label = QLabel("RECENT WORKSPACE REQUESTS")
+        history_label.setFont(hud_font(8, QFont.Weight.Bold))
+        history_label.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(history_label)
+        self.history = QTextEdit()
+        self.history.setReadOnly(True)
+        self.history.setMinimumHeight(76)
+        self.history.setMaximumHeight(112)
+        self.history.setFont(hud_font(7))
+        self.history.setStyleSheet(f"""
+            QTextEdit {{ color: {C.TEXT_MED}; background: rgba(0,10,16,180);
+                border: 1px solid {C.BORDER}; padding: 6px; }}
+        """)
+        entries = list(history or [])[-8:]
+        self.history.setPlainText("\n".join(entries) if entries else "No workspace tasks submitted this session.")
+        lay.addWidget(self.history)
+
+        note = QLabel(
+            "Safety: JARVIS must ask before sending, deleting, purchasing or "
+            "making other consequential changes. A task request does not bypass approvals."
+        )
+        note.setWordWrap(True)
+        note.setFont(hud_font(7))
+        note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(note)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        run_btn = QPushButton("▶  SEND TASK TO JARVIS")
+        run_btn.setFixedHeight(36)
+        run_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        run_btn.setStyleSheet(f"""
+            QPushButton {{ background: {C.PRI_GHO}; color: {C.PRI};
+                border: 1px solid {C.PRI}; border-radius: 3px; }}
+            QPushButton:hover {{ background: rgba(0,80,100,150); }}
+        """)
+        run_btn.clicked.connect(self._submit)
+        buttons.addWidget(run_btn, 1)
+        close_btn = QPushButton("CLOSE")
+        close_btn.setFixedHeight(36)
+        close_btn.setFont(hud_font(8))
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
+        """)
+        close_btn.clicked.connect(self.hide)
+        buttons.addWidget(close_btn)
+        lay.addLayout(buttons)
+        self.adjustSize()
+
+    def sizeHint(self):
+        return QSize(self._OW, 590)
+
+    def _submit(self):
+        task = self.task.toPlainText().strip()
+        if not task:
+            self.task.setFocus()
+            return
+        self.task_submitted.emit(self.mode.currentText(), task)
+        self.task.clear()
