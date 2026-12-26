@@ -35,6 +35,8 @@ jobs:
 
       - name: Run pointer feedback bridge tests
         run: python tools/test_pointer_feedback.py
+      - name: Run clipboard restoration tests
+        run: python tools/test_clipboard_restore.py
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
