@@ -67,7 +67,7 @@ Some Google APIs must be enabled in the Cloud project before their corresponding
 6. In JARVIS, open **PLUGINS HUB → PLUGIN SETTINGS → GitHub account (read-only)**.
 7. Paste the token and choose **CONNECT / TEST GITHUB**.
 
-The token is encrypted with Windows DPAPI for the current Windows account. It is not stored in the repository or in api_keys.json. JARVIS can list repositories, issues and pull requests, and read repository summaries. This connector cannot create, edit, close, merge or delete GitHub resources.
+The token is encrypted with Windows DPAPI for the current Windows account. It is not stored in the repository or in api_keys.json. JARVIS can list repositories, issues and pull requests, inspect one issue or pull request (including labels, assignees, branch refs, draft/mergeable state and description), search issues/PRs within a repository, and read repository summaries. This connector remains read-only: it cannot create issues, comment, edit, close, merge or delete GitHub resources.
 
 ## Current integration status
 
