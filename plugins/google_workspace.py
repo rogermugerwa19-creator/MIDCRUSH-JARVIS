@@ -19,7 +19,7 @@ _SCOPES = [
     "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "https://www.googleapis.com/auth/spreadsheets.readonly",
+    "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/youtube.readonly",
 ]
 
@@ -28,7 +28,7 @@ PLUGIN = {
     "description": (
         "Use the user's connected Google account for Gmail message search and "
         "draft creation and confirmation-gated email sending, upcoming Calendar "
-        "events, Drive file search, read-only Sheets ranges, and YouTube channel "
+        "events, Drive file search, Sheets range reads and confirmation-gated cell updates, and YouTube channel "
         "statistics. Sending requires the user to press CONFIRM on the HUD. "
         "Do not use this tool for WhatsApp."
     ),
@@ -40,7 +40,7 @@ PLUGIN = {
                 "type": "STRING",
                 "enum": [
                     "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
-                    "drive_search", "sheets_read", "youtube_channel",
+                    "drive_search", "sheets_read", "sheets_write", "youtube_channel",
                 ],
                 "description": "Google Workspace operation to perform.",
             },
@@ -49,7 +49,12 @@ PLUGIN = {
             "subject": {"type": "STRING", "description": "Subject for a Gmail draft or message."},
             "body": {"type": "STRING", "description": "Body for a Gmail draft or message."},
             "spreadsheet_id": {"type": "STRING", "description": "Google Sheets spreadsheet ID."},
-            "range": {"type": "STRING", "description": "A1 range to read, e.g. Sheet1!A1:D20."},
+            "range": {"type": "STRING", "description": "A1 range to read or update, e.g. Sheet1!A1:D20."},
+            "values": {
+                "type": "ARRAY",
+                "description": "Two-dimensional array of cell values for a Sheets update. Values are written as literal text/numbers, not formulas.",
+                "items": {"type": "ARRAY", "items": {"type": "STRING"}},
+            },
         },
         "required": ["operation"],
     },
@@ -319,6 +324,64 @@ def _sheets_read(parameters: dict) -> str:
     )
 
 
+def _sheets_write(parameters: dict) -> str:
+    """Update a bounded rectangular range only after the exact cells are approved."""
+    from core import confirm
+
+    spreadsheet_id = str(parameters.get("spreadsheet_id") or "").strip()
+    cell_range = str(parameters.get("range") or "").strip()
+    values = parameters.get("values")
+    if not spreadsheet_id or not cell_range or not isinstance(values, list) or not values:
+        return "Writing Sheets needs a spreadsheet ID, A1 range and a non-empty two-dimensional values array."
+    if len(spreadsheet_id) > 200 or len(cell_range) > 200:
+        return "The spreadsheet ID or A1 range is too long."
+    if "!" not in cell_range or any(ch in cell_range for ch in "\r\n"):
+        return "Use a bounded A1 range including the sheet name, such as Sheet1!A1:B2."
+    if len(values) > 50 or any(not isinstance(row, list) or not row for row in values):
+        return "Sheets updates are limited to 50 non-empty rows."
+    width = len(values[0])
+    if width > 20 or any(len(row) != width for row in values):
+        return "Provide a rectangular array with at most 20 columns; every row must have the same number of cells."
+    if len(values) * width > 500:
+        return "A single Sheets update is limited to 500 cells."
+    for row in values:
+        for value in row:
+            if value is not None and not isinstance(value, (str, int, float, bool)):
+                return "Cell values must be plain text, numbers, booleans or empty cells."
+            if isinstance(value, str) and len(value) > 2000:
+                return "Each text cell is limited to 2,000 characters."
+    pending = confirm.pending_title()
+    if pending:
+        return f"Another action is already awaiting confirmation ({pending}). Finish or cancel it before requesting a Sheets update."
+
+    preview = json.dumps(values, ensure_ascii=False, indent=2)
+    detail = (
+        f"Spreadsheet ID: {spreadsheet_id}\nRange: {cell_range}\n"
+        f"Input mode: RAW (values are literal; formulas are not evaluated)\n"
+        f"Exact cell values:\n{preview}\n\n"
+        "Press CONFIRM to write these values to Google Sheets, or CANCEL to leave the sheet unchanged."
+    )
+
+    def _perform_write() -> str:
+        result = _service("sheets").spreadsheets().values().update(
+            spreadsheetId=spreadsheet_id,
+            range=cell_range,
+            valueInputOption="RAW",
+            body={"values": values},
+        ).execute()
+        return (
+            f"Google Sheets updated {result.get('updatedRange', cell_range)}: "
+            f"{result.get('updatedCells', len(values) * width)} cells written."
+        )
+
+    return confirm.request(
+        key="google-sheets-write",
+        title=f"Update Google Sheets: {cell_range}",
+        detail=detail,
+        run=_perform_write,
+    )
+
+
 def _youtube_channel() -> str:
     result = _service("youtube").channels().list(
         part="snippet,statistics,contentDetails", mine=True
@@ -351,6 +414,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _drive_search(str(parameters.get("query") or ""))
         if operation == "sheets_read":
             return _sheets_read(parameters)
+        if operation == "sheets_write":
+            return _sheets_write(parameters)
         if operation == "youtube_channel":
             return _youtube_channel()
         return "Unknown Google Workspace operation."
