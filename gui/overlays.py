@@ -506,15 +506,15 @@ class PluginManagerOverlay(QWidget):
     settings_requested = pyqtSignal()
     _OW = 460
     _INTEGRATIONS = (
-        ("Gmail", "Email search and drafts"),
-        ("Google Calendar", "Events and schedule planning"),
-        ("Google Drive", "Search and organise files"),
-        ("Google Sheets", "Read spreadsheet ranges"),
+        ("Gmail", "Search, drafts and approval-gated sending"),
+        ("Google Calendar", "Read upcoming calendar events"),
+        ("Google Drive", "Search file names and metadata"),
+        ("Google Sheets", "Read ranges and approval-gated cell edits"),
         ("YouTube", "Read channel statistics"),
         ("GitHub", "Read repositories, issues and pull requests"),
         ("WhatsApp Personal", "QR-linked personal WhatsApp Web"),
         ("Telegram", "Telegram bot account and approved messages"),
-        ("Discord", "Servers and direct messages"),
+        ("Discord", "Bot identity, server channels and approved messages"),
     )
 
     def __init__(self, plugins: list[dict], parent=None):
@@ -588,6 +588,20 @@ class PluginManagerOverlay(QWidget):
         installed_title.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
         lay.addWidget(installed_title)
 
+        self._plugin_rows = []
+        self.plugin_search = QLineEdit()
+        self.plugin_search.setPlaceholderText("Search installed plugins…")
+        self.plugin_search.setClearButtonEnabled(True)
+        self.plugin_search.setFixedHeight(28)
+        self.plugin_search.setFont(hud_font(8))
+        self.plugin_search.setStyleSheet(f"""
+            QLineEdit {{ color: {C.TEXT}; background: rgba(0,15,22,220);
+                border: 1px solid {C.BORDER}; padding: 4px 7px; }}
+            QLineEdit:focus {{ border-color: {C.PRI_DIM}; }}
+        """)
+        self.plugin_search.textChanged.connect(self._filter_plugins)
+        lay.addWidget(self.plugin_search)
+
         if not plugins:
             empty = QLabel("No plugins found in /plugins.")
             empty.setFont(hud_font(8))
@@ -602,7 +616,15 @@ class PluginManagerOverlay(QWidget):
         rl.setContentsMargins(0, 0, 8, 0)
         rl.setSpacing(6)
         for p in plugins:
-            rl.addLayout(self._build_row(p))
+            row_widget = QWidget()
+            row_widget.setStyleSheet("background: transparent;")
+            row_widget.setLayout(self._build_row(p))
+            rl.addWidget(row_widget)
+            search_text = " ".join((
+                str(p.get("name", "")), str(p.get("description", "")),
+                str(p.get("file", "")), str(p.get("error", "")),
+            )).casefold()
+            self._plugin_rows.append((row_widget, search_text))
         rl.addStretch()
         sc = QScrollArea()
         sc.setWidget(rows)
@@ -648,6 +670,12 @@ class PluginManagerOverlay(QWidget):
     def sizeHint(self):
         from PyQt6.QtCore import QSize
         return QSize(self._OW, min(760, 230 + len(self._INTEGRATIONS) * 18 + getattr(self, "_rows_h", 30)))
+
+    def _filter_plugins(self, query: str) -> None:
+        """Filter installed connectors locally; do not reload plugins or touch accounts."""
+        needle = str(query or "").strip().casefold()
+        for widget, searchable in self._plugin_rows:
+            widget.setVisible(not needle or needle in searchable)
 
     def _build_row(self, p: dict) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(6)
