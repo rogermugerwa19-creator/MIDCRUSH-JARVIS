@@ -1181,6 +1181,141 @@ def _unknown_action(action: str) -> str:
         valid_actions=", ".join(_ACTIONS))
 
 
+
+def _native_desktop_action(action: str, params: dict, browser: str | None,
+                           response=None, player=None, session_memory=None) -> str:
+    """Operate the browser window the user already has open.
+
+    This path deliberately uses Windows accessibility and real mouse/keyboard
+    input. It never starts Playwright or a second browser profile. DOM selectors
+    are available only in a JERVIS-owned automation session; the user's normal
+    Chrome session is controlled through visible UI controls instead.
+    """
+    from actions.computer_control import computer_control as desktop
+    from core import screenview, screenact
+
+    target_app = browser or _detect_default_browser()
+
+    def run(action_name, **values):
+        return desktop(
+            parameters={"action": action_name, "target_app": target_app, **values},
+            response=response, player=player, session_memory=session_memory,
+        )
+
+    if action in ("smart_click", "click"):
+        description = str(params.get("description") or params.get("text") or "").strip()
+        if not description:
+            return outcome.failed(
+                "browser_control",
+                "the user's open browser is controlled by visible labels; supply "
+                "the exact button, link or field text with smart_click")
+        if action == "click" and params.get("selector"):
+            return outcome.failed(
+                "browser_control",
+                "CSS selectors cannot target the user's ordinary Chrome window. "
+                "Use smart_click with the visible control label instead.")
+        return run("screen_click", description=description)
+
+    if action in ("smart_type", "type"):
+        description = str(params.get("description") or params.get("text_target") or "").strip()
+        value = str(params.get("text") or "")
+        if not description:
+            return outcome.failed(
+                "browser_control",
+                "to type in the user's browser, supply the visible field label "
+                "in description; no typing was attempted")
+        clicked = run("screen_click", description=description)
+        if outcome.is_problem(clicked):
+            return clicked
+        return run("smart_type", text=value, clear_first=bool(params.get("clear_first", True)))
+
+    if action == "press":
+        return run("press", key=params.get("key", "Enter"))
+
+    if action == "scroll":
+        return run("scroll", direction=params.get("direction", "down"),
+                   amount=int(params.get("amount", 3)))
+
+    if action == "screenshot":
+        return run("screenshot", path=params.get("path"))
+
+    if action in ("back", "forward", "reload", "close_tab"):
+        chord = {
+            "back": "alt+left", "forward": "alt+right",
+            "reload": "ctrl+r", "close_tab": "ctrl+w",
+        }[action]
+        return run("hotkey", keys=chord)
+
+    if action == "get_url":
+        old_clip = ""
+        try:
+            import pyperclip
+            old_clip = pyperclip.paste()
+            focused = screenact.focus_app(target_app)
+            if not focused.ok:
+                return outcome.failed("browser_control", focused.error)
+            screenact.press("ctrl+l")
+            screenact.press("ctrl+c")
+            time.sleep(0.12)
+            url = str(pyperclip.paste() or "").strip()
+            pyperclip.copy(old_clip)
+            if url.startswith(("http://", "https://")):
+                return outcome.done("browser_control", url=url, source="active browser")
+            return outcome.unverified(
+                "browser_control", "the active browser address could not be read",
+                browser=target_app)
+        except Exception as exc:
+            try:
+                import pyperclip
+                pyperclip.copy(old_clip)
+            except Exception:
+                pass
+            return outcome.failed(
+                "browser_control", f"could not read the active browser address: {exc}")
+
+    if action == "get_text":
+        focused = screenact.focus_app(target_app)
+        if not focused.ok:
+            return outcome.failed("browser_control", focused.error)
+        view = screenview.look(budget_s=2.5, allow_ocr=True)
+        if view.source == "self" or not view.elements:
+            return outcome.unverified(
+                "browser_control",
+                view.reason or "the active browser did not expose readable page text",
+                browser=target_app, title=view.title)
+        rows = []
+        for el in view.elements[:100]:
+            label = str(getattr(el, "name", "") or getattr(el, "value", "")).strip()
+            if label and label not in rows:
+                rows.append(label)
+        return "\n".join(rows) if rows else outcome.unverified(
+            "browser_control", "no readable page text was exposed by the active browser")
+
+    if action == "fill_form":
+        fields = params.get("fields") or {}
+        if not isinstance(fields, dict) or not fields:
+            return outcome.failed("browser_control", "fill_form needs a non-empty fields object")
+        results = []
+        for label, value in fields.items():
+            clicked = run("screen_click", description=str(label))
+            if outcome.is_problem(clicked):
+                return clicked
+            typed = run("smart_type", text=str(value), clear_first=True)
+            if outcome.is_problem(typed):
+                return typed
+            results.append(str(label))
+        return outcome.unverified(
+            "browser_control",
+            "entered values into the visible fields but did not submit the form",
+            fields=results)
+
+    return outcome.failed(
+        "browser_control",
+        f"{action!r} is not supported in the user's existing browser window. "
+        "No separate browser was opened.")
+
+
+
 def browser_control(
     parameters:    dict = None,
     response=None,
@@ -1271,10 +1406,18 @@ def browser_control(
         _log(player, result)
         return result
 
-    # ── Interactive actions (click/type/read…) ───────────────────────────────
-    # These require a physically controllable browser; the automation window
-    # only opens here, and as soon as it opens it goes to the user's last
-    # navigated page — it doesn't sit on a blank page.
+    # ── Existing user browser: never create a second profile for UI work ────
+    # If no JERVIS-owned session already exists, interact with the foreground
+    # Chrome/Edge window through the real desktop controls and accessibility tree.
+    # This preserves the user's signed-in profile and visible browser session.
+    if not _registry.has(browser):
+        result = _native_desktop_action(
+            action, params, browser, response=response, player=player,
+            session_memory=session_memory)
+        _log(player, result)
+        return result
+
+    # ── Interactive actions in an explicitly existing JERVIS session ─────────
     try:
         sess = _registry.get(browser)
     except Exception as e:
