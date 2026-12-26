@@ -97,6 +97,28 @@ class FindElementTests(unittest.TestCase):
 
 
 class ActionSafetyTests(unittest.TestCase):
+    def test_vision_point_on_assistant_window_is_refused_before_input(self):
+        from core import screenact
+        point = screenact.Point(400, 300, origin="vision", label="Close")
+        with patch.object(screenact, "_on_screen", return_value=True), patch.object(
+            screenact, "_lands_on_self", return_value=True
+        ):
+            resolved, refusal = screenact._resolve(point, "click")
+        self.assertIsNone(resolved)
+        self.assertIsNotNone(refusal)
+        self.assertIn("assistant's own window", refusal.error)
+
+    def test_accessibility_element_on_assistant_window_is_refused(self):
+        from core import screenact
+        target = element(0, "Close")
+        with patch.object(screenact, "_on_screen", return_value=True), patch.object(
+            screenact, "_lands_on_self", return_value=True
+        ):
+            resolved, refusal = screenact._resolve(target, "click")
+        self.assertIsNone(resolved)
+        self.assertIsNotNone(refusal)
+        self.assertIn("assistant's own window", refusal.error)
+
     def test_ambiguous_click_asks_instead_of_choosing(self):
         current = view([
             element(0, "Delete"),
