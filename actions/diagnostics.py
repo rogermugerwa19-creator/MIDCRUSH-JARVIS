@@ -128,6 +128,7 @@ def _screen_diagnostics(max_controls: int = 24) -> tuple[list[str], object | Non
         f"Screen-reader warning: {view.reason or 'none'}",
     ]
 
+    visible_text = visible_text[:max(1, min(int(max_controls), 60))]
     if browser:
         lines.append("Browser surface: detected from foreground process/window title.")
         visible_text = []
