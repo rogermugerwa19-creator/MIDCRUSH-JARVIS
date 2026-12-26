@@ -2159,7 +2159,7 @@ class PointerOverlay(QWidget):
         self._rect = QRectF(float(x), float(y), max(0.0, float(width)), max(0.0, float(height)))
         self._label = str(label or "")[:72]
         self._pulse = False
-        self._timer.start(1800)
+        self._timer.start(2600)
         self.show()
         self.raise_()
         self.update()
@@ -2168,7 +2168,7 @@ class PointerOverlay(QWidget):
         self._point = QPointF(float(x), float(y))
         self._label = str(label or "")[:72]
         self._pulse = True
-        self._timer.start(650)
+        self._timer.start(1400)
         self.show()
         self.raise_()
         self.update()
