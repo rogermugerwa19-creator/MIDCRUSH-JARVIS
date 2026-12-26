@@ -172,74 +172,180 @@ def _user_profile() -> dict:
         pass
     return {}
 
+def _screen_state():
+    """Best-effort accessibility snapshot, without OCR or a long scan."""
+    try:
+        from core import screenview
+        return screenview.look(budget_s=1.0, allow_ocr=False)
+    except Exception:
+        return None
+
+
+def _actuator_report(operation: str, act, before=None) -> str:
+    """Translate an actuator result without exposing typed text or claiming success."""
+    if not getattr(act, "ok", False):
+        return outcome.failed(
+            "computer_control",
+            getattr(act, "error", "") or f"{operation} input was refused",
+            operation=operation,
+        )
+
+    if before is not None:
+        try:
+            from core import screenview
+            after = screenview.look(budget_s=1.2, allow_ocr=False)
+            if screenview.changed(before, after):
+                return outcome.done(
+                    "computer_control",
+                    operation=operation,
+                    target=getattr(act, "target", "") or "",
+                )
+        except Exception:
+            pass
+
+    return outcome.unverified(
+        "computer_control",
+        f"{operation} input was delivered, but the resulting application state "
+        "was not confirmed; inspect the screen before retrying",
+        operation=operation,
+    )
+
+
+def _run_actuator(operation: str, callback, *, verify_change: bool = True) -> str:
+    before = _screen_state() if verify_change else None
+    try:
+        act = callback()
+        return _actuator_report(operation, act, before)
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"{operation} failed: {type(exc).__name__}: {exc}",
+            operation=operation,
+        )
+
+
+def _focused_editable():
+    """Return the single focused editable UIA element, or a safe refusal reason."""
+    from core import screenview
+
+    view = screenview.look(budget_s=1.4, allow_ocr=False)
+    candidates = [
+        element for element in view.elements
+        if element.focused
+        and element.enabled
+        and element.interactable
+        and element.role in ("edit", "combobox")
+    ]
+    if len(candidates) != 1:
+        return None, (
+            "I will not clear or replace text because the accessibility reader "
+            "did not identify exactly one focused editable field."
+        )
+    if candidates[0].protected:
+        return None, (
+            "The focused field is marked as protected; JERVIS will not clear or "
+            "replace it."
+        )
+    return candidates[0], ""
+
+
 def _type(text: str, interval: float = 0.03) -> str:
-    _require_pyautogui()
-    time.sleep(0.3)
-    pyautogui.typewrite(text, interval=interval)
-    return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    from core import screenact
+    return _run_actuator(
+        "type",
+        lambda: screenact.type_text(str(text if text is not None else "")),
+    )
 
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
-    _require_pyautogui()
+    from core import screenact
+
+    target = None
+    before = _screen_state()
     if clear_first:
-        _clear_field()
-        time.sleep(0.1)
+        try:
+            target, error = _focused_editable()
+        except Exception as exc:
+            return outcome.failed(
+                "computer_control",
+                f"the focused text field could not be identified: {exc}",
+            )
+        if error:
+            return outcome.failed("computer_control", error)
+    else:
+        try:
+            target, _error = _focused_editable()
+        except Exception:
+            target = None
 
-    if len(text) > 20 and _require_pyperclip():
-        pyperclip.copy(text)
-        time.sleep(0.1)
-        paste_key = "command" if _get_os() == "mac" else "ctrl"
-        pyautogui.hotkey(paste_key, "v")
-        return f"Smart-typed (clipboard): {text[:60]}{'…' if len(text) > 60 else ''}"
-
-    pyautogui.typewrite(text, interval=0.04)
-    return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    try:
+        act = screenact.type_text(
+            str(text if text is not None else ""),
+            target=target,
+            clear_first=bool(clear_first),
+        )
+        return _actuator_report("smart_type", act, before)
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"smart typing failed: {type(exc).__name__}: {exc}",
+        )
 
 
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
-    _require_pyautogui()
-    if x is not None and y is not None:
-        pyautogui.click(x, y, button=button, clicks=clicks)
-        return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
-    pyautogui.click(button=button, clicks=clicks)
-    return f"Clicked at current position [{button}]"
+    return _safe_coordinate_click(x, y, button, clicks)
 
 
 def _hotkey(*keys) -> str:
-    _require_pyautogui()
-    pyautogui.hotkey(*keys)
-    return f"Hotkey: {'+'.join(keys)}"
+    from core import screenact
+    chord = "+".join(str(key).strip() for key in keys if str(key).strip())
+    if not chord:
+        return outcome.failed("computer_control", "no keyboard shortcut was supplied")
+    return _run_actuator("hotkey", lambda: screenact.press(chord))
 
 
 def _press(key: str) -> str:
-    _require_pyautogui()
-    pyautogui.press(key)
-    return f"Pressed: {key}"
+    from core import screenact
+    return _run_actuator(
+        "press",
+        lambda: screenact.press(str(key or "enter")),
+    )
 
 
 def _scroll(direction: str = "down", amount: int = 3) -> str:
-    _require_pyautogui()
-    vertical   = direction in ("up", "down")
-    amount     = max(1, min(60, abs(int(amount))))
-    # `amount` is wheel notches. pyautogui counts 1/120 of a notch on Windows and
-    # whole notches elsewhere, so "scroll 3" moved the page by nothing on Windows.
-    units      = amount * 120 if sys.platform == "win32" else amount
-    clicks     = units if direction in ("up", "right") else -units
-    pyautogui.scroll(clicks) if vertical else pyautogui.hscroll(clicks)
-    return f"Scrolled {direction} ×{amount}"
+    from core import screenact
+    direction = str(direction or "down").strip().lower()
+    amount = max(1, min(20, abs(int(amount or 3))))
+    return _run_actuator(
+        "scroll",
+        lambda: screenact.scroll(direction, amount),
+    )
 
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
-    _require_pyautogui()
-    pyautogui.moveTo(x, y, duration=duration)
-    return f"Mouse → ({x}, {y})"
+    from core import screenact
+    point = screenact.Point(
+        int(x), int(y), origin="vision", label="model-selected mouse position"
+    )
+    return _run_actuator(
+        "mouse_move",
+        lambda: screenact.hover(point),
+        verify_change=False,
+    )
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
-    _require_pyautogui()
-    pyautogui.moveTo(x1, y1, duration=0.2)
-    pyautogui.dragTo(x2, y2, duration=duration, button="left")
-    return f"Dragged ({x1},{y1}) → ({x2},{y2})"
+    from core import screenact
+    start = screenact.Point(
+        int(x1), int(y1), origin="vision", label="model-selected drag start"
+    )
+    end = screenact.Point(
+        int(x2), int(y2), origin="vision", label="model-selected drag end"
+    )
+    return _run_actuator(
+        "drag",
+        lambda: screenact.drag(start, end, duration=max(0.1, min(3.0, duration))),
+    )
 
 
 def _clipboard_get() -> str:
@@ -270,12 +376,21 @@ def _screenshot(save_path: str | None = None) -> str:
 
 
 def _clear_field() -> str:
-    _require_pyautogui()
-    select_key = "command" if _get_os() == "mac" else "ctrl"
-    pyautogui.hotkey(select_key, "a")
-    time.sleep(0.1)
-    pyautogui.press("delete")
-    return "Field cleared"
+    from core import screenact
+
+    try:
+        target, error = _focused_editable()
+        if error:
+            return outcome.failed("computer_control", error)
+        before = _screen_state()
+        act = screenact.type_text("", target=target, clear_first=True)
+        return _actuator_report("clear_field", act, before)
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"clear field failed: {type(exc).__name__}: {exc}",
+        )
+
 
 def _focus_window(title: str) -> str:
     os_name = _get_os()
