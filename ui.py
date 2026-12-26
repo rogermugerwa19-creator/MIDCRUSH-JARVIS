@@ -209,14 +209,19 @@ class JarvisUI:
         self._win.wake_get_state = cb
 
     def set_audio_level(self, level: float) -> None:
-        """Thread-safe: feed a 0.0–1.0 live audio level to the HUD waveform.
-        Called from the audio threads; a plain float store is atomic under the
-        GIL, so no signal/lock is needed for this cosmetic value."""
+        """Feed the HUD and compact orb; marshal the orb update onto Qt's UI thread."""
         try:
-            self._win.hud.set_audio_level(level)
+            value = max(0.0, min(1.0, float(level)))
+        except (TypeError, ValueError):
+            value = 0.0
+        try:
+            self._win.hud.set_audio_level(value)
         except Exception:
             pass
-
+        try:
+            self._win._orb_audio_sig.emit(value)
+        except Exception:
+            pass
     def glance(self, dx: float, dy: float, hold: float = 1.1) -> None:
         """Ask the avatar to look somewhere for a moment (see HoloAvatar.glance)."""
         try:

@@ -370,6 +370,69 @@ def _move(x: int, y: int, duration: float = 0.3) -> str:
         )
 
 
+
+def _move_relative(direction: str = "up_down", distance: int = 100) -> str:
+    """Move from the live pointer position without requiring model-invented coordinates."""
+    from core import screenact
+    _require_pyautogui()
+    direction = str(direction or "up_down").strip().lower().replace("-", "_").replace(" ", "_").replace("_and_", "_").replace("_then_", "_")
+    distance = max(8, min(600, abs(int(distance or 100))))
+    try:
+        x, y = pyautogui.position()
+        try:
+            from core import screenview
+            bounds = screenview.virtual_rect()
+            left, top = int(bounds["left"]), int(bounds["top"])
+            right = left + int(bounds["width"]) - 1
+            bottom = top + int(bounds["height"]) - 1
+        except Exception:
+            width, height = pyautogui.size()
+            left, top, right, bottom = 0, 0, int(width) - 1, int(height) - 1
+        vectors = {
+            "up": [(0, -distance)],
+            "down": [(0, distance)],
+            "left": [(-distance, 0)],
+            "right": [(distance, 0)],
+            "up_down": [(0, -distance), (0, distance), (0, 0)],
+            "down_up": [(0, distance), (0, -distance), (0, 0)],
+            "left_right": [(-distance, 0), (distance, 0), (0, 0)],
+            "right_left": [(distance, 0), (-distance, 0), (0, 0)],
+        }
+        if direction not in vectors:
+            return outcome.failed(
+                "computer_control",
+                "relative movement direction must be up, down, left, right, up_down, down_up, left_right or right_left",
+                operation="mouse_move",
+            )
+        last = None
+        for dx, dy in vectors[direction]:
+            tx = max(left, min(right, int(x) + dx))
+            ty = max(top, min(bottom, int(y) + dy))
+            point = screenact.Point(
+                tx, ty, origin="vision", label=f"relative mouse move {direction}"
+            )
+            last = screenact.move_pointer(point, duration=0.24)
+            if not getattr(last, "ok", False):
+                return outcome.failed(
+                    "computer_control",
+                    getattr(last, "error", "") or "Windows did not confirm relative mouse movement",
+                    operation="mouse_move",
+                )
+        return outcome.done(
+            "computer_control",
+            operation="mouse_move",
+            direction=direction,
+            distance=distance,
+            verification="each cursor position read back from Windows",
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"relative mouse movement failed: {type(exc).__name__}: {exc}",
+            operation="mouse_move",
+        )
+
+
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
     from core import screenact
     start = screenact.Point(
@@ -949,6 +1012,80 @@ def _safe_coordinate_click(x, y, button: str = "left", clicks: int = 1) -> str:
 
 
 
+
+def _requires_confirmation(label: str) -> bool:
+    words = {
+        "send", "publish", "delete", "remove", "pay", "purchase", "buy",
+        "transfer", "submit", "share", "upload", "confirm",
+    }
+    normal = " ".join(str(label or "").lower().replace("_", " ").replace("-", " ").split())
+    return bool(set(normal.split()) & words) or normal in {"post", "publish post"}
+
+
+def _request_action_confirmation(title: str, detail: str, run, player=None) -> str:
+    """Use the actual UI confirmation token for consequential desktop actions."""
+    try:
+        from core import confirm as confirm_gate
+        if confirm_gate.pending_title():
+            return outcome.failed(
+                "computer_control",
+                "Another confirmation is already pending. Resolve it before requesting another.",
+            )
+
+        def report(result: str) -> None:
+            say = getattr(player, "request_say", None) if player else None
+            if callable(say):
+                say(
+                    "The user approved a desktop action. It has finished with this result: "
+                    + str(result) + ". Tell the user accurately; do not overstate success."
+                )
+
+        return confirm_gate.request(
+            key="computer_control",
+            title=title,
+            detail=detail,
+            run=run,
+            report=report,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"Could not open the permission gate ({type(exc).__name__}: {exc}). Nothing was done.",
+        )
+
+
+def _coordinate_target_label(x, y) -> str:
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=1.2, allow_ocr=False)
+        px, py = int(x), int(y)
+        for element in getattr(view, "elements", []) or []:
+            rect = getattr(element, "rect", None)
+            if not rect or len(rect) != 4:
+                continue
+            left, top, width, height = (int(value) for value in rect)
+            if left <= px <= left + width and top <= py <= top + height:
+                label = _element_label(element)
+                if _requires_confirmation(label):
+                    return label
+    except Exception:
+        pass
+    return ""
+
+
+def _focused_control_label() -> str:
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=1.0, allow_ocr=False)
+        for element in getattr(view, "elements", []) or []:
+            if getattr(element, "focused", False):
+                return _element_label(element)
+    except Exception:
+        pass
+    return ""
+
+
+
 def computer_control(
     parameters: dict,
     response=None,
@@ -1023,17 +1160,38 @@ def computer_control(
             )
 
         if action in ("click", "left_click", "mouse_click"):
-            return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 1)
+            x, y = params.get("x"), params.get("y")
+            label = _coordinate_target_label(x, y) if x is not None and y is not None else ""
+            if label:
+                return _request_action_confirmation(
+                    title="Confirm desktop action",
+                    detail="JERVIS wants to click " + repr(label) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _safe_coordinate_click(x, y, "left", 1),
+                    player=player,
+                )
+            return _safe_coordinate_click(x, y, "left", 1)
 
         if action == "double_click":
-            return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 2)
+            x, y = params.get("x"), params.get("y")
+            label = _coordinate_target_label(x, y) if x is not None and y is not None else ""
+            if label:
+                return _request_action_confirmation(
+                    title="Confirm desktop action",
+                    detail="JERVIS wants to double-click " + repr(label) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _safe_coordinate_click(x, y, "left", 2),
+                    player=player,
+                )
+            return _safe_coordinate_click(x, y, "left", 2)
 
         if action == "right_click":
             return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
 
-        if action in ("move", "mouse_move", "move_mouse", "cursor_move"):
+        if action in ("move", "mouse_move", "move_mouse", "cursor_move", "move_relative"):
             if params.get("x") is None or params.get("y") is None:
-                return outcome.failed("computer_control", "mouse movement requires both x and y coordinates")
+                return _move_relative(
+                    params.get("direction", "up_down"),
+                    int(params.get("distance", params.get("amount", 100))),
+                )
             return _move(int(params["x"]), int(params["y"]))
 
         if action in ("drag", "mouse_drag"):
@@ -1047,12 +1205,30 @@ def computer_control(
             )
 
         if action == "hotkey":
-            raw  = params.get("keys", "")
+            raw = params.get("keys", "")
             keys = [k.strip() for k in raw.split("+")] if isinstance(raw, str) else raw
+            if any(str(key).strip().lower() in {"enter", "return"} for key in keys):
+                focused_label = _focused_control_label()
+                if _requires_confirmation(focused_label):
+                    return _request_action_confirmation(
+                        title="Confirm desktop keyboard shortcut",
+                        detail="JERVIS wants to send an Enter shortcut while " + repr(focused_label) + " is focused. This may submit or send data.",
+                        run=lambda: _hotkey(*keys),
+                        player=player,
+                    )
             return _hotkey(*keys)
 
         if action == "press":
-            return _press(params.get("key", "enter"), presses=params.get("presses", 1))
+            key = str(params.get("key", "enter"))
+            focused_label = _focused_control_label() if key.strip().lower() in {"enter", "return"} else ""
+            if _requires_confirmation(focused_label):
+                return _request_action_confirmation(
+                    title="Confirm desktop key action",
+                    detail="JERVIS wants to press Enter while " + repr(focused_label) + " is focused. This may submit or send data.",
+                    run=lambda: _press(key, presses=params.get("presses", 1)),
+                    player=player,
+                )
+            return _press(key, presses=params.get("presses", 1))
 
         if action == "scroll":
             return _scroll(
@@ -1070,7 +1246,8 @@ def computer_control(
             return _screenshot(params.get("path"))
 
         if action == "diagnose":
-            return _desktop_diagnostics()
+            from actions.diagnostics import diagnostics
+            return diagnostics({"mode": "screen"}, player=player)
 
         if action == "screen_read":
             return _screen_read(
@@ -1083,9 +1260,15 @@ def computer_control(
             )
 
         if action == "screen_click":
-            return _screen_click(
-                params.get("description", ""), params.get("target_app", "")
-            )
+            description = str(params.get("description", ""))
+            if _requires_confirmation(description):
+                return _request_action_confirmation(
+                    title="Confirm desktop action",
+                    detail="JERVIS wants to activate " + repr(description) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _screen_click(description, params.get("target_app", "")),
+                    player=player,
+                )
+            return _screen_click(description, params.get("target_app", ""))
 
         if action == "wait":
             secs = float(params.get("seconds", 1.0))
@@ -1100,9 +1283,12 @@ def computer_control(
             return _focus_window(params.get("title", ""))
 
         if action in ("close_app", "close_application", "quit_app"):
-            return _close_app(
-                params.get("app_name") or params.get("text") or "",
-                confirmed_index=params.get("confirmed"),
+            app_name = params.get("app_name") or params.get("text") or ""
+            return _request_action_confirmation(
+                title="Confirm closing application",
+                detail="JERVIS wants to close " + repr(str(app_name)) + ". The application may contain unsaved work.",
+                run=lambda: _close_app(app_name, confirmed_index=None),
+                player=player,
             )
 
         if action == "random_data":
@@ -1131,8 +1317,10 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control using the real visible mouse pointer and keyboard: move the cursor, click, drag, type, hotkeys, scroll, "
-        "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree, "
+        "Direct computer control using the real visible mouse pointer and keyboard: move the cursor to explicit coordinates OR move it relative to its current position (including up_down), click, drag, type, hotkeys, scroll, "
+        "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
+        "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
+        "the diagnostics tool also provides full system and browser reports. "
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
         "needs to be brought forward. "
@@ -1170,25 +1358,17 @@ TOOL = {
                     "works - there is no fixed list. Never leave this empty."
                 )
             },
-            "confirmed": {
-                "type": "BOOLEAN",
-                "description": (
-                    "For close_app: set true only after the tool asked which "
-                    "application was meant AND the user answered. Pass their "
-                    "answer in 'app_name'."
-                )
-            },
             "text": {
                 "type": "STRING",
                 "description": "Text to type or paste"
             },
             "x": {
                 "type": "INTEGER",
-                "description": "X coordinate"
+                "description": "X coordinate (optional; omit for relative movement from the current cursor position)"
             },
             "y": {
                 "type": "INTEGER",
-                "description": "Y coordinate"
+                "description": "Y coordinate (optional; omit for relative movement from the current cursor position)"
             },
             "x1": {
                 "type": "INTEGER",
@@ -1224,11 +1404,15 @@ TOOL = {
             },
             "direction": {
                 "type": "STRING",
-                "description": "up | down | left | right"
+                "description": "up | down | left | right (for relative mouse movement, also up_down, down_up, left_right or right_left)"
             },
             "amount": {
                 "type": "INTEGER",
                 "description": "Scroll amount (default: 3)"
+            },
+            "distance": {
+                "type": "INTEGER",
+                "description": "Relative mouse travel in pixels (8-600, default 100); used when move has no x/y coordinates"
             },
             "seconds": {
                 "type": "NUMBER",

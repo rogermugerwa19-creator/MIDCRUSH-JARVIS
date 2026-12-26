@@ -1,4 +1,8 @@
 """Public computer_control actions are checked against the shared screen layer."""
+import json
+import py_compile
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -8,8 +12,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from actions import computer_control
-from core import screenact
+from actions import computer_control, diagnostics as diagnostics_action, browser_control as browser_control_action
+from core import screenact, screenview
 
 
 def ok(action="test"):
@@ -102,11 +106,13 @@ class ComputerControlScreenactTests(unittest.TestCase):
             computer_control._drag(1, 2, 30, 40, duration=1000)
         self.assertEqual(drag.call_args.kwargs, {"duration": 3.0})
 
-    def test_move_refuses_missing_coordinates(self):
-        with patch.object(computer_control, "_move") as move:
+    def test_move_without_coordinates_uses_relative_cursor_motion(self):
+        with patch.object(computer_control, "_require_pyautogui"), patch.object(
+            computer_control, "_move_relative", return_value="relative movement"
+        ) as move:
             result = computer_control.computer_control({"action": "move", "x": 50})
-        move.assert_not_called()
-        self.assertIn("both x and y", result)
+        move.assert_called_once_with("up_down", 100)
+        self.assertEqual(result, "relative movement")
 
     def test_drag_dispatch_uses_release_safe_screenact_path(self):
         with patch.object(screenact, "drag", return_value=ok("drag")) as drag, patch.object(
@@ -208,6 +214,185 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIsNone(resolved)
         self.assertIsNotNone(refusal)
         self.assertIn("own window", refusal.error)
+
+
+    def test_relative_up_down_moves_from_live_cursor_and_returns(self):
+        class FakeMouse:
+            def position(self):
+                return (500, 400)
+
+        moves = []
+        with patch.object(computer_control, "_require_pyautogui"), \
+             patch.object(computer_control, "pyautogui", FakeMouse()), \
+             patch.object(screenview, "virtual_rect",
+                          return_value={"left": 0, "top": 0,
+                                        "width": 1200, "height": 900}), \
+             patch.object(
+                 screenact, "move_pointer",
+                 side_effect=lambda point, duration=0.24: (
+                     moves.append((point.x, point.y)) or ok("move")
+                 ),
+             ):
+            result = computer_control._move_relative("up and down", 80)
+        self.assertEqual(moves, [(500, 320), (500, 480), (500, 400)])
+        self.assertIn("status=done", result)
+
+    def test_diagnose_routes_to_deep_screen_diagnostics(self):
+        with patch("actions.diagnostics.diagnostics",
+                   return_value="deep screen report") as diagnose:
+            result = computer_control.computer_control(
+                {"action": "diagnose"}, player=object()
+            )
+        diagnose.assert_called_once()
+        self.assertEqual(diagnose.call_args.args[0], {"mode": "screen"})
+        self.assertEqual(result, "deep screen report")
+
+
+    def test_browser_diagnostics_identifies_visible_chrome_error(self):
+        from types import SimpleNamespace
+        view = SimpleNamespace(
+            app="chrome.exe", title="Google Chrome", pid=123,
+            source="uia", degraded=False, scan_ms=75.0,
+            window_rect=(0, 0, 1200, 800), bounds=(0, 0, 1200, 800),
+            reason="", windows=[("chrome.exe", "Google Chrome")],
+            elements=[
+                SimpleNamespace(role="text", name="This site can't be reached",
+                                 value="", focused=False, protected=False),
+            ],
+        )
+        with patch("core.screenview.look", return_value=view), \
+             patch.object(diagnostics_action, "_process_details",
+                          return_value=["process details ok"]):
+            result = diagnostics_action.diagnostics({"mode": "browser"})
+        self.assertIn("Visible browser error indicators", result)
+        self.assertIn("err_name_not_resolved", result) if "err_name_not_resolved" in result else self.assertIn("this site can't be reached", result)
+
+    def test_browser_bridge_requires_approval_for_consequential_click(self):
+        fake = SimpleNamespace(
+            connected=True,
+            request=lambda operation, args: {
+                "ok": False, "needs_confirmation": True,
+                "error": "This control may submit data."
+            },
+        )
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake), \
+             patch.object(browser_control_action, "_request_browser_confirmation",
+                          return_value="confirmation pending") as gate:
+            result = browser_control_action._browser_bridge_action(
+                "smart_click", {"description": "Publish"}
+            )
+        gate.assert_called_once()
+        self.assertEqual(result, "confirmation pending")
+        self.assertIn("This control may submit data", gate.call_args.kwargs["detail"])
+    def test_browser_bridge_page_text_is_marked_untrusted(self):
+        fake = SimpleNamespace(
+            connected=True,
+            request=lambda operation, args: {
+                "ok": True,
+                "title": "Test page",
+                "url": "https://example.com/",
+                "page_text": "Example page content",
+            },
+        )
+        with patch.object(browser_control_action, "_detect_foreground_browser", return_value="chrome"), \
+             patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+            result = browser_control_action._browser_bridge_action("get_text", {})
+        self.assertIn("<<<UNTRUSTED source=browserpagetext>>>", result)
+        self.assertIn("Example page content", result)
+
+    def test_browser_bridge_python_and_extension_sources_compile(self):
+        files = (
+            ROOT / "core" / "browser_bridge.py",
+            ROOT / "actions" / "diagnostics.py",
+            ROOT / "actions" / "browser_control.py",
+            ROOT / "gui" / "window.py",
+            ROOT / "ui.py",
+            ROOT / "main.py",
+        )
+        for path in files:
+            with self.subTest(path=path.name):
+                py_compile.compile(str(path), doraise=True)
+
+        manifest_path = ROOT / "browser_extension" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["manifest_version"], 3)
+        self.assertIn("debugger", manifest["permissions"])
+        self.assertIn("service_worker", manifest["background"])
+
+        node = shutil.which("node")
+        if node:
+            worker = ROOT / "browser_extension" / "service_worker.js"
+            subprocess.run([node, "--check", str(worker)], check=True, capture_output=True, text=True)
+
+    def test_model_cannot_forge_browser_confirmation_flag(self):
+        calls = []
+        captured = {}
+        class FakeBridge:
+            connected = True
+            def request(self, operation, arguments):
+                calls.append((operation, dict(arguments)))
+                if len(calls) == 1:
+                    return {"ok": False, "needs_confirmation": True,
+                            "error": "POST form needs approval"}
+                return {"ok": True, "clicked": "Publish"}
+
+        def capture_confirmation(**kwargs):
+            captured.update(kwargs)
+            return "confirmation pending"
+
+        with patch("actions.browser_control._detect_foreground_browser",
+                   return_value="chrome"), \
+             patch("core.browser_bridge.BrowserBridge.shared", return_value=FakeBridge()), \
+             patch.object(browser_control_action, "_request_browser_confirmation",
+                          side_effect=capture_confirmation):
+            result = browser_control_action._browser_bridge_action(
+                "smart_click", {"description": "Publish", "confirmed": True}
+            )
+        self.assertEqual(result, "confirmation pending")
+        self.assertFalse(calls[0][1]["confirmed"])
+        approved_result = captured["run"]()
+        self.assertIn("accepted the approved", approved_result)
+        self.assertTrue(calls[1][1]["confirmed"])
+
+    def test_close_app_waits_for_ui_confirmation(self):
+        with patch.object(
+            computer_control, "_request_action_confirmation",
+            return_value="confirmation pending",
+        ) as gate, patch.object(computer_control, "_close_app") as close_app:
+            result = computer_control.computer_control(
+                {"action": "close_app", "app_name": "Chrome"}, player=object()
+            )
+        self.assertEqual(result, "confirmation pending")
+        close_app.assert_not_called()
+        run = gate.call_args.kwargs["run"]
+        with patch.object(computer_control, "_close_app", return_value="closed") as close_app:
+            self.assertEqual(run(), "closed")
+            close_app.assert_called_once_with("Chrome", confirmed_index=None)
+
+    def test_screen_click_of_publish_button_waits_for_ui_confirmation(self):
+        with patch.object(
+            computer_control, "_request_action_confirmation",
+            return_value="confirmation pending",
+        ) as gate, patch.object(computer_control, "_screen_click") as click:
+            result = computer_control.computer_control(
+                {"action": "screen_click", "description": "Publish"}
+            )
+        self.assertEqual(result, "confirmation pending")
+        click.assert_not_called()
+        self.assertIn("Publish", gate.call_args.kwargs["detail"])
+
+    def test_coordinate_click_on_delete_control_waits_for_confirmation(self):
+        with patch.object(computer_control, "_coordinate_target_label",
+                          return_value="Delete"), \
+             patch.object(computer_control, "_request_action_confirmation",
+                          return_value="confirmation pending") as gate, \
+             patch.object(computer_control, "_safe_coordinate_click") as click:
+            result = computer_control.computer_control(
+                {"action": "click", "x": 100, "y": 100}
+            )
+        self.assertEqual(result, "confirmation pending")
+        click.assert_not_called()
+        self.assertIn("Delete", gate.call_args.kwargs["detail"])
 
 
 if __name__ == "__main__":

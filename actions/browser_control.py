@@ -1396,7 +1396,7 @@ _ACTIONS = (
     "click", "smart_click", "type", "smart_type", "fill_form", "press",
     "scroll", "get_text", "get_url", "screenshot",
     "back", "forward", "reload",
-    "switch", "list_browsers", "diagnose", "close", "close_all",
+    "switch", "list_browsers", "list_tabs", "switch_tab", "diagnose", "close", "close_all",
 )
 
 
@@ -1568,6 +1568,226 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
 
 
 
+
+
+def _request_browser_confirmation(title: str, detail: str, run, player=None) -> str:
+    """Use the UI-owned confirmation token; never trust a model-supplied confirmed flag."""
+    try:
+        from core import confirm as confirm_gate
+        if confirm_gate.pending_title():
+            return outcome.failed(
+                "browser_control",
+                "Another confirmation is already pending. Wait for the user to resolve it first.",
+            )
+
+        def report(result: str) -> None:
+            try:
+                say = getattr(player, "request_say", None)
+                if callable(say):
+                    say(
+                        "A browser action the user approved has finished. "
+                        f"Result: {result}. Tell the user accurately and briefly; "
+                        "do not claim success if it failed."
+                    )
+            except Exception:
+                pass
+            try:
+                log = getattr(player, "write_log", None)
+                if callable(log):
+                    log("SYS: Browser confirmation result: " + str(result)[:400])
+            except Exception:
+                pass
+
+        return confirm_gate.request(
+            key="browser_control",
+            title=title,
+            detail=detail,
+            run=run,
+            report=report,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "browser_control",
+            f"Could not open the permission gate ({type(exc).__name__}: {exc}). Nothing was done.",
+        )
+
+
+def _label_requires_confirmation(label: str) -> bool:
+    words = {
+        "send", "publish", "delete", "remove", "pay", "purchase", "buy",
+        "transfer", "submit", "share", "upload", "confirm",
+    }
+    normal = " ".join(str(label or "").lower().replace("_", " ").replace("-", " ").split())
+    tokens = set(normal.split())
+    return bool(tokens & words) or normal in {"post", "publish post"}
+
+
+
+def _browser_bridge_action(action: str, params: dict, player=None) -> str | None:
+    """Use the installed extension against the user's real Chrome tab when connected."""
+    requested_browser = str(params.get("browser") or "").strip().lower()
+    if requested_browser and _ALIASES.get(requested_browser, requested_browser) != "chrome":
+        return None
+    try:
+        if not requested_browser:
+            detected_browser = _detect_foreground_browser()
+            if detected_browser and detected_browser != "chrome":
+                return None
+        from core.browser_bridge import BrowserBridge
+        bridge = BrowserBridge.shared()
+        if not bridge.connected:
+            return None
+    except Exception:
+        return None
+
+    args = {}
+    operation = ""
+    if action in ("go_to", "search", "new_tab"):
+        if action == "search":
+            engine = str(params.get("engine", "google")).lower()
+            base = _SEARCH_ENGINES.get(engine, _SEARCH_ENGINES["google"])
+            args["url"] = base + str(params.get("query", "")).replace(" ", "+")
+            operation = "navigate"
+        else:
+            url = str(params.get("url", "")).strip()
+            if url:
+                args["url"] = _normalize_url(url)
+            operation = "new_tab" if action == "new_tab" else "navigate"
+    elif action in ("smart_click", "click"):
+        operation = "click"
+        args = {
+            "description": str(params.get("description") or params.get("text") or ""),
+            "selector": str(params.get("selector") or ""),
+            "confirmed": False,
+        }
+    elif action in ("smart_type", "type"):
+        operation = "type"
+        args = {
+            "description": str(params.get("description") or params.get("text_target") or ""),
+            "selector": str(params.get("selector") or ""),
+            "text": str(params.get("text") or ""),
+            "clear_first": bool(params.get("clear_first", True)),
+        }
+    elif action == "press":
+        operation = "press"
+        args = {"key": params.get("key", "Enter"),
+                "confirmed": False}
+    elif action == "scroll":
+        operation = "scroll"
+        args = {"direction": params.get("direction", "down"),
+                "amount": int(params.get("amount", 500))}
+    elif action in ("get_text", "get_url"):
+        operation = "inspect"
+    elif action == "reload":
+        operation = "reload"
+    elif action == "back":
+        operation = "back"
+    elif action == "forward":
+        operation = "forward"
+    elif action == "close_tab":
+        operation = "close_tab"
+    elif action == "list_tabs":
+        operation = "list_tabs"
+    elif action == "switch_tab":
+        if params.get("tab_id") is None:
+            return outcome.failed("browser_control", "switch_tab requires a tab_id from list_tabs")
+        operation = "switch_tab"
+        args = {"tab_id": params.get("tab_id")}
+    elif action == "fill_form":
+        fields = params.get("fields") or {}
+        if not isinstance(fields, dict) or not fields:
+            return outcome.failed("browser_control", "fill_form needs a non-empty fields object")
+        completed = []
+        for label, value in fields.items():
+            result = bridge.request("type", {
+                "description": str(label), "text": str(value), "clear_first": True
+            })
+            if not result.get("ok"):
+                return outcome.failed(
+                    "browser_control",
+                    f"could not fill field {label!r}: {result.get('error', 'bridge error')}",
+                    completed_fields=completed,
+                )
+            if not result.get("verified"):
+                return outcome.unverified(
+                    "browser_control",
+                    f"input was sent to {label!r}, but the field could not be verified",
+                    completed_fields=completed,
+                )
+            completed.append(str(label))
+        return outcome.done("browser_control", operation="fill_form",
+                            verified_fields=completed, submitted=False)
+    else:
+        return None
+
+    result = bridge.request(operation, args)
+    if not result.get("ok"):
+        reason = str(result.get("error") or f"browser bridge action {operation} failed")
+        if result.get("needs_confirmation"):
+            target = str(params.get("description") or params.get("text") or params.get("key") or action)
+            def run_confirmed():
+                approved_args = dict(args)
+                approved_args["confirmed"] = True
+                approved_result = bridge.request(operation, approved_args)
+                if approved_result.get("ok"):
+                    return f"Chrome accepted the approved {action} request for {target!r}: {approved_result}"
+                return f"Browser action failed after approval: {approved_result.get('error') or 'unknown error'}"
+            return _request_browser_confirmation(
+                title=f"Confirm browser action: {action}",
+                detail=f"JERVIS wants to {action} '{target}'. {reason}",
+                run=run_confirmed,
+                player=player,
+            )
+        return outcome.failed("browser_control", reason, operation=operation)
+
+    if action == "get_url":
+        page = result.get("page") or result
+        return outcome.done("browser_control", operation="get_url",
+                            url=page.get("url", ""), title=page.get("title", ""),
+                            source="authenticated Chrome extension")
+    if action == "get_text":
+        page = result.get("page") or result
+        text = str(page.get("page_text") or "")
+        return (
+            outcome.done("browser_control", operation="get_text",
+                         title=page.get("title", ""), source="authenticated Chrome extension")
+            + "\n" + outcome.untrusted("browser page text", text)
+        )
+    if action == "list_tabs":
+        return outcome.done(
+            "browser_control", operation="list_tabs",
+            tabs=outcome.untrusted("browser tabs", str(result.get("tabs") or [])),
+        )
+    if operation == "press":
+        return outcome.unverified(
+            "browser_control",
+            "the key event was delivered, but the resulting page action has not been verified",
+            operation="press", key=result.get("key", ""),
+        )
+    if action in ("smart_type", "type"):
+        if result.get("verified"):
+            return outcome.done("browser_control", operation="type",
+                                field=result.get("field", ""),
+                                chars=result.get("chars", 0), submitted=False)
+        return outcome.unverified(
+            "browser_control", "text was sent to the identified field but read-back verification failed",
+            operation="type", field=result.get("field", ""),
+        )
+    if action in ("click", "smart_click"):
+        return outcome.unverified(
+            "browser_control", "the browser dispatched the click, but the page response has not yet been checked",
+            operation="click", target=result.get("clicked", ""),
+        )
+    if operation in ("navigate", "new_tab", "reload", "back", "forward", "close_tab"):
+        return outcome.unverified(
+            "browser_control", "Chrome accepted the browser command; page completion was not confirmed",
+            operation=operation, tab_id=result.get("tab_id"),
+        )
+    return outcome.done("browser_control", operation=operation, **{
+        key: value for key, value in result.items() if key != "ok"
+    })
+
+
 def browser_control(
     parameters:    dict = None,
     response=None,
@@ -1598,7 +1818,8 @@ def browser_control(
         return result
 
     if action == "diagnose":
-        result = _browser_diagnostics()
+        from actions.diagnostics import diagnostics
+        result = diagnostics({"mode": "browser"}, player=player)
         _log(player, result)
         return result
 
@@ -1653,6 +1874,11 @@ def browser_control(
             _log(player, result)
             return result
 
+        bridge_result = _browser_bridge_action(action, params, player=player)
+        if bridge_result is not None:
+            _log(player, bridge_result)
+            return bridge_result
+
         if action == "search":
             base    = _SEARCH_ENGINES.get(params.get("engine", "google").lower(),
                                           _SEARCH_ENGINES["google"])
@@ -1675,6 +1901,25 @@ def browser_control(
     # Chrome/Edge window through the real desktop controls and accessibility tree.
     # This preserves the user's signed-in profile and visible browser session.
     if not _registry.has(browser):
+        bridge_result = _browser_bridge_action(action, params)
+        if bridge_result is not None:
+            _log(player, bridge_result)
+            return bridge_result
+        if action in ("click", "smart_click"):
+            target = str(params.get("description") or params.get("text") or "")
+            if _label_requires_confirmation(target):
+                def run_native_approved():
+                    approved_result = _native_desktop_action(
+                        action, params, browser, response=response, player=player,
+                        session_memory=session_memory)
+                    _log(player, approved_result)
+                    return approved_result
+                return _request_browser_confirmation(
+                    title="Confirm browser action",
+                    detail="JERVIS wants to activate " + repr(target) + " in the browser. This may send, publish, delete, share or submit data.",
+                    run=run_native_approved,
+                    player=player,
+                )
         result = _native_desktop_action(
             action, params, browser, response=response, player=player,
             session_memory=session_memory)
@@ -1682,6 +1927,23 @@ def browser_control(
         return result
 
     # ── Interactive actions in an explicitly existing JERVIS session ─────────
+    if action in ("click", "smart_click"):
+        target = str(params.get("description") or params.get("text") or "")
+        if _label_requires_confirmation(target):
+            def run_playwright_approved():
+                approved_session = _registry.get(browser)
+                if action == "smart_click":
+                    return approved_session.run(approved_session.smart_click(target))
+                return approved_session.run(
+                    approved_session.click(params.get("selector"), params.get("text"))
+                )
+            return _request_browser_confirmation(
+                title="Confirm browser action",
+                detail="JERVIS wants to activate " + repr(target) + " in the browser. This may send, publish, delete, share or submit data.",
+                run=run_playwright_approved,
+                player=player,
+            )
+
     try:
         sess = _registry.get(browser)
     except Exception as e:
@@ -1751,10 +2013,13 @@ def _log(player, text: str):
 TOOL = {
     "name": "browser_control",
     "description": (
-        "Controls the web browser and everything INSIDE a web page: open an "
-        "address, search, click, type, scroll, read the page, manage tabs, go "
-        "back and forward. Anything happening on a website is this tool - it "
-        "reads the page itself, which nothing else in the assistant can do. "
+        "Controls the user's browser: open an address, search, click, type, "
+        "scroll, read accessible page text, manage tabs, go back and forward. "
+        "In a JERVIS-owned Playwright session it can inspect the page DOM. In "
+        "the user's ordinary Chrome profile it currently uses Windows "
+        "accessibility and visible UI controls; it does NOT have DOM, JavaScript "
+        "console or network-panel access until the authenticated browser bridge "
+        "is installed. "
         "NOT FOR PLAYING A VIDEO OR SONG - on YouTube too, and in Chrome or any "
         "browser: that is video_player (where='browser' for the user's own "
         "browser); it finds the video itself instead of leaving a page of "
@@ -1783,10 +2048,10 @@ TOOL = {
         "'click' with a 'selector' needs a CSS selector that is exactly right "
         "for that site's markup, which is not something to guess at; use it "
         "only when the selector is known. "
-        "For a job on a page that takes several steps - open a site, then find "
-        "and click something on it - call 'screen_agent' instead: it plans the "
-        "steps, calls this tool for each of them, and checks after every one "
-        "that it actually worked. "
+        "For a multi-step page task, perform one bounded action at a time and "
+        "read the page again after each action. If a browser action fails or "
+        "the page behaves unexpectedly, call diagnostics with mode='browser' "
+        "before retrying; do not guess selectors or repeat blind clicks. "
         "Read the status it returns. 'done' means it was confirmed - for an "
         "open, the url reported back is the page's OWN address, so if it "
         "differs from what was asked for the site redirected and the user "
@@ -1803,7 +2068,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | diagnose | switch. Use smart_click with the visible label and smart_type with description=field label plus text. These actions operate in the user's existing browser window, not a new profile."
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose | switch. When the JERVIS Chrome extension is connected, page actions use DOM targeting and diagnose also collects Chrome DevTools network/JavaScript errors. Without it, native accessibility controls remain available."
             },
             "browser": {
                 "type": "STRING",
@@ -1848,6 +2113,10 @@ TOOL = {
             "path": {
                 "type": "STRING",
                 "description": "Save path for screenshot"
+            },
+            "tab_id": {
+                "type": "INTEGER",
+                "description": "Tab ID from list_tabs for switch_tab"
             },
             "incognito": {
                 "type": "BOOLEAN",

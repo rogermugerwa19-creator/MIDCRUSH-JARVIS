@@ -2210,12 +2210,7 @@ class RemoteKeyOverlay(QWidget):
 
 
 class CompactAssistantWindow(QWidget):
-    """A small glowing, draggable JERVIS orb for compact desktop mode.
-
-    Left-click expands the full assistant. Right-click opens microphone,
-    interrupt and expand controls. The orb never captures desktop input outside
-    its own small circular hit area.
-    """
+    """Compact animated JERVIS reactor orb with rotating particles and speech waves."""
     expand_requested = pyqtSignal()
     mute_requested = pyqtSignal()
     interrupt_requested = pyqtSignal()
@@ -2232,7 +2227,9 @@ class CompactAssistantWindow(QWidget):
         self._assistant_name = assistant_name
         self._state = "READY"
         self._muted = False
-        self._angle = 0
+        self._angle = 0.0
+        self._phase = 0.0
+        self._audio_level = 0.0
         self._press_global = QPoint()
         self._window_origin = QPoint()
         self._dragged = False
@@ -2241,12 +2238,13 @@ class CompactAssistantWindow(QWidget):
             "drag to move"
         )
         self._glow_timer = QTimer(self)
-        self._glow_timer.setInterval(45)
+        self._glow_timer.setInterval(32)
         self._glow_timer.timeout.connect(self._animate_glow)
         self._glow_timer.start()
 
     def _animate_glow(self) -> None:
-        self._angle = (self._angle + 3) % 360
+        self._angle = (self._angle + 2.1) % 360.0
+        self._phase += 0.19
         self.update()
 
     def set_state(self, state: str) -> None:
@@ -2255,6 +2253,14 @@ class CompactAssistantWindow(QWidget):
             f"{self._assistant_name} — {self._state.replace('_', ' ')}\n"
             "Left-click: expand | Right-click: controls | Drag: move"
         )
+        self.update()
+
+    def set_audio_level(self, level: float) -> None:
+        """Accept optional live audio amplitude (0..1) from the voice pipeline."""
+        try:
+            self._audio_level = max(0.0, min(1.0, float(level)))
+        except (TypeError, ValueError):
+            self._audio_level = 0.0
         self.update()
 
     def set_muted(self, muted: bool) -> None:
@@ -2320,50 +2326,87 @@ class CompactAssistantWindow(QWidget):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        center = QPointF(52, 52)
+        center = QPointF(52.0, 52.0)
+        active = self._state in ("LISTENING", "SPEAKING", "WORKING", "THINKING")
+        speaking = self._state == "SPEAKING"
+        listening = self._state == "LISTENING"
 
-        # Soft cyan aura and a deep glass-like core.
+        # A breathing cyan aura, brighter while the assistant is active.
+        pulse = 0.5 + 0.5 * math.sin(self._phase * 0.65)
         aura = QRadialGradient(center, 51)
-        aura.setColorAt(0.0, QColor(30, 205, 255, 92))
-        aura.setColorAt(0.58, QColor(0, 145, 220, 48))
+        aura.setColorAt(0.0, QColor(30, 205, 255, int(65 + 45 * pulse)))
+        aura.setColorAt(0.58, QColor(0, 145, 220, int(25 + 24 * pulse)))
         aura.setColorAt(1.0, QColor(0, 90, 150, 0))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(aura)
         painter.drawEllipse(QRectF(1, 1, 102, 102))
 
-        ring = QConicalGradient(center, self._angle)
-        ring.setColorAt(0.00, QColor(210, 250, 255, 245))
-        ring.setColorAt(0.24, QColor(30, 175, 255, 80))
-        ring.setColorAt(0.50, QColor(75, 230, 255, 240))
-        ring.setColorAt(0.76, QColor(25, 110, 230, 70))
-        ring.setColorAt(1.00, QColor(210, 250, 255, 245))
-        painter.setBrush(Qt.BrushStyle.NoBrush)
-        painter.setPen(QPen(QBrush(ring), 3.0))
-        painter.drawEllipse(QRectF(13, 13, 78, 78))
+        # Fine rotating rings.
+        for radius, alpha, width in ((37, 90, 1.0), (29, 135, 1.2), (20, 80, 0.8)):
+            pen = QPen(QColor(80, 220, 255, alpha))
+            pen.setWidthF(width)
+            pen.setStyle(Qt.PenStyle.DashLine)
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QRectF(center.x()-radius, center.y()-radius,
+                                       radius*2, radius*2))
 
-        core = QRadialGradient(QPointF(43, 39), 47, QPointF(52, 52))
-        core.setColorAt(0.0, QColor(55, 210, 255, 245))
-        core.setColorAt(0.36, QColor(12, 85, 145, 250))
-        core.setColorAt(1.0, QColor(3, 15, 35, 250))
-        painter.setPen(QPen(QColor(155, 240, 255, 220), 1.5))
+        # Three orbital bands of individually glowing dots, rotating at
+        # different speeds to create the small-particle reactor-core look.
+        bands = ((36.0, 18, 0.0, 2.0), (28.0, 13, 115.0, -1.45),
+                 (20.0, 9, 230.0, 2.7))
+        for radius, count, offset, speed in bands:
+            for index in range(count):
+                angle = math.radians(self._angle * speed + offset + index * 360.0 / count)
+                wobble = 1.4 * math.sin(self._phase + index * 0.7)
+                rr = radius + wobble
+                x = center.x() + math.cos(angle) * rr
+                y = center.y() + math.sin(angle) * rr
+                dot = 1.25 + 0.8 * (0.5 + 0.5 * math.sin(self._phase * 1.4 + index))
+                alpha = 125 + int(120 * (0.5 + 0.5 * math.sin(self._phase + index * 0.8)))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(135, 238, 255, alpha))
+                painter.drawEllipse(QPointF(x, y), dot, dot)
+
+        # Bright central energy nucleus.
+        core_radius = 10.0 + (2.0 * pulse if active else 0.8 * pulse)
+        core = QRadialGradient(QPointF(48, 46), 18, center)
+        core.setColorAt(0.0, QColor(245, 255, 255, 250))
+        core.setColorAt(0.24, QColor(75, 225, 255, 245))
+        core.setColorAt(0.72, QColor(8, 95, 165, 235))
+        core.setColorAt(1.0, QColor(2, 20, 42, 0))
+        painter.setPen(QPen(QColor(165, 245, 255, 180), 0.8))
         painter.setBrush(core)
-        painter.drawEllipse(QRectF(20, 20, 64, 64))
+        painter.drawEllipse(center, core_radius, core_radius)
 
-        painter.setPen(QPen(QColor(235, 252, 255, 245), 1))
-        painter.setFont(hud_font(24, QFont.Weight.Bold))
-        painter.drawText(QRectF(20, 20, 64, 64), Qt.AlignmentFlag.AlignCenter, "J")
+        # Speech/listening waveform: seven luminous bars move continuously.
+        # The speaking animation is deliberately self-running; a future audio
+        # amplitude feed can refine it through set_audio_level().
+        if speaking or listening:
+            base = 0.15 if listening else 0.38
+            live = max(self._audio_level, base)
+            bar_width, gap = 3.0, 3.0
+            total = 7 * bar_width + 6 * gap
+            left = center.x() - total / 2
+            for i in range(7):
+                wave = abs(math.sin(self._phase * (1.7 + i * 0.035) + i * 0.82))
+                height = 3.0 + (8.0 if speaking else 4.5) * wave * live
+                rect = QRectF(left + i * (bar_width + gap),
+                              center.y() - height / 2, bar_width, height)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(225, 252, 255, 235 if speaking else 185))
+                painter.drawRoundedRect(rect, 1.5, 1.5)
 
-        active = self._state in ("LISTENING", "SPEAKING", "WORKING", "THINKING")
-        dot_color = QColor(60, 255, 170) if active else QColor(95, 205, 255)
-        if self._muted:
-            dot_color = QColor(255, 165, 70)
-        painter.setPen(QPen(QColor(5, 20, 30, 230), 2))
-        painter.setBrush(dot_color)
-        painter.drawEllipse(QRectF(72, 70, 13, 13))
+        # Muted status indicator.
+        status = QColor(255, 165, 70) if self._muted else (
+            QColor(60, 255, 170) if active else QColor(95, 205, 255)
+        )
+        painter.setPen(QPen(QColor(5, 20, 30, 230), 1.5))
+        painter.setBrush(status)
+        painter.drawEllipse(QPointF(80, 80), 4.2, 4.2)
         painter.end()
 
     def closeEvent(self, event) -> None:
-        # Closing the orb restores the full HUD; it does not stop JERVIS.
         event.ignore()
         self.hide()
         self.expand_requested.emit()
