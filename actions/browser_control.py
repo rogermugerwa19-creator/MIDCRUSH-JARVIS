@@ -1571,7 +1571,13 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
 
 def _browser_bridge_action(action: str, params: dict) -> str | None:
     """Use the installed extension against the user's real Chrome tab when connected."""
+    requested_browser = str(params.get("browser") or "").strip().lower()
+    if requested_browser and _ALIASES.get(requested_browser, requested_browser) != "chrome":
+        return None
     try:
+        detected_browser = _detect_foreground_browser()
+        if detected_browser and detected_browser != "chrome":
+            return None
         from core.browser_bridge import BrowserBridge
         bridge = BrowserBridge.shared()
         if not bridge.connected:
@@ -1628,6 +1634,8 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
     elif action == "list_tabs":
         operation = "list_tabs"
     elif action == "switch_tab":
+        if params.get("tab_id") is None:
+            return outcome.failed("browser_control", "switch_tab requires a tab_id from list_tabs")
         operation = "switch_tab"
         args = {"tab_id": params.get("tab_id")}
     elif action == "fill_form":
