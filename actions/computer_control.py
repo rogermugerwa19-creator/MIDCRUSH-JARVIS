@@ -586,6 +586,7 @@ def _screen_click(description: str, target_app: str = "") -> str:
                 "inspect the new screen before saying the larger task is complete."
             )
         return outcome.unverified(
+            "computer_control",
             "the operating system delivered the click, but no screen change was "
             "confirmed; inspect the target before retrying",
             platform=view.app or "desktop",
@@ -616,6 +617,7 @@ def _safe_coordinate_click(x, y, button: str = "left", clicks: int = 1) -> str:
             return outcome.failed("computer_control", delivered.error,
                                   point=(int(x), int(y)))
         return outcome.unverified(
+            "computer_control",
             f"the click was delivered at {int(x)},{int(y)}, but the target identity "
             "and application response were not verified",
             point=(int(x), int(y)),
