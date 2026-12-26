@@ -1136,7 +1136,8 @@ def computer_control(
             return _screenshot(params.get("path"))
 
         if action == "diagnose":
-            return _desktop_diagnostics()
+            from actions.diagnostics import diagnostics
+            return diagnostics({"mode": "screen"}, player=player)
 
         if action == "screen_read":
             return _screen_read(
@@ -1198,7 +1199,9 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Direct computer control using the real visible mouse pointer and keyboard: move the cursor to explicit coordinates OR move it relative to its current position (including up_down), click, drag, type, hotkeys, scroll, "
-        "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree, "
+        "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
+        "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
+        "the diagnostics tool also provides full system and browser reports. "
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
         "needs to be brought forward. "
