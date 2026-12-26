@@ -777,11 +777,11 @@ def move_pointer(target: Target, *, duration: float = 0.42) -> Act:
         screenview.ensure_per_monitor_dpi()
         x, y = _off_the_stop(int(point.x), int(point.y))
         travel = max(0.12, min(1.5, float(duration)))
-        try:
-            pyautogui.moveTo(x, y, duration=travel,
-                             tween=getattr(pyautogui, "easeInOutQuad", None))
-        except TypeError:
+        tween = getattr(pyautogui, "easeInOutQuad", None)
+        if tween is None:
             pyautogui.moveTo(x, y, duration=travel)
+        else:
+            pyautogui.moveTo(x, y, duration=travel, tween=tween)
         at_x, at_y = pyautogui.position()
         _notify_cursor(int(at_x), int(at_y))
         if (abs(int(at_x) - x) > LANDING_SLACK_PX
