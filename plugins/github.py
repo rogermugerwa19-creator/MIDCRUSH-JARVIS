@@ -252,7 +252,7 @@ def _list_branches(owner: str, repo: str) -> str:
 def _list_commits(owner: str, repo: str, branch: str) -> str:
     owner, repo = _repo_name(owner, repo)
     branch = str(branch or "").strip()
-    if not branch or len(branch) > 255 or any(ch in branch for ch in "\\r\\n\\x00"):
+    if not branch or len(branch) > 255 or any(ch in branch for ch in ("\r", "\n", "\x00")):
         raise ValueError("Provide a valid branch name.")
     rows = _request(
         f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/commits",
@@ -271,9 +271,9 @@ def _list_commits(owner: str, repo: str, branch: str) -> str:
 def _read_file(owner: str, repo: str, branch: str, path: str) -> str:
     owner, repo = _repo_name(owner, repo)
     branch = str(branch or "").strip()
-    path = str(path or "").replace("\\\\", "/").strip()
+    path = str(path or "").replace("\\", "/").strip()
     parts = path.split("/")
-    if (not branch or len(branch) > 255 or any(ch in branch for ch in "\\r\\n\\x00")
+    if (not branch or len(branch) > 255 or any(ch in branch for ch in ("\r", "\n", "\x00"))
             or not path or len(path) > 1024 or path.startswith("/")
             or any(part in {"", ".", ".."} for part in parts)):
         raise ValueError("Provide a branch and a safe repository-relative file path.")
