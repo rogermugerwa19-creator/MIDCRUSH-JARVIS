@@ -27,6 +27,9 @@ jobs:
       - name: Install browser-control import dependency
         run: python -m pip install playwright
 
+      - name: Run 64-bit Windows window-handle tests
+        run: python tools/test_windows_window_handles.py
+
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
