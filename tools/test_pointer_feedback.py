@@ -1,6 +1,11 @@
 """Tests for the optional, thread-safe GUI pointer-feedback bridge."""
 import unittest
+import sys
+from pathlib import Path
 from unittest.mock import Mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from core import pointer_feedback
 
