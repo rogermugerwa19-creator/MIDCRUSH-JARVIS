@@ -249,6 +249,37 @@ class TaskEngine:
         self._finish(tid, "cancelled")
         return True
 
+    def pause(self, tid: str) -> bool:
+        """Pause at the next safe checkpoint; an in-flight tool call may finish."""
+        task = self.store.get(tid)
+        if not task or task.get("status") not in ("queued", "scheduled", "running", "waiting_quota"):
+            return False
+        with self._lock:
+            flags = self._flags.get(tid)
+            if flags is not None:
+                flags["pause"] = True
+                return True
+        self.store.update(tid, status="paused", quota_until=0.0, not_before=0.0)
+        self._event(tid, "state", "paused")
+        self._notify("paused", tid, "Paused by the user.")
+        return True
+
+    def resume(self, tid: str) -> bool:
+        """Resume a checkpointed task without resetting its budget or history."""
+        task = self.store.get(tid)
+        if not task or task.get("status") != "paused":
+            return False
+        self.store.update(tid, status="queued", quota_until=0.0, not_before=0.0)
+        self._event(tid, "state", "queued — resumed")
+        self._notify("resumed", tid, "Resuming from the last saved checkpoint.")
+        self._wake.set()
+        return True
+
+    def _park_paused(self, tid: str) -> None:
+        self.store.update(tid, status="paused", quota_until=0.0)
+        self._event(tid, "state", "paused at a safe checkpoint")
+        self._notify("paused", tid, "Paused at a safe checkpoint.")
+
     def steer(self, tid: str, note: str) -> bool:
         note = " ".join(str(note or "").split())
         t = self.store.get(tid)
@@ -358,6 +389,9 @@ class TaskEngine:
                 return                               # shutdown: stays `running`, resumes later
             if flags["cancel"]:
                 self._finish(tid, "cancelled")
+                return
+            if flags.get("pause"):
+                self._park_paused(tid)
                 return
 
             fresh = self.store.get(tid)
