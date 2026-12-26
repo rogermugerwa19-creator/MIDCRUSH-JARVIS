@@ -447,6 +447,64 @@ def test_tasks_complete_requires_confirmation():
 
 
 
+
+
+class _CalendarEvents:
+    def __init__(self):
+        self.insert_args = None
+
+    def insert(self, **kwargs):
+        self.insert_args = kwargs
+        return _Request({"id": "event-123", "summary": kwargs["body"]["summary"]})
+
+
+class _CalendarAPI:
+    def __init__(self):
+        self.events_api = _CalendarEvents()
+
+    def events(self):
+        return self.events_api
+
+
+def test_calendar_create_waits_for_exact_confirmation():
+    import core.confirm as confirm
+    api = _CalendarAPI()
+    old_service, old_request, old_pending = PLUGIN._service, confirm.request, confirm.pending_title
+    captured = {}
+    PLUGIN._service = lambda name: api
+    confirm.request = lambda **kwargs: captured.update(kwargs) or "[CONFIRMATION_PENDING]"
+    confirm.pending_title = lambda: ""
+    try:
+        result = PLUGIN._calendar_create({
+            "event_title": "Study session",
+            "event_start": "2026-12-27T15:00:00+03:00",
+            "event_end": "2026-12-27T16:00:00+03:00",
+            "event_description": "Revise notes",
+        })
+        assert result == "[CONFIRMATION_PENDING]"
+        assert api.events_api.insert_args is None
+        assert "Study session" in captured["detail"]
+        captured["run"]()
+        args = api.events_api.insert_args
+        assert args["calendarId"] == "primary"
+        assert args["body"]["start"]["dateTime"] == "2026-12-27T15:00:00+03:00"
+        assert args["body"]["description"] == "Revise notes"
+    finally:
+        PLUGIN._service, confirm.request, confirm.pending_title = old_service, old_request, old_pending
+
+
+def test_calendar_create_rejects_invalid_or_reversed_times():
+    assert "timezone offsets" in PLUGIN._calendar_create({
+        "event_title": "Study", "event_start": "2026-12-27T15:00:00",
+        "event_end": "2026-12-27T16:00:00",
+    })
+    assert "later than its start" in PLUGIN._calendar_create({
+        "event_title": "Study", "event_start": "2026-12-27T16:00:00+03:00",
+        "event_end": "2026-12-27T15:00:00+03:00",
+    })
+
+
+
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
@@ -465,6 +523,8 @@ if __name__ == "__main__":
         test_tasks_list_reads_default_list,
         test_tasks_create_requires_hud_confirmation,
         test_tasks_complete_requires_confirmation,
+        test_calendar_create_waits_for_exact_confirmation,
+        test_calendar_create_rejects_invalid_or_reversed_times,
     ]
     for test_fn in tests:
         test_fn()
