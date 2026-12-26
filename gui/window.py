@@ -173,6 +173,20 @@ class MainWindow(QMainWindow):
                 "Research and organise findings with sources. Do not change the user's PC, files or accounts "
                 "unless the user explicitly asks for a separate action."
             ),
+            "Repositories": (
+                "Work across connected repository hosts. Identify the provider, workspace or namespace, and exact repository. "
+                "Inspect project summaries, issues and pull/merge requests before proposing changes. GitHub, GitLab and "
+                "Bitbucket connectors are read-only; never claim to commit, push, create issues, comment, merge or delete."
+            ),
+            "Connected apps": (
+                "Coordinate connected Google Workspace, messaging, notes and repository tools. Check which accounts are "
+                "actually connected before relying on them. Prepare drafts or previews first and use existing confirmation "
+                "prompts for sending or changing remote data."
+            ),
+            "Documents and notes": (
+                "Use Google Drive search and Notes Vault to find and read information. Distinguish local notes from cloud "
+                "files, cite the source file or URL, and ask before overwriting or sharing."
+            ),
         }
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
@@ -3194,6 +3208,9 @@ class MainWindow(QMainWindow):
             "fails, stop and explain the blocker rather than repeating blindly. "
             "Keep the user informed of meaningful progress and finish with a concise "
             "completed / not completed / needs user input summary. "
+            "For repository work, identify the host (GitHub, GitLab or Bitbucket), owner/workspace and repository " 
+            "before reading project data. Current repository connectors are read-only; provide a proposed patch or " 
+            "change plan instead of claiming a remote write was performed. "
             "Ask before sending messages, deleting or overwriting files, making "
             "purchases, submitting consequential forms, or changing important "
             "system settings. Never bypass existing approval prompts.\n\n"
