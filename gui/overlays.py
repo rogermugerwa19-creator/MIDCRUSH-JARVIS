@@ -508,7 +508,7 @@ class PluginManagerOverlay(QWidget):
     _INTEGRATIONS = (
         ("Gmail", "Search, drafts and approval-gated sending"),
         ("Google Calendar", "Read upcoming calendar events"),
-        ("Google Drive", "Search file names and metadata"),
+        ("Google Drive", "Search file names and indexed content"),
         ("Google Sheets", "Read ranges and approval-gated cell edits"),
         ("YouTube", "Channel details, statistics and latest uploads"),
         ("GitHub", "Search and inspect repositories, issues and pull requests"),
