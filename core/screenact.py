@@ -871,9 +871,13 @@ def scroll(direction: str = "down", amount: int = 3, *,
         if _lands_on_self(point.x, point.y):
             return _fail("scroll", SELF_POINT, target=label, origin=origin)
 
+    direction_name = str(direction or "down").strip().lower()
+    if direction_name not in {"up", "down", "left", "right"}:
+        return _fail("scroll", f"unsupported scroll direction: {direction!r}; use up, down, left or right")
+
     clicks = max(1, min(20, int(amount or 3)))
     try:
-        _wheel(str(direction or "down"), clicks)
+        _wheel(direction_name, clicks)
         time.sleep(AFTER_KEY_S)
     except Exception as e:
         return _fail("scroll", f"the scroll could not be delivered: {e}")
