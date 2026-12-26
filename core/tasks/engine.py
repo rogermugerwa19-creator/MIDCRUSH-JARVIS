@@ -43,7 +43,7 @@ from core.tasks import agents as agent_profiles
 from core.tasks.brain import NoModel
 from core.tasks.store import TaskStore, new_id
 
-ACTIVE = ("queued", "scheduled", "running", "waiting_quota")
+ACTIVE = ("queued", "scheduled", "running", "waiting_quota", "paused")
 MAX_ATTEMPTS = 3
 QUOTA_WAIT = 300                 # seconds a task sleeps when no model answered
 _RESULT_CAP = 40_000
