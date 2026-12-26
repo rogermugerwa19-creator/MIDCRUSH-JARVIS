@@ -581,6 +581,31 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
             "no browser on this system could be opened", url=url)
 
 
+async def _unique_actionable(locator):
+    """Return (element, state, count), never selecting an arbitrary match."""
+    try:
+        count = await locator.count()
+    except Exception:
+        return None, "none", 0
+    if count <= 0:
+        return None, "none", 0
+
+    matches = []
+    for index in range(count):
+        element = locator.nth(index)
+        try:
+            if await element.is_visible() and await element.is_enabled():
+                matches.append(element)
+                if len(matches) > 1:
+                    return None, "ambiguous", len(matches)
+        except Exception:
+            continue
+
+    if not matches:
+        return None, "none", 0
+    return matches[0], "one", 1
+
+
 class _BrowserSession:
     """
     A full session for one browser instance.
@@ -860,38 +885,107 @@ class _BrowserSession:
         base = _SEARCH_ENGINES.get(engine.lower(), _SEARCH_ENGINES["google"])
         return await self.go_to(base + query.replace(" ", "+"))
 
+    async def _page_fingerprint(self, page) -> tuple[str, str, str]:
+        """Read a small page snapshot so clicks are not reported as verified blindly."""
+        try:
+            url = page.url
+            title = await page.title()
+            body = await page.locator("body").inner_text(timeout=1_500)
+            return str(url), str(title), str(body)[:3_000]
+        except Exception:
+            return str(getattr(page, "url", "")), "", ""
+
     async def click(self, selector: str = None, text: str = None) -> str:
         page = await self._get_page()
         try:
             if text:
-                await page.get_by_text(text, exact=False).first.click(timeout=8_000)
-                return f"Clicked text: '{text}'"
-            if selector:
-                await page.click(selector, timeout=8_000)
-                return f"Clicked selector: {selector}"
-            return outcome.failed("browser_control",
-                                  "no element was named to click")
+                locator = page.get_by_text(text, exact=False)
+            elif selector:
+                locator = page.locator(selector)
+            else:
+                return outcome.failed("browser_control", "no element was named to click")
+
+            target, state, count = await _unique_actionable(locator)
+            if state == "none":
+                return outcome.failed(
+                    "browser_control", "no visible, enabled control matched the requested target",
+                    selector=selector or text,
+                )
+            if state == "ambiguous":
+                return outcome.failed(
+                    "browser_control",
+                    "the click target is ambiguous; nothing was clicked. Give a more specific target.",
+                    selector=selector or text, matches_at_least=count,
+                )
+
+            before = await self._page_fingerprint(page)
+            await target.click(timeout=8_000)
+            await page.wait_for_timeout(350)
+            after = await self._page_fingerprint(page)
+            if after != before:
+                return outcome.done(
+                    "browser_control", operation="click",
+                    input_delivered=True, effect_verified=True, url=str(page.url),
+                )
+            return outcome.unverified(
+                "browser_control",
+                "the click input was delivered, but no page change was detected. "
+                "Inspect the page before trying another click.",
+                operation="click", input_delivered=True, effect_verified=False,
+            )
         except PlaywrightTimeout:
             return outcome.failed(
                 "browser_control",
                 "no element matching that appeared on the page in time",
-                selector=selector or text)
-        except Exception as e:
-            return f"Click error: {e}"
+                selector=selector or text,
+            )
+        except Exception as exc:
+            return outcome.failed("browser_control", f"Click error: {exc}")
 
     async def type_text(self, selector: str = None, text: str = "",
                         clear_first: bool = True) -> str:
         page = await self._get_page()
         try:
-            el = page.locator(selector).first if selector else page.locator(":focus")
+            locator = page.locator(selector) if selector else page.locator(":focus")
+            target, state, count = await _unique_actionable(locator)
+            if state != "one":
+                return outcome.failed(
+                    "browser_control",
+                    "the target field is missing, disabled or ambiguous; nothing was typed",
+                    selector=selector or ":focus", matches_at_least=count,
+                )
+
+            value = str(text)
+            previous = ""
+            if not clear_first:
+                try:
+                    previous = await target.input_value(timeout=2_000)
+                except Exception:
+                    previous = await target.text_content(timeout=2_000) or ""
+
             if clear_first:
-                await el.clear()
-            await el.type(text, delay=50)
-            # playwright raises when the field is not there, so reaching this
-            # line means the text went into a real input.
-            return outcome.done("browser_control", typed=True, verified=True)
-        except Exception as e:
-            return f"Type error: {e}"
+                await target.fill(value, timeout=8_000)
+                expected = value
+            else:
+                await target.type(value, delay=50, timeout=8_000)
+                expected = str(previous) + value
+
+            try:
+                actual = await target.input_value(timeout=2_000)
+            except Exception:
+                actual = await target.text_content(timeout=2_000) or ""
+            if actual == expected:
+                return outcome.done(
+                    "browser_control", operation="type", typed=True, verified=True
+                )
+            return outcome.unverified(
+                "browser_control",
+                "text input was sent, but field read-back did not match. "
+                "Check the field before retrying.",
+                operation="type", typed=True, verified=False,
+            )
+        except Exception as exc:
+            return outcome.failed("browser_control", f"Type error: {exc}")
 
     async def scroll(self, direction: str = "down", amount: int = 500) -> str:
         page = await self._get_page()
@@ -905,10 +999,24 @@ class _BrowserSession:
     async def press(self, key: str) -> str:
         page = await self._get_page()
         try:
+            before = await self._page_fingerprint(page)
             await page.keyboard.press(key)
-            return f"Pressed: {key}"
-        except Exception as e:
-            return f"Key error: {e}"
+            await page.wait_for_timeout(250)
+            after = await self._page_fingerprint(page)
+            if after != before:
+                return outcome.done(
+                    "browser_control", operation="press", key=key,
+                    input_delivered=True, effect_verified=True,
+                )
+            return outcome.unverified(
+                "browser_control",
+                "the key was sent, but no page change was detected. "
+                "Check the page before repeating it.",
+                operation="press", key=key, input_delivered=True,
+                effect_verified=False,
+            )
+        except Exception as exc:
+            return outcome.failed("browser_control", f"Key error: {exc}")
 
     async def get_text(self) -> str:
         page = await self._get_page()
@@ -923,63 +1031,166 @@ class _BrowserSession:
         return page.url
 
     async def fill_form(self, fields: dict) -> str:
-        page    = await self._get_page()
-        results = []
+        page = await self._get_page()
+        if not isinstance(fields, dict) or not fields:
+            return outcome.failed("browser_control", "fill_form needs a non-empty fields object")
+
+        # Resolve every field before typing into any of them. A later ambiguous
+        # field must not leave a half-filled form behind.
+        targets = []
         for selector, value in fields.items():
             try:
-                el = page.locator(selector).first
-                await el.clear()
-                await el.type(str(value), delay=40)
-                results.append(f"✓ {selector}")
-            except Exception as e:
-                results.append(f"✗ {selector}: {e}")
-        return "Form filled: " + ", ".join(results)
+                target, state, count = await _unique_actionable(page.locator(selector))
+            except Exception as exc:
+                return outcome.failed(
+                    "browser_control", f"could not inspect form field {selector!r}: {exc}"
+                )
+            if state != "one":
+                return outcome.failed(
+                    "browser_control",
+                    f"form field {selector!r} is missing, disabled or ambiguous; no fields were changed",
+                    selector=selector, matches_at_least=count,
+                )
+            targets.append((selector, target, str(value)))
+
+        completed = []
+        for selector, target, value in targets:
+            try:
+                await target.fill(value, timeout=8_000)
+                try:
+                    actual = await target.input_value(timeout=2_000)
+                except Exception:
+                    actual = await target.text_content(timeout=2_000) or ""
+                if actual != value:
+                    return outcome.unverified(
+                        "browser_control",
+                        f"field {selector!r} was filled but read-back did not match",
+                        completed=completed, field=selector,
+                    )
+                completed.append(selector)
+            except Exception as exc:
+                return outcome.failed(
+                    "browser_control", f"could not fill field {selector!r}: {exc}",
+                    completed=completed, field=selector,
+                )
+        return outcome.done(
+            "browser_control", operation="fill_form", verified=True, fields=completed
+        )
 
     async def smart_click(self, description: str) -> str:
         page = await self._get_page()
-        for role in ("button", "link", "searchbox", "textbox", "menuitem", "tab"):
-            try:
-                loc = page.get_by_role(role, name=description)
-                if await loc.count() > 0:
-                    await loc.first.click(timeout=5_000)
-                    return f"Clicked ({role}): '{description}'"
-            except Exception:
-                pass
-        for attempt in (
-            lambda: page.get_by_text(description, exact=False).first.click(timeout=5_000),
-            lambda: page.get_by_placeholder(description, exact=False).first.click(timeout=5_000),
-            lambda: page.locator(
+        if not description or not description.strip():
+            return outcome.failed("browser_control", "name the visible control to click")
+
+        candidates = [
+            ("button", page.get_by_role("button", name=description)),
+            ("link", page.get_by_role("link", name=description)),
+            ("searchbox", page.get_by_role("searchbox", name=description)),
+            ("textbox", page.get_by_role("textbox", name=description)),
+            ("menuitem", page.get_by_role("menuitem", name=description)),
+            ("tab", page.get_by_role("tab", name=description)),
+            ("text", page.get_by_text(description, exact=False)),
+            ("placeholder", page.get_by_placeholder(description, exact=False)),
+            ("label", page.get_by_label(description, exact=False)),
+            ("accessible name", page.locator(
                 f'[alt*="{description}" i],[title*="{description}" i],'
                 f'[aria-label*="{description}" i]'
-            ).first.click(timeout=5_000),
-        ):
+            )),
+        ]
+        for method, locator in candidates:
+            target, state, count = await _unique_actionable(locator)
+            if state == "none":
+                continue
+            if state == "ambiguous":
+                return outcome.failed(
+                    "browser_control",
+                    f"more than one visible, enabled control matches {description!r}; "
+                    "give a more specific description. Nothing was clicked.",
+                    target=description, matched_by=method, matches_at_least=count,
+                )
             try:
-                await attempt()
-                return f"Clicked: '{description}'"
-            except Exception:
-                pass
-        return f"Could not find element: '{description}'"
+                before = await self._page_fingerprint(page)
+                await target.click(timeout=5_000)
+                await page.wait_for_timeout(350)
+                after = await self._page_fingerprint(page)
+                if after != before:
+                    return outcome.done(
+                        "browser_control", operation="smart_click",
+                        target=description, matched_by=method,
+                        input_delivered=True, effect_verified=True, url=str(page.url),
+                    )
+                return outcome.unverified(
+                    "browser_control",
+                    "the click input was delivered, but no page change was detected. "
+                    "Inspect the page before trying another click.",
+                    operation="smart_click", target=description,
+                    matched_by=method, input_delivered=True, effect_verified=False,
+                )
+            except Exception as exc:
+                return outcome.failed(
+                    "browser_control",
+                    f"found {description!r}, but the click failed: {exc}",
+                    target=description, matched_by=method,
+                )
+        return outcome.failed(
+            "browser_control",
+            f"could not find a visible, enabled control matching {description!r}",
+            target=description,
+        )
 
     async def smart_type(self, description: str, text: str) -> str:
         page = await self._get_page()
+        if not description or not description.strip():
+            return outcome.failed("browser_control", "describe the visible text field before typing")
+
         candidates = [
             ("placeholder", page.get_by_placeholder(description, exact=False)),
-            ("label",       page.get_by_label(description, exact=False)),
-            ("role",        page.get_by_role("textbox", name=description)),
-            ("searchbox",   page.get_by_role("searchbox")),
-            ("combobox",    page.get_by_role("combobox", name=description)),
+            ("label", page.get_by_label(description, exact=False)),
+            ("textbox", page.get_by_role("textbox", name=description)),
+            ("searchbox", page.get_by_role("searchbox", name=description)),
+            ("combobox", page.get_by_role("combobox", name=description)),
         ]
-        for method, loc in candidates:
-            try:
-                el = loc.first
-                if await el.count() == 0:
-                    continue
-                await el.clear()
-                await el.type(text, delay=50)
-                return f"Typed into ({method}): '{description}'"
-            except Exception:
+        for method, locator in candidates:
+            target, state, count = await _unique_actionable(locator)
+            if state == "none":
                 continue
-        return f"Could not find input: '{description}'"
+            if state == "ambiguous":
+                return outcome.failed(
+                    "browser_control",
+                    f"more than one visible, enabled input matches {description!r}; "
+                    "identify the field more precisely. Nothing was typed.",
+                    target=description, matched_by=method, matches_at_least=count,
+                )
+            try:
+                value = str(text)
+                await target.fill(value, timeout=5_000)
+                try:
+                    actual = await target.input_value(timeout=2_000)
+                except Exception:
+                    actual = await target.text_content(timeout=2_000) or ""
+                if actual == value:
+                    return outcome.done(
+                        "browser_control", operation="smart_type",
+                        target=description, matched_by=method,
+                        typed=True, verified=True,
+                    )
+                return outcome.unverified(
+                    "browser_control",
+                    "text was entered, but field read-back did not match. "
+                    "Check the field before retrying.",
+                    target=description, matched_by=method, typed=True, verified=False,
+                )
+            except Exception as exc:
+                return outcome.failed(
+                    "browser_control",
+                    f"found the field matching {description!r}, but typing failed: {exc}",
+                    target=description, matched_by=method,
+                )
+        return outcome.failed(
+            "browser_control",
+            f"could not find a visible, enabled input matching {description!r}",
+            target=description,
+        )
 
     async def new_tab(self, url: str = "") -> str:
         page = await self._get_page()
