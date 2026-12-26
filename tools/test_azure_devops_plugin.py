@@ -132,7 +132,8 @@ def test_connect_validates_token_before_persisting():
 
 if __name__ == "__main__":
     for fn in (test_project_and_repository_listing, test_branches_commits_and_pull_requests,
-               test_organization_and_path_validation, test_connector_is_get_only_and_token_field_is_secure,\n               test_connect_validates_token_before_persisting):
+               test_organization_and_path_validation, test_connector_is_get_only_and_token_field_is_secure,
+               test_connect_validates_token_before_persisting):
         fn()
         print("PASS", fn.__name__)
     print("All Azure DevOps connector tests passed.")
