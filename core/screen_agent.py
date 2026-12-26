@@ -197,19 +197,38 @@ def find_element(
         names = ", ".join(repr(el.label[:50]) for el in exact[:5])
         return None, f"Several controls exactly match {description!r}: {names}. Ask which one.", current
 
-    related = [
-        el for el in hits
-        if query in fold(el.label) or fold(el.label) in query
-    ]
+    # Accept a strong substring or a plausible truncated label, but never
+    # treat any single fuzzy hit as proof. A short label such as "New" must
+    # not be selected for the request "New Post" merely because it is the
+    # only result returned by the accessibility tree.
+    related = []
+    for el in hits:
+        label = fold(el.label)
+        if not label:
+            continue
+        if query in label:
+            related.append(el)
+        elif query.startswith(label) and len(label) >= 5 and (
+            len(label) / max(1, len(query)) >= 0.60
+        ):
+            related.append(el)
+
     if len(related) == 1:
         return related[0], "", current
-    if len(hits) == 1:
-        return hits[0], "", current
+    if len(related) > 1:
+        names = ", ".join(
+            f"{el.role} {el.label!r}" for el in related[:5]
+        )
+        return None, f"Several controls could match {description!r}: {names}. Ask which one.", current
 
     names = ", ".join(
         f"{el.role} {el.label!r}" for el in hits[:5]
     )
-    return None, f"Several controls could match {description!r}: {names}. Ask which one.", current
+    detail = f" Similar controls were found: {names}." if names else ""
+    return None, (
+        f"No control matched {description!r} closely enough to act safely."
+        f"{detail} Try the exact visible label."
+    ), current
 
 
 def _vision_point(description: str, view: screenview.View) -> Optional[screenact.Point]:
