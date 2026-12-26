@@ -544,6 +544,10 @@ class PluginManagerOverlay(QWidget):
         # Central directory: missing integrations are clearly marked, not presented as connected.
         installed_names = {
             str(p.get("name", "")).lower().replace("_", " ")
+            for p in plugins if p.get("valid")
+        }
+        enabled_names = {
+            str(p.get("name", "")).lower().replace("_", " ")
             for p in plugins if p.get("valid") and p.get("enabled")
         }
         directory_title = QLabel("INTEGRATION DIRECTORY")
@@ -559,14 +563,16 @@ class PluginManagerOverlay(QWidget):
         for index, (name, detail) in enumerate(self._INTEGRATIONS):
             key = name.lower().replace("google ", "").replace(" ", "_")
             aliases = {key, name.lower(), name.lower().replace(" ", "_")}
-            installed = any(alias in installed_names or alias.replace("_", " ") in installed_names for alias in aliases)
+            is_installed = any(alias in installed_names or alias.replace("_", " ") in installed_names for alias in aliases)
+            is_enabled = any(alias in enabled_names or alias.replace("_", " ") in enabled_names for alias in aliases)
             item = QLabel(f"{name}  ·  {detail}")
             item.setFont(hud_font(7))
             item.setToolTip(detail)
-            item.setStyleSheet(f"color: {C.TEXT if installed else C.TEXT_DIM}; background: transparent;")
-            state = QLabel("INSTALLED" if installed else "NOT INSTALLED")
+            item.setStyleSheet(f"color: {C.TEXT if is_installed else C.TEXT_DIM}; background: transparent;")
+            state_text = "ON" if is_enabled else ("OFF" if is_installed else "NOT INSTALLED")
+            state = QLabel(state_text)
             state.setFont(hud_font(6, QFont.Weight.Bold))
-            state.setStyleSheet(f"color: {C.GREEN if installed else C.TEXT_DIM}; background: transparent;")
+            state.setStyleSheet(f"color: {C.GREEN if is_enabled else C.TEXT_DIM}; background: transparent;")
             dl.addWidget(item, index, 0)
             dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
         lay.addWidget(directory)
