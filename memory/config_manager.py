@@ -89,29 +89,74 @@ def _read_for_write() -> dict:
 @_locked
 def save_api_keys(gemini_api_key: str) -> None:
     ensure_config_dir()
-
     data = _read_for_write()
-
-    data["gemini_api_key"] = gemini_api_key.strip()
-    if data["gemini_api_key"]:
+    value = str(gemini_api_key or "").strip()
+    if value:
+        from core.secretstore import is_protected, protect
+        if not is_protected(value):
+            value = protect(value, "gemini_api_key")
+    data["gemini_api_key"] = value
+    if value:
         data.pop("local_only", None)     # a key given is a choice to use Gemini again
     _write_config(data)
 
+
 def load_api_keys() -> dict:
-    if not CONFIG_FILE.exists():
-        return {}
-    for attempt in range(3):
+    """Load settings and transparently open/migrate the Gemini key.
+
+    Existing plaintext keys keep working. On Windows (and systems with an OS
+    key available), the first read protects a legacy plaintext key in place.
+    The returned dictionary always contains the usable key in memory, never the
+    encrypted storage representation.
+    """
+    with _lock:
+        if not CONFIG_FILE.exists():
+            return {}
+        data = {}
+        for attempt in range(3):
+            try:
+                loaded = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+                data = loaded if isinstance(loaded, dict) else {}
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print(f"[Config] Failed to load api_keys.json: {e}")
+                    return {}
+                time.sleep(0.05)
+
+        stored = data.get("gemini_api_key")
+        if not isinstance(stored, str) or not stored:
+            return data
+
+        encrypted = False
         try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception as e:
-            if attempt == 2:
-                # Plain text: an emoji here raised UnicodeEncodeError on a
-                # Windows console, turning a failed read into a crash.
-                print(f"[Config] Failed to load api_keys.json: {e}")
-                return {}
-            time.sleep(0.05)
-    return {}
+            from core.secretstore import available, is_protected, protect, reveal
+            encrypted = is_protected(stored)
+            if encrypted:
+                data["gemini_api_key"] = reveal(stored, "gemini_api_key")
+            elif available():
+                protected = protect(stored, "gemini_api_key")
+                if is_protected(protected):
+                    # Avoid overwriting a key changed by another process since
+                    # this read. _read_for_write is called under the same lock.
+                    current = _read_for_write()
+                    if current.get("gemini_api_key") == stored:
+                        current["gemini_api_key"] = protected
+                        _write_config(current)
+        except Exception as exc:
+            print(f"Gemini key protection migration was skipped: {type(exc).__name__}")
+        if not encrypted:
+            data["gemini_api_key"] = stored
+        return data
+
+
+def is_protected_safely(value: str) -> bool:
+    try:
+        from core.secretstore import is_protected
+        return is_protected(value)
+    except Exception:
+        return False
+
 
 def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")
@@ -355,13 +400,16 @@ def save_brief_enabled(enabled: bool) -> None:
 
 @_locked
 def _patch_config(**fields) -> None:
-    """Read-modify-write one or more keys in api_keys.json.
-
-    Every setter in this file open-coded this. Collapsing it here means a new
-    setting is one line, and there is one place where a corrupt config file is
-    handled instead of nine."""
+    """Read-modify-write settings, protecting any Gemini key before disk storage."""
     ensure_config_dir()
     data = _read_for_write()
+    if "gemini_api_key" in fields:
+        value = str(fields["gemini_api_key"] or "").strip()
+        if value:
+            from core.secretstore import is_protected, protect
+            if not is_protected(value):
+                value = protect(value, "gemini_api_key")
+        fields["gemini_api_key"] = value
     data.update(fields)
     _write_config(data)
 
@@ -430,6 +478,27 @@ def save_plugin_config(namespace: str, values: dict) -> None:
         cur = {}
     cur.update(values)
     pc[namespace] = cur
+    data["plugin_config"] = pc
+    _write_config(data)
+
+
+@_locked
+def remove_plugin_config_keys(namespace: str, keys) -> None:
+    """Remove legacy or migrated keys from a plugin's plaintext settings."""
+    ensure_config_dir()
+    data = _read_for_write()
+    pc = data.get("plugin_config")
+    if not isinstance(pc, dict):
+        return
+    cur = pc.get(namespace)
+    if not isinstance(cur, dict):
+        return
+    for key in keys:
+        cur.pop(str(key), None)
+    if cur:
+        pc[namespace] = cur
+    else:
+        pc.pop(namespace, None)
     data["plugin_config"] = pc
     _write_config(data)
 

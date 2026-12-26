@@ -60,7 +60,9 @@ def _get_os() -> str:
 
 
 def _get_api_key() -> str:
-    return _load_config().get("gemini_api_key", "")
+    from memory.config_manager import get_gemini_key
+    return str(get_gemini_key() or "")
+
 
 _SAFE_SCREENSHOT_ROOTS = (
     Path.home(),
@@ -173,74 +175,103 @@ def _user_profile() -> dict:
         pass
     return {}
 
+def _screenact_result(result, success: str) -> str:
+    """Translate a verified input-layer result without inventing success."""
+    if not result.ok:
+        return f"{result.action} failed: {result.error or str(result)}"
+    warning = "; ".join(result.warnings or [])
+    return success + (f" (warning: {warning})" if warning else "")
+
+
 def _type(text: str, interval: float = 0.03) -> str:
-    _require_pyautogui()
-    time.sleep(0.3)
-    pyautogui.typewrite(text, interval=interval)
-    return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    # Use Unicode-aware input and the same focus/own-window checks as screen
+    # control. interval remains accepted for compatibility with old callers.
+    from core import screenact
+    result = screenact.type_text(text)
+    return _screenact_result(
+        result, f"Typed: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
+    )
 
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
-    _require_pyautogui()
-    if clear_first:
-        _clear_field()
-        time.sleep(0.1)
+    # Clear only an OS-identified focused edit field. Ctrl+A without one can
+    # select an entire document or every file in Explorer.
+    from core import screenact, screen_agent, screenview
+    target = None
+    try:
+        view = screen_agent.look()
+        focused = [
+            element for element in view.elements
+            if element.focused and element.enabled
+            and element.role in (screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX)
+        ]
+        if len(focused) == 1:
+            target = focused[0]
+        elif len(focused) > 1:
+            return "Smart-type refused: more than one focused text field was reported; choose the field explicitly."
+    except Exception:
+        # A failed accessibility read must not turn into an unsafe select-all.
+        target = None
 
-    if len(text) > 20 and _require_pyperclip():
-        pyperclip.copy(text)
-        time.sleep(0.1)
-        paste_key = "command" if _get_os() == "mac" else "ctrl"
-        pyautogui.hotkey(paste_key, "v")
-        return f"Smart-typed (clipboard): {text[:60]}{'…' if len(text) > 60 else ''}"
-
-    pyautogui.typewrite(text, interval=0.04)
-    return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    result = screenact.type_text(
+        text, target=target,
+        clear_first=bool(clear_first and target is not None),
+    )
+    message = _screenact_result(
+        result, f"Smart-typed: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
+    )
+    if result.ok and clear_first and target is None:
+        message += " (existing contents were left intact because no focused text field could be identified)"
+    return message
 
 
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
-    _require_pyautogui()
-    if x is not None and y is not None:
-        pyautogui.click(x, y, button=button, clicks=clicks)
-        return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
-    pyautogui.click(button=button, clicks=clicks)
-    return f"Clicked at current position [{button}]"
+    from core import screenact
+    if x is None or y is None:
+        try:
+            current = screenact.pyautogui.position()
+            x, y = int(current.x), int(current.y)
+        except Exception as exc:
+            return f"Click failed: could not read the current pointer position: {exc}"
+    target = screenact.Point(int(x), int(y), origin="vision", label="requested coordinates")
+    result = screenact.click(target, button=button, clicks=clicks)
+    verb = "Double-clicked" if clicks == 2 else "Clicked"
+    return _screenact_result(result, f"{verb} ({int(x)}, {int(y)}) [{button}]")
 
 
 def _hotkey(*keys) -> str:
-    _require_pyautogui()
-    pyautogui.hotkey(*keys)
-    return f"Hotkey: {'+'.join(keys)}"
+    from core import screenact
+    chord = "+".join(str(key).strip() for key in keys if str(key).strip())
+    result = screenact.press(chord)
+    return _screenact_result(result, f"Hotkey: {chord}")
 
 
-def _press(key: str) -> str:
-    _require_pyautogui()
-    pyautogui.press(key)
-    return f"Pressed: {key}"
+def _press(key: str, presses: int = 1) -> str:
+    from core import screenact
+    count = max(1, min(int(presses or 1), 50))
+    result = screenact.press(str(key or "enter"), presses=count)
+    return _screenact_result(result, f"Pressed: {key}" + (f" ×{count}" if count > 1 else ""))
 
 
 def _scroll(direction: str = "down", amount: int = 3) -> str:
-    _require_pyautogui()
-    vertical   = direction in ("up", "down")
-    amount     = max(1, min(60, abs(int(amount))))
-    # `amount` is wheel notches. pyautogui counts 1/120 of a notch on Windows and
-    # whole notches elsewhere, so "scroll 3" moved the page by nothing on Windows.
-    units      = amount * 120 if sys.platform == "win32" else amount
-    clicks     = units if direction in ("up", "right") else -units
-    pyautogui.scroll(clicks) if vertical else pyautogui.hscroll(clicks)
-    return f"Scrolled {direction} ×{amount}"
+    from core import screenact
+    result = screenact.scroll(direction=direction, amount=amount)
+    return _screenact_result(result, f"Scrolled {direction} ×{amount}")
 
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
-    _require_pyautogui()
-    pyautogui.moveTo(x, y, duration=duration)
-    return f"Mouse → ({x}, {y})"
+    from core import screenact
+    target = screenact.Point(int(x), int(y), origin="vision", label="requested coordinates")
+    result = screenact.hover(target)
+    return _screenact_result(result, f"Mouse → ({int(x)}, {int(y)})")
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
-    _require_pyautogui()
-    pyautogui.moveTo(x1, y1, duration=0.2)
-    pyautogui.dragTo(x2, y2, duration=duration, button="left")
-    return f"Dragged ({x1},{y1}) → ({x2},{y2})"
+    from core import screenact
+    start = screenact.Point(int(x1), int(y1), origin="vision", label="drag start")
+    end = screenact.Point(int(x2), int(y2), origin="vision", label="drag destination")
+    result = screenact.drag(start, end, duration=duration)
+    return _screenact_result(result, f"Dragged ({x1},{y1}) → ({x2},{y2})")
 
 
 def _clipboard_get() -> str:
@@ -252,14 +283,12 @@ def _clipboard_get() -> str:
 
 
 def _clipboard_paste(text: str) -> str:
-    if _require_pyperclip():
-        pyperclip.copy(text)
-        time.sleep(0.1)
-        _require_pyautogui()
-        paste_key = "command" if _get_os() == "mac" else "ctrl"
-        pyautogui.hotkey(paste_key, "v")
-        return f"Pasted: {text[:60]}{'…' if len(text) > 60 else ''}"
-    return "pyperclip not available"
+    # Use Unicode-aware input without replacing the user's clipboard.
+    from core import screenact
+    result = screenact.type_text(str(text if text is not None else ""))
+    return _screenact_result(
+        result, f"Pasted: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
+    )
 
 
 def _screenshot(save_path: str | None = None) -> str:
@@ -271,12 +300,22 @@ def _screenshot(save_path: str | None = None) -> str:
 
 
 def _clear_field() -> str:
-    _require_pyautogui()
-    select_key = "command" if _get_os() == "mac" else "ctrl"
-    pyautogui.hotkey(select_key, "a")
-    time.sleep(0.1)
-    pyautogui.press("delete")
-    return "Field cleared"
+    # Never send Ctrl+A/Delete to an unidentified foreground window.
+    from core import screenact, screen_agent, screenview
+    try:
+        view = screen_agent.look()
+        focused = [
+            element for element in view.elements
+            if element.focused and element.enabled
+            and element.role in (screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX)
+        ]
+    except Exception as exc:
+        return f"Field clear refused: the focused field could not be identified ({exc})."
+    if len(focused) != 1:
+        return "Field clear refused: focus one text field first; no contents were changed."
+    result = screenact.type_text("", target=focused[0], clear_first=True)
+    return _screenact_result(result, "Field cleared")
+
 
 def _focus_window(title: str) -> str:
     os_name = _get_os()
@@ -525,7 +564,7 @@ def computer_control(
       amount        : scroll amount (default: 3)
       seconds       : wait duration
       title         : window title fragment for focus_window
-      description   : natural-language element description for screen_find/click
+      description   : natural-language element description for screen_find/click/type
       type          : data type for random_data
       field         : memory field name for user_data
       clear_first   : bool, clear field before typing (default: true)
@@ -538,6 +577,7 @@ def computer_control(
       double_click  — double left click
       right_click   — right click
       move          — move mouse
+      drag          — drag between two screen coordinates
       drag          — click-drag between two points
       hotkey        — key combination
       press         — single key
@@ -548,8 +588,9 @@ def computer_control(
       wait          — sleep N seconds
       clear_field   — select-all + delete
       focus_window  — bring window to foreground
-      screen_find   — AI element finder (returns x,y)
-      screen_click  — AI element finder + click
+      screen_find   — accessibility-first finder (vision fallback; returns coordinates)
+      screen_click  — find and click one unique visible control
+      screen_type   — type into an OS-identified text field and verify its contents
       random_data   — generate fake form data
       user_data     — pull real data from memory
     """
@@ -565,7 +606,7 @@ def computer_control(
         # core/outcome.is_problem().
         print(f"[ComputerControl] {action}")
 
-    print(f"[ComputerControl] ▶ {action}  {params}")
+    print(f"[ComputerControl] {action}  {params}")
 
     try:
 
@@ -588,12 +629,20 @@ def computer_control(
             return _click(params.get("x"), params.get("y"), "right", 1)
 
         if action == "move":
-            return _move(int(params.get("x", 0)), int(params.get("y", 0)))
+            if "x" not in params or "y" not in params:
+                return "Move refused: both x and y coordinates are required."
+            return _move(int(params["x"]), int(params["y"]))
 
         if action == "drag":
+            required = ("x1", "y1", "x2", "y2")
+            missing = [key for key in required if key not in params]
+            if missing:
+                return "Drag refused: missing coordinates " + ", ".join(missing) + "."
+            duration = max(0.1, min(float(params.get("duration", 0.5)), 10.0))
             return _drag(
-                int(params.get("x1", 0)), int(params.get("y1", 0)),
-                int(params.get("x2", 0)), int(params.get("y2", 0)),
+                int(params["x1"]), int(params["y1"]),
+                int(params["x2"]), int(params["y2"]),
+                duration=duration,
             )
 
         if action == "hotkey":
@@ -602,7 +651,7 @@ def computer_control(
             return _hotkey(*keys)
 
         if action == "press":
-            return _press(params.get("key", "enter"))
+            return _press(params.get("key", "enter"), presses=int(params.get("presses", 1)))
 
         if action == "scroll":
             return _scroll(
@@ -620,17 +669,20 @@ def computer_control(
             return _screenshot(params.get("path"))
 
         if action == "screen_find":
-            coords = _screen_find(params.get("description", ""))
-            return f"{coords[0]},{coords[1]}" if coords else "NOT_FOUND"
+            from core.screen_agent import screen_find
+            return screen_find(params.get("description", ""))
 
         if action == "screen_click":
-            desc   = params.get("description", "")
-            coords = _screen_find(desc)
-            if coords:
-                time.sleep(0.2)
-                _click(x=coords[0], y=coords[1])
-                return f"Clicked '{desc}' at {coords}"
-            return f"Element not found on screen: '{desc}'"
+            from core.screen_agent import screen_click
+            return screen_click(params.get("description", ""))
+
+        if action == "screen_type":
+            from core.screen_agent import screen_type
+            return screen_type(
+                params.get("description", ""),
+                params.get("text", ""),
+                clear_first=params.get("clear_first", True),
+            )
 
         if action == "wait":
             secs = float(params.get("seconds", 1.0))
@@ -677,7 +729,7 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Direct computer control: type, click, hotkeys, scroll, move mouse, "
-        "screenshots, find elements on screen, and CLOSE an application. "
+        "screenshots, find and click screen elements, and type into named fields. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome', "
         "'Ferme Steam', 'Schließ Word', 'Discord'u kapat' - in any language. "
@@ -687,6 +739,7 @@ TOOL = {
         "Always name the application in 'app_name'; there is no action that "
         "closes 'whatever is in front', because that is usually the assistant. "
         "To OPEN an application use the open_app tool instead. "
+        "Use screen_find to inspect a target, screen_click to click it, and screen_type to type into a named text field. These use accessibility first and vision only as a fallback for clicks. Re-check the screen after actions. " 
         "Read the status the tool returns: 'done' means it was confirmed, "
         "'unverified' means it was requested and could NOT be confirmed - say "
         "so rather than claiming success - and 'ask' means nothing was done "
@@ -695,14 +748,14 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer: type, click, hotkeys, scroll, screenshots, and close_app to close a named application (put its name in 'app_name'). Use open_app to open one."
+        "Controls the computer: type, click, hotkeys, scroll, screen_find, screen_click, screen_type, screenshots, and close_app to close a named application. Use open_app to open one."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data"
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | drag | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | screen_type | random_data | user_data"
             },
             "app_name": {
                 "type": "STRING",
@@ -732,9 +785,33 @@ TOOL = {
                 "type": "INTEGER",
                 "description": "Y coordinate"
             },
+            "x1": {
+                "type": "INTEGER",
+                "description": "Drag start X coordinate"
+            },
+            "y1": {
+                "type": "INTEGER",
+                "description": "Drag start Y coordinate"
+            },
+            "x2": {
+                "type": "INTEGER",
+                "description": "Drag destination X coordinate"
+            },
+            "y2": {
+                "type": "INTEGER",
+                "description": "Drag destination Y coordinate"
+            },
+            "duration": {
+                "type": "NUMBER",
+                "description": "Drag duration in seconds (default: 0.5)"
+            },
             "keys": {
                 "type": "STRING",
                 "description": "Key combination e.g. 'ctrl+c'"
+            },
+            "presses": {
+                "type": "INTEGER",
+                "description": "Number of times to press the key or shortcut (1-50, default: 1)"
             },
             "key": {
                 "type": "STRING",
@@ -758,7 +835,7 @@ TOOL = {
             },
             "description": {
                 "type": "STRING",
-                "description": "Element description for screen_find/screen_click"
+                "description": "Element description for screen_find/screen_click/screen_type"
             },
             "type": {
                 "type": "STRING",

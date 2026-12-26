@@ -108,3 +108,38 @@ def _notify(event: str, task: dict | None, text: str) -> None:
         _call("write_log", f"SYS: Background task waiting for a model (quota) — {title}")
     elif event == "cancelled":
         _call("write_log", f"SYS: Background task cancelled — {title}")
+
+
+def start_workspace_research(task: str, player=None, minutes: int = 15) -> dict:
+    """Queue a durable research-only Workspace task; never grants PC/plugin actions."""
+    text = str(task or "").strip()
+    if not text:
+        raise ValueError("Enter a research task before queueing it.")
+    if len(text) > 8_000:
+        raise ValueError("Workspace research tasks are limited to 8,000 characters.")
+    eng = ensure(player)
+    profiles = eng.agents(reload=True)
+    if "researcher" not in profiles:
+        raise ValueError("The background researcher agent is not installed.")
+    return eng.start(
+        text, agent="researcher", minutes=max(1, min(60, int(minutes or 15))),
+        deliver="panel", origin="workspace",
+    )
+
+
+def workspace_tasks(limit: int = 10, player=None) -> list[dict]:
+    """Return recent Workspace background tasks, newest first."""
+    eng = ensure(player)
+    return [task for task in eng.list(max(1, min(50, int(limit or 10))))
+            if task.get("origin") == "workspace"]
+
+
+def cancel_latest_workspace_task(player=None) -> str | None:
+    """Request cancellation of the newest active Workspace research task."""
+    active = {"queued", "scheduled", "running", "waiting_quota"}
+    eng = ensure(player)
+    for task in workspace_tasks(50, player):
+        task_id = str(task.get("id") or "").strip()
+        if task.get("status") in active and task_id and eng.cancel(task_id):
+            return task_id
+    return None

@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import outcome
+from core import confirm, outcome
 from core.lazyimport import LazyModule, installed
 
 # Imported on first USE, not at launch — see core/lazyimport.py. PAUSE is 0.06
@@ -178,52 +178,43 @@ def _desktop_send(app_name: str, receiver: str, message: str) -> str:
     )
 
 def _send_whatsapp(receiver: str, message: str) -> str:
-    """WhatsApp goes through the verified driver when there is one.
+    """Use only the dedicated, recipient-verifying WhatsApp Personal driver.
 
-    _desktop_send below is a sequence of keystrokes with sleeps between them:
-    it presses Win, types the app name, presses Ctrl+F, types the contact,
-    presses Enter twice and reports success — without ever reading back which
-    window received any of that. When the machine is a second slower than the
-    sleeps assume, the whole sequence lands somewhere else and the user is
-    still told the message was sent.
-
-    plugins/_whatsapp_core.py already drives WhatsApp properly for the calling
-    plugins: it finds the real window, opens the conversation, checks the
-    conversation is the right person's, types, and confirms the box emptied
-    before it says "sent". Using it here costs nothing and removes the one
-    failure that matters — a message reported as delivered that never left.
-
-    The blind path stays as the fallback for a machine where the driver cannot
-    run at all (the plugin file removed, a missing dependency, no WhatsApp).
-    But once the driver HAS run, its answer stands: falling back after it
-    refused to send is how a message ends up typed into the wrong
-    conversation, which is worse than not sending it.
+    Do not fall back to blind desktop keystrokes: if the driver is missing,
+    logged out, ambiguous, or cannot verify the conversation, fail closed.
+    The caller has already obtained explicit HUD confirmation.
     """
+    transport = None
     try:
         from plugins import _whatsapp_core as wa
-    except Exception as e:
-        print(f"[SendMessage] WhatsApp driver unavailable ({e}) — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
-
-    try:
         transport, why = wa.get()
-    except Exception as e:
-        print(f"[SendMessage] WhatsApp driver failed to start ({e}) — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
-
-    if transport is None:
-        print(f"[SendMessage] {why} — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
-
-    sent, failure = transport.send_message_to(receiver, message)
-    if sent:
-        # The one platform that can say `done`: the driver opened the
-        # conversation, proved it was the right person's, typed, and confirmed
-        # the box emptied.
-        return outcome.done("send_message", platform="WhatsApp",
-                            to=receiver, verified=True)
-    return outcome.failed("send_message", failure,
-                          platform="WhatsApp", to=receiver)
+        if transport is None:
+            return outcome.failed(
+                "send_message",
+                f"WhatsApp Personal driver unavailable: {why}. Nothing was typed or sent.",
+                platform="WhatsApp", to=receiver,
+            )
+        sent, detail = transport.send_message_to(receiver, message)
+        if sent:
+            return outcome.done(
+                "send_message", platform="WhatsApp", to=receiver,
+                verified=True, detail=detail,
+            )
+        return outcome.failed(
+            "send_message", detail, platform="WhatsApp", to=receiver,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "send_message",
+            f"WhatsApp Personal failed safely: {type(exc).__name__}: {exc}",
+            platform="WhatsApp", to=receiver,
+        )
+    finally:
+        if transport is not None:
+            try:
+                transport.close()
+            except Exception:
+                pass
 
 def _send_telegram(receiver: str, message: str) -> str:
     return _desktop_send("Telegram", receiver, message)
@@ -322,40 +313,60 @@ def send_message(
     session_memory=None,
 ) -> str:
     params       = parameters or {}
-    receiver     = params.get("receiver", "").strip()
-    message_text = params.get("message_text", "").strip()
-    platform     = params.get("platform", "whatsapp").strip()
+    receiver     = str(params.get("receiver") or "").strip()
+    message_text = str(params.get("message_text") or "").strip()
+    platform     = str(params.get("platform") or "whatsapp").strip()
 
     if not receiver:
         return outcome.failed("send_message", "no recipient was given")
     if not message_text:
         return outcome.failed("send_message", "no message text was given",
                               to=receiver)
-    if not _PYAUTOGUI:
+    # WhatsApp Personal has its own Playwright browser driver and must not
+    # be blocked by the optional PyAutoGUI dependency used by blind desktop
+    # senders. Other desktop-only platforms still require PyAutoGUI.
+    whatsapp_driver = any(alias in platform.lower().strip()
+                          for alias in ("whatsapp", "wp", "wapp"))
+    if not _PYAUTOGUI and not whatsapp_driver:
         return outcome.failed(
             "send_message",
-            "PyAutoGUI is not installed, so the desktop cannot be driven - "
-            "run: pip install pyautogui",
+            "PyAutoGUI is not installed, so this desktop messaging route is unavailable.",
             to=receiver, platform=platform,
+        )
+    if confirm.pending_title():
+        return outcome.ask(
+            "send_message",
+            "another action is already awaiting confirmation; answer that "
+            "confirmation before requesting a message to be sent",
+            to=receiver,
         )
 
     preview = message_text[:50] + ("…" if len(message_text) > 50 else "")
-    print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
-    if player:
-        player.write_log(f"[msg] {platform} → {receiver}")   # the message itself IS the news
+    detail = (
+        f"Platform: {platform}\nRecipient: {receiver}\n\n"
+        f"Exact message to send:\n{message_text}"
+    )
 
-    threading.Thread(
-        target=_send_and_report,
-        args=(player, platform, receiver, message_text),
-        daemon=True, name="send-message",
-    ).start()
+    def _start_send() -> str:
+        print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
+        if player:
+            player.write_log(f"[msg] {platform} → {receiver}")
+        threading.Thread(
+            target=_send_and_report,
+            args=(player, platform, receiver, message_text),
+            daemon=True, name="send-message",
+        ).start()
+        return outcome.started("send_message", platform=platform, to=receiver)
 
-    # Sending opens an application, searches for a person and types — several
-    # seconds during which the old code held the whole conversation still. The
-    # answer goes out now and the result follows, which is the shape
-    # whatsapp_call.py settled on for the same reason.
-    return outcome.started("send_message", platform=platform, to=receiver)
-
+    # Sending a message has an external, hard-to-reverse effect. The model
+    # cannot approve its own tool call: only the user's CONFIRM button on the
+    # HUD releases this exact recipient/platform/message to the sender.
+    return confirm.request(
+        key="send_message",
+        title=f"Send message to {receiver}?",
+        detail=detail,
+        run=_start_send,
+    )
 
 def _send_and_report(player, platform: str, receiver: str,
                      message_text: str) -> None:

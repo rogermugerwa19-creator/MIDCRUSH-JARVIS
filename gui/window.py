@@ -78,9 +78,11 @@ from gui.overlays import (
     CustomizeOverlay,
     MemoryOverlay,
     PluginManagerOverlay,
+    WorkspaceOverlay,
     PluginSettingsOverlay,
     RemoteKeyOverlay,
     SetupOverlay,
+    PointerOverlay,
 )
 from gui.providers_panel import (
     ProvidersOverlay,
@@ -121,6 +123,7 @@ class MainWindow(QMainWindow):
     _quiz_sig       = pyqtSignal(str, object, object)  # (topic, questions, grader)
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
+    _pointer_feedback_sig = pyqtSignal(str, object)  # desktop action pointer feedback
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -147,6 +150,44 @@ class MainWindow(QMainWindow):
         )
 
         self.on_text_command   = None
+        self._workspace_history = self._load_workspace_history()
+        self._workspace_mode_guidance = {
+            "Full workspace": (
+                "You may combine Windows desktop, browser, file and connected plugin tools as needed. "
+                "Keep a short plan and verify each important result."
+            ),
+            "PC control": (
+                "Focus on Windows desktop interaction: inspect the foreground window and accessible controls, "
+                "choose unique targets, click or type through the screen tools, then verify the visible result. "
+                "Do not guess coordinates when an accessible target can be used."
+            ),
+            "Browser": (
+                "Focus on the user's active browser and browser-control tools. Confirm the correct tab and "
+                "unique visible target before interacting. Verify navigation and form values after each action."
+            ),
+            "Files and folders": (
+                "Focus on file search and file-management tools. Preview targets and exact paths before changes. "
+                "Never delete or overwrite without the existing explicit approval flow."
+            ),
+            "Research and planning": (
+                "Research and organise findings with sources. Do not change the user's PC, files or accounts "
+                "unless the user explicitly asks for a separate action."
+            ),
+            "Repositories": (
+                "Work across connected repository hosts. Identify the provider, workspace or namespace, and exact repository. "
+                "Inspect project summaries, issues and pull/merge requests before proposing changes. GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo/Gitea and "
+                "Supabase project inspection are read-only; never claim to commit, push, create issues, comment, merge or delete."
+            ),
+            "Connected apps": (
+                "Coordinate connected Google Workspace, Jira Cloud, messaging, notes, repository tools, Azure DevOps, Forgejo/Gitea and Supabase project inspection. Check which accounts are "
+                "actually connected before relying on them. Prepare drafts or previews first and use existing confirmation "
+                "prompts for sending or changing remote data."
+            ),
+            "Documents and notes": (
+                "Use Google Drive search and Notes Vault to find and read information. Distinguish local notes from cloud "
+                "files, cite the source file or URL, and ask before overwriting or sharing."
+            ),
+        }
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
         self.on_voice_change   = None   # callable: () -> None — rebuild session with new voice
@@ -436,6 +477,10 @@ class MainWindow(QMainWindow):
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
         self._cam_preview = _CameraPreview(self.centralWidget())
+        self._pointer_overlay = PointerOverlay() if _OS == "Windows" else None
+        self._pointer_feedback_sig.connect(self._show_pointer_feedback)
+        from core.pointer_feedback import set_dispatcher
+        set_dispatcher(self._pointer_feedback_sig.emit)
 
         # Clipboard panel (child of central widget, bottom-center)
         self._clipboard_panel = ClipboardPanel(self.centralWidget())
@@ -464,6 +509,28 @@ class MainWindow(QMainWindow):
         LOOK.on_change(lambda _k: self._on_look_changed(_k))
         QTimer.singleShot(0, self._update_connectors)
         QTimer.singleShot(250, self._start_boot)
+
+
+    def _show_pointer_feedback(self, action: str, details: object) -> None:
+        """Display desktop-action target/click feedback on the Qt main thread."""
+        if not isinstance(details, dict):
+            return
+        overlay = getattr(self, "_pointer_overlay", None)
+        if overlay is None:
+            return
+        if action == "target":
+            overlay.show_target(
+                details.get("x", 0), details.get("y", 0),
+                details.get("width", 0), details.get("height", 0),
+                details.get("label", ""),
+            )
+        elif action == "click":
+            overlay.show_click(
+                details.get("x", 0), details.get("y", 0),
+                details.get("label", ""),
+            )
+        elif action == "clear":
+            overlay.clear_feedback()
 
     def _show_camera_frame(self, img_bytes: bytes):
         """Slot — display camera preview overlay (main thread)."""
@@ -1683,7 +1750,7 @@ class MainWindow(QMainWindow):
         _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
         _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
         _btn("🧠  MEMORY", self._open_memory_panel)
-        _btn("🧩  PLUGINS", self._open_plugin_manager)
+        _btn("🧩  PLUGINS HUB", self._open_plugin_manager)
         _btn("⚙  PLUGIN SETTINGS", self._open_plugin_settings)
         _btn("🔒  UNLOCK PIN", self._set_unlock_pin)
         # The button is built here with the rest of the drawer; the panel behind
@@ -2376,8 +2443,11 @@ class MainWindow(QMainWindow):
         b = dock.add_button(DockButton("look", "LOOK"))
         b.setToolTip("Appearance — colour, centre, panels, motion")
         b.clicked.connect(self._open_appearance)
-        b = dock.add_button(DockButton("plug", "PLUGINS"))
-        b.setToolTip("Plugins")
+        b = dock.add_button(DockButton("briefcase", "WORKSPACE"))
+        b.setToolTip("Multi-step tasks using PC, browser, files and integrations")
+        b.clicked.connect(self._open_workspace)
+        b = dock.add_button(DockButton("plug", "PLUGINS HUB"))
+        b.setToolTip("All integrations, installed plugins and settings")
         b.clicked.connect(self._open_plugin_manager)
         b = dock.add_button(DockButton("chip", "MEMORY"))
         b.setToolTip("What the assistant remembers")
@@ -2977,8 +3047,9 @@ class MainWindow(QMainWindow):
 
     # ── Pop-ups: one at a time, always inside the window ─────────────────────
     _POPUP_TYPES = ("SetupOverlay", "CustomizeOverlay", "PluginManagerOverlay",
-                    "AudioDeviceOverlay", "MemoryOverlay", "PluginSettingsOverlay",
-                    "RemoteKeyOverlay", "ProvidersOverlay", "AppearanceOverlay")
+                    "WorkspaceOverlay", "AudioDeviceOverlay", "MemoryOverlay",
+                    "PluginSettingsOverlay", "RemoteKeyOverlay", "ProvidersOverlay",
+                    "AppearanceOverlay")
 
     def _popups(self) -> list:
         cw = self.centralWidget()
@@ -3115,10 +3186,180 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self._log.append_log(f"ERR: Confirmation failed — {e}")
 
+    def _workspace_history_path(self):
+        local = os.environ.get("LOCALAPPDATA")
+        if not local:
+            return None
+        return Path(local) / "MIDCRUSH-JARVIS" / "workspace_history.json"
+
+    def _load_workspace_history(self):
+        path = self._workspace_history_path()
+        if path is None or not path.is_file():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [str(item)[:500] for item in data[-20:] if isinstance(item, str)]
+        except (OSError, ValueError):
+            pass
+        return []
+
+    def _save_workspace_history(self):
+        path = self._workspace_history_path()
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps(self._workspace_history[-20:], ensure_ascii=False, indent=2),
+                            encoding="utf-8")
+            os.replace(temp, path)
+        except OSError as exc:
+            self._log.append_log(f"WORKSPACE: Could not save local task history — {exc}")
+
+    def _open_workspace(self):
+        ov = WorkspaceOverlay(history=self._workspace_history, parent=self.centralWidget())
+        ov.task_submitted.connect(self._submit_workspace_task)
+        ov.background_requested.connect(self._queue_workspace_research)
+        ov.background_status_requested.connect(self._check_workspace_research)
+        ov.background_cancel_requested.connect(self._cancel_workspace_research)
+        self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
+        self._workspace_overlay = ov
+
+    def _submit_workspace_task(self, mode: str, task: str):
+        guidance = self._workspace_mode_guidance.get(
+            mode, self._workspace_mode_guidance["Full workspace"]
+        )
+        prompt = (
+            "WORKSPACE MODE — " + mode + "\n"
+            "You are operating as a task-focused Windows workspace agent. "
+            "Start with a short numbered plan, then execute the steps in order "
+            "using only tools that are actually available in this installation. "
+            + guidance + " "
+            "After each important action inspect the actual result; do not report "
+            "success based only on a tool call being issued. If an action fails, "
+            "reassess the screen/state and try a safe alternative once; if it still "
+            "fails, stop and explain the blocker rather than repeating blindly. "
+            "Keep the user informed of meaningful progress and finish with a concise "
+            "completed / not completed / needs user input summary. "
+            "For repository work, identify the host (GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo/Gitea or Supabase), owner/workspace and repository " 
+            "before reading project data. Current repository connectors are read-only; provide a proposed patch or " 
+            "change plan instead of claiming a remote write was performed. "
+            "Ask before sending messages, deleting or overwriting files, making "
+            "purchases, submitting consequential forms, or changing important "
+            "system settings. Never bypass existing approval prompts.\n\n"
+            "USER TASK:\n" + task
+        )
+        stamp = time.strftime("%H:%M")
+        self._workspace_history.append(f"[{stamp}] [{mode}] {task[:180]}")
+        self._workspace_history = self._workspace_history[-20:]
+        self._save_workspace_history()
+        self._log.append_log(f"WORKSPACE: {mode} task submitted — {task[:160]}")
+        overlay = getattr(self, "_workspace_overlay", None)
+        if not self.on_text_command:
+            message = "NOT SENT — JARVIS session is not ready."
+            self._log.append_log("WORKSPACE: JARVIS session is not ready to receive tasks.")
+            if overlay is not None:
+                overlay.status_updated.emit(message)
+            return
+        if overlay is not None:
+            overlay.status_updated.emit("SENDING — waiting for the active session to accept the request.")
+        def _send_workspace_task():
+            try:
+                accepted = self.on_text_command(prompt)
+                if accepted is False:
+                    message = "NOT ACCEPTED — session is asleep or unavailable."
+                    self._log_sig.emit("WORKSPACE: JARVIS did not accept the task. Check that the session is awake and connected.")
+                elif accepted is True:
+                    message = "ACCEPTED BY SESSION — completion is not verified; check the response."
+                    self._log_sig.emit("WORKSPACE: Task accepted by the active session. Completion is not assumed; verify the response.")
+                else:
+                    message = "SUBMISSION RETURNED — no completion acknowledgement was provided."
+                    self._log_sig.emit("WORKSPACE: Submission callback returned without a completion acknowledgement.")
+                if overlay is not None:
+                    overlay.status_updated.emit(message)
+            except Exception as exc:
+                if overlay is not None:
+                    overlay.status_updated.emit(f"FAILED TO SUBMIT — {str(exc)[:140]}")
+                self._log_sig.emit(f"WORKSPACE: Task submission failed — {exc}")
+        threading.Thread(target=_send_workspace_task, daemon=True,
+                         name="workspace-task-submit").start()
+
+    def _queue_workspace_research(self, task: str):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import start_workspace_research
+            queued = start_workspace_research(task, player=self, minutes=15)
+            stamp = time.strftime("%H:%M")
+            self._workspace_history.append(
+                f"[{stamp}] [Background research] {task[:180]}"
+            )
+            self._workspace_history = self._workspace_history[-20:]
+            self._save_workspace_history()
+            self._log.append_log(
+                f"WORKSPACE: Background research queued — {queued.get('id')} — {task[:120]}"
+            )
+            message = (
+                f"QUEUED — research task {queued.get('id')}; persistent background run, "
+                "research/file tools only. It has not completed yet."
+            )
+        except Exception as exc:
+            message = f"NOT QUEUED — {str(exc)[:160]}"
+            self._log.append_log(f"WORKSPACE: Background research could not be queued — {exc}")
+        if overlay is not None:
+            overlay.status_updated.emit(message)
+
+    def _check_workspace_research(self):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import workspace_tasks
+            tasks = workspace_tasks(10, player=self)
+            if not tasks:
+                message = "BACKGROUND RESEARCH — no Workspace background tasks found."
+            else:
+                task = tasks[0]
+                events = [
+                    e.get("text", "") for e in (task.get("events") or [])
+                    if e.get("kind") in ("progress", "tool", "state", "note")
+                ][-2:]
+                message = (
+                    f"BACKGROUND {task.get('status', 'unknown').upper()} — "
+                    f"{task.get('id')} — {task.get('title', '')[:70]}"
+                )
+                if events:
+                    message += " — " + " | ".join(events)[:100]
+                if task.get("report"):
+                    message += f" — report saved: {task['report']}"
+                if task.get("error"):
+                    message += f" — {str(task['error'])[:100]}"
+        except Exception as exc:
+            message = f"STATUS UNAVAILABLE — {str(exc)[:140]}"
+        if overlay is not None:
+            overlay.status_updated.emit(message)
+
+    def _cancel_workspace_research(self):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import cancel_latest_workspace_task
+            task_id = cancel_latest_workspace_task(player=self)
+            if task_id:
+                message = (
+                    f"CANCEL REQUESTED — {task_id}. It stops at the next safe round boundary; "
+                    "an already-dispatched request may still finish."
+                )
+                self._log.append_log(f"WORKSPACE: Cancellation requested for background task {task_id}.")
+            else:
+                message = "NOT CANCELLED — no active Workspace background research task."
+        except Exception as exc:
+            message = f"CANCEL FAILED — {str(exc)[:140]}"
+        if overlay is not None:
+            overlay.status_updated.emit(message)
+
     def _open_plugin_manager(self):
         plugins = self.get_plugins() if self.get_plugins else []
         cw = self.centralWidget()
         ov = PluginManagerOverlay(plugins, parent=cw)
+        ov.settings_requested.connect(self._open_plugin_settings)
         self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
         self._plugin_manager_overlay = ov   # keep a reference so it isn't GC'd
 

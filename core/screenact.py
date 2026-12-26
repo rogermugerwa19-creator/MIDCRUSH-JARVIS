@@ -300,6 +300,11 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
+        # Refuse assistant-window targets before moving the real cursor. Keep
+        # the later click-time check too, because windows can move after lookup.
+        if _lands_on_self(target.x, target.y):
+            return None, _fail(action, SELF_POINT, target=target.label,
+                               origin=target.origin, point=(target.x, target.y))
         return target, None
 
     el = target
@@ -329,7 +334,11 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             "first",
             target=el.label, origin="element", point=(cx, cy))
 
-    return Point.from_element(el), None
+    point = Point.from_element(el)
+    if _lands_on_self(point.x, point.y):
+        return None, _fail(action, SELF_POINT, target=point.label,
+                           origin="element", point=(point.x, point.y))
+    return point, None
 
 
 # A control this large is a container wearing a control's role: a page body, a
@@ -441,15 +450,50 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
                         f"nothing was pressed")
 
 
+def _pointer_feedback(action: str, x: int, y: int, label: str = "") -> None:
+    """Best-effort visual feedback; never let the HUD interrupt real input."""
+    try:
+        from core.pointer_feedback import notify
+        notify(action, x=int(x), y=int(y), label=str(label or "")[:72])
+    except Exception:
+        pass
+
+
 def _move_to(point: Point) -> None:
+    # DPI awareness is thread-local on Windows. Screen inspection may run on a
+    # worker thread while input is delivered on another; establish the same
+    # per-monitor coordinate space on the actual input thread before moving.
+    if _OS == "windows":
+        try:
+            from core import screenview
+            screenview.ensure_per_monitor_dpi()
+        except Exception:
+            pass
     _place(point.x, point.y)
+    _pointer_feedback("target", point.x, point.y, point.label)
     if HOVER_S:
         time.sleep(HOVER_S)
+
 
 
 # ---------------------------------------------------------------------------
 # Pointer
 # ---------------------------------------------------------------------------
+def _deliver_click(button: str, clicks: int = 1) -> None:
+    """Deliver clicks with a guaranteed mouse-up attempt for every press."""
+    total = max(1, int(clicks))
+    for index in range(total):
+        try:
+            pyautogui.mouseDown(button=button)
+            time.sleep(0.01)
+        finally:
+            # Even if the press or the delay raises, do not leave a mouse
+            # button logically held for the user's next physical action.
+            pyautogui.mouseUp(button=button)
+        if index + 1 < total:
+            time.sleep(0.06)
+
+
 def click(target: Target, *, button: str = "left", clicks: int = 1,
           expect_process: str = "", hold: tuple = ()) -> Act:
     """Click a control.
@@ -489,11 +533,11 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
 
         held = _hold_keys(hold)
         try:
-            pyautogui.click(button=button, clicks=max(1, clicks),
-                            interval=0.06 if clicks > 1 else 0.0)
+            _deliver_click(button, clicks)
         finally:
             _release_keys(held)
         time.sleep(AFTER_CLICK_S)
+        _pointer_feedback("click", point.x, point.y, point.label)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
             return _fail(action, FAILSAFE,
@@ -730,25 +774,35 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         # has started cannot be taken back halfway.
         if _lands_on_self(b.x, b.y):
             return _fail("drag", SELF_POINT, target=b.label, origin=b.origin)
-        _place(a.x, a.y)
+        # Use the shared move path so the input thread establishes Windows
+        # per-monitor DPI awareness and the visible pointer overlay stays in sync.
+        _move_to(a)
         if _lands_on_self(a.x, a.y):
             return _fail("drag", SELF_POINT, target=a.label, origin=a.origin)
-        time.sleep(HOVER_S)
         # Pressed, carried through a few points, held still at the end, then
         # released. pyautogui.dragTo released the moment the cursor arrived,
         # before the program had handled the last move: measured in a text
         # box, a drag to the end of "beta" selected only up to "bet".
-        pyautogui.mouseDown(button="left")
         try:
+            # Attempt release even if mouseDown itself raises after a partial
+            # OS-level injection; a stuck button can corrupt the user's next
+            # physical mouse action.
+            pyautogui.mouseDown(button="left")
             steps = max(4, int(max(0.1, duration) / 0.03))
             for i in range(1, steps + 1):
-                pyautogui.moveTo(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps,
-                                 duration=0)
+                move_x = int(round(a.x + (b.x - a.x) * i / steps))
+                move_y = int(round(a.y + (b.y - a.y) * i / steps))
+                pyautogui.moveTo(move_x, move_y, duration=0)
+                # Keep the overlay following the drag without flooding Qt's
+                # event queue: publish at most about eight intermediate points.
+                if i == steps or i % max(1, steps // 8) == 0:
+                    _pointer_feedback("target", move_x, move_y, b.label or a.label)
                 time.sleep(max(0.1, duration) / steps)
             pyautogui.moveTo(b.x, b.y, duration=0)
             time.sleep(DRAG_HOLD_S)
         finally:
             pyautogui.mouseUp(button="left")
+        _pointer_feedback("click", b.x, b.y, b.label or a.label)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
             return _fail("drag", FAILSAFE)
@@ -811,15 +865,19 @@ def scroll(direction: str = "down", amount: int = 3, *,
         assert point is not None
         label, origin = point.label, point.origin
         try:
-            _place(point.x, point.y)
+            _move_to(point)
         except Exception as e:
             return _fail("scroll", f"the cursor could not be moved: {e}")
         if _lands_on_self(point.x, point.y):
             return _fail("scroll", SELF_POINT, target=label, origin=origin)
 
+    direction_name = str(direction or "down").strip().lower()
+    if direction_name not in {"up", "down", "left", "right"}:
+        return _fail("scroll", f"unsupported scroll direction: {direction!r}; use up, down, left or right")
+
     clicks = max(1, min(20, int(amount or 3)))
     try:
-        _wheel(str(direction or "down"), clicks)
+        _wheel(direction_name, clicks)
         time.sleep(AFTER_KEY_S)
     except Exception as e:
         return _fail("scroll", f"the scroll could not be delivered: {e}")
@@ -896,20 +954,26 @@ HOLDABLE = ("ctrl", "shift", "alt", "cmd", "win")
 def _hold_keys(keys) -> list:
     """Press and keep down the given modifier keys; returns what to release."""
     held = []
-    for raw in keys or ():
-        key = normalise_key(str(raw))
-        name = {"control": "ctrl", "command": "cmd", "option": "alt", "winleft": "win"}.get(key, key)
-        if name not in HOLDABLE:
-            continue
-        # "ctrl" is the platform's selection key: Command on macOS.
-        pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
-                "alt": "option" if _OS == "mac" else "alt",
-                "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
-        pyautogui.keyDown(pkey)
-        held.append(pkey)
-    if held:
-        time.sleep(0.05)
-    return held
+    try:
+        for raw in keys or ():
+            key = normalise_key(str(raw))
+            name = {"control": "ctrl", "command": "cmd", "option": "alt", "winleft": "win"}.get(key, key)
+            if name not in HOLDABLE:
+                continue
+            # "ctrl" is the platform's selection key: Command on macOS.
+            pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
+                    "alt": "option" if _OS == "mac" else "alt",
+                    "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
+            pyautogui.keyDown(pkey)
+            held.append(pkey)
+        if held:
+            time.sleep(0.05)
+        return held
+    except Exception:
+        # keyDown can fail part-way through a multi-modifier chord. Release
+        # everything already held before allowing the click to fail.
+        _release_keys(held)
+        raise
 
 
 def _release_keys(held: list) -> None:
@@ -1092,8 +1156,19 @@ def type_text(text: str, *, target: Optional[Target] = None,
                             "the keyboard")
         else:
             cleared = press("ctrl+a")
-            if cleared.ok:
-                press("delete")
+            if not cleared.ok:
+                return _fail(
+                    "type",
+                    f"the field could not be selected for clearing: {cleared.error or str(cleared)}",
+                    target=label, origin=origin,
+                )
+            deleted = press("delete")
+            if not deleted.ok:
+                return _fail(
+                    "type",
+                    f"the selected field contents could not be cleared: {deleted.error or str(deleted)}",
+                    target=label, origin=origin,
+                )
 
     try:
         how, error = _deliver_text(text)
@@ -1125,6 +1200,11 @@ def _deliver_text(text: str) -> tuple[str, str]:
             problem = str(e)
         if problem is None:
             return "unicode input", ""
+        if str(problem).startswith("PARTIAL_INPUT:"):
+            # Retrying after a partial SendInput would paste the whole string
+            # after the prefix already entered by Windows. Stop and report the
+            # uncertain field state instead of silently duplicating content.
+            return "", str(problem).removeprefix("PARTIAL_INPUT:").strip()
         reasons.append(problem)
 
     problem = _paste(text)
@@ -1262,8 +1342,11 @@ def _type_windows(text: str) -> Optional[str]:
         array = (INPUT * len(chunk))(*chunk)
         sent = user32.SendInput(len(chunk), array, ctypes.sizeof(INPUT))
         if sent != len(chunk):
-            return (f"Windows accepted {sent} of {len(chunk)} input records "
-                    f"(error {ctypes.get_last_error()})")
+            # Some records may already have reached the foreground application.
+            # Mark this distinctly so _deliver_text does not retry the complete
+            # string through the clipboard and duplicate the accepted prefix.
+            return (f"PARTIAL_INPUT: Windows accepted {sent} of {len(chunk)} "
+                    f"input records (error {ctypes.get_last_error()})")
         time.sleep(0.01)
     return None
 
@@ -1340,6 +1423,10 @@ def field_text() -> Optional[str]:
     """
     if not _HAS_PYPERCLIP:
         return None
+    # Focus can change between typing and verification (a notification, HUD
+    # activation, or user click). Never send Ctrl+A/C to JERVIS's own window.
+    if _self_has_keyboard():
+        return None
     previous = None
     try:
         previous = pyperclip.paste()
@@ -1359,7 +1446,7 @@ def field_text() -> Optional[str]:
     except Exception:
         got = marker
     finally:
-        if previous:
+        if previous is not None:
             try:
                 pyperclip.copy(previous)
             except Exception:
@@ -1406,7 +1493,7 @@ def _paste(text: str) -> Optional[str]:
         # to also keep somebody else's text on the user's clipboard. An empty
         # reading is not restored, because text is all pyperclip can read: an
         # image on the clipboard reads as "" and writing "" back would erase it.
-        if previous:
+        if previous is not None:
             try:
                 pyperclip.copy(previous)
             except Exception:

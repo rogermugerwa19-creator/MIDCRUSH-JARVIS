@@ -501,9 +501,30 @@ class CustomizeOverlay(QWidget):
 
 
 class PluginManagerOverlay(QWidget):
-    """Floating overlay — lists discovered plugins with per-plugin ON/OFF toggles."""
+    """Central integrations hub: installed plugin controls plus connector directory."""
 
-    _OW = 420
+    settings_requested = pyqtSignal()
+    _OW = 460
+    _INTEGRATIONS = (
+        ("Gmail", "Search, drafts and approval-gated sending"),
+        ("Google Calendar", "Read upcoming events and create events with approval"),
+        ("Google Drive", "Search file names and indexed content"),
+        ("Google Sheets", "Read ranges and approval-gated cell edits"),
+        ("Google Tasks", "List tasks and create or complete tasks with approval"),
+        ("Notes Vault", "Private local Markdown notes: create, search and read"),
+        ("YouTube", "Channel details, statistics and latest uploads"),
+        ("GitHub", "Read-only repositories, issues, pull requests, branches, commits and source files"),
+        ("Repository Hub", "Read-only GitLab and Bitbucket projects, branches, commits and source files"),
+        ("Supabase", "Read-only Supabase project metadata and database branch inspection"),
+        ("Jira", "Read-only Jira Cloud projects, issue search and ticket details"),
+        ("Azure DevOps", "Read-only projects, repositories, branches, commits, pull requests and bounded source-file inspection"),
+        ("Forgejo / Gitea / Codeberg", "Read-only hosted and self-hosted repositories, branches, commits, issues and pull requests"),
+        ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
+        ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
+        ("Telegram", "Telegram bot account and approved messages"),
+        ("Signal", "Basic desktop message automation; delivery is not verified"),
+        ("Discord", "Bot identity, server channels and approved messages"),
+    )
 
     def __init__(self, plugins: list[dict], parent=None):
         super().__init__(parent)
@@ -521,13 +542,84 @@ class PluginManagerOverlay(QWidget):
         lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(6)
 
-        hdr = QLabel("🧩  PLUGIN MANAGER")
+        hdr = QLabel("🧩  PLUGINS HUB")
         hdr.setFont(hud_font(12, QFont.Weight.Bold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         lay.addWidget(hdr)
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
         lay.addWidget(sep)
+
+        # Central directory: missing integrations are clearly marked, not presented as connected.
+        installed_names = {
+            str(p.get("name", "")).lower().replace("_", " ")
+            for p in plugins if p.get("valid")
+        }
+        enabled_names = {
+            str(p.get("name", "")).lower().replace("_", " ")
+            for p in plugins if p.get("valid") and p.get("enabled")
+        }
+        directory_title = QLabel("INTEGRATION DIRECTORY")
+        directory_title.setFont(hud_font(8, QFont.Weight.Bold))
+        directory_title.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(directory_title)
+        directory = QWidget()
+        directory.setStyleSheet("background: transparent;")
+        dl = QGridLayout(directory)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setHorizontalSpacing(8)
+        dl.setVerticalSpacing(4)
+        self._directory_states = []
+        self._directory_rows = []
+        for index, (name, detail) in enumerate(self._INTEGRATIONS):
+            key = name.lower().replace("google ", "").replace(" ", "_")
+            aliases = {key, name.lower(), name.lower().replace(" ", "_")}
+            if name in {"Gmail", "Google Calendar", "Google Drive", "Google Sheets", "Google Tasks", "YouTube"}:
+                aliases.add("google_workspace")
+            is_installed = any(alias in installed_names or alias.replace("_", " ") in installed_names for alias in aliases)
+            is_enabled = any(alias in enabled_names or alias.replace("_", " ") in enabled_names for alias in aliases)
+            item = QLabel(f"{name}  ·  {detail}")
+            item.setFont(hud_font(7))
+            item.setToolTip(detail)
+            item.setStyleSheet(f"color: {C.TEXT if is_installed else C.TEXT_DIM}; background: transparent;")
+            if name == "Signal":
+                # Signal currently uses the generic desktop sender. It is not a
+                # verified connector and must never be shown as fully connected.
+                state_text, state_color = "BASIC", C.ACC2
+            else:
+                state_text = "ON" if is_enabled else ("OFF" if is_installed else "NOT INSTALLED")
+                state_color = C.GREEN if is_enabled else C.TEXT_DIM
+            state = QLabel(state_text)
+            state.setFont(hud_font(6, QFont.Weight.Bold))
+            state.setStyleSheet(f"color: {state_color}; background: transparent;")
+            dl.addWidget(item, index, 0)
+            dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
+            self._directory_states.append((state, name.lower().replace("_", " ")))
+            self._directory_rows.append((item, state, (name + " " + detail).casefold()))
+        lay.addWidget(directory)
+        note = QLabel("ON means enabled, not necessarily signed in. Connect each account in Plugin Settings. Signal is basic desktop automation only; message delivery is not verified. Phone Companion requires a separately deployed JARVIS Cloud server. Notes Vault stores notes locally and does not sync them.")
+        note.setWordWrap(True)
+        note.setFont(hud_font(7))
+        note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(note)
+        installed_title = QLabel("INSTALLED PLUGINS")
+        installed_title.setFont(hud_font(8, QFont.Weight.Bold))
+        installed_title.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(installed_title)
+
+        self._plugin_rows = []
+        self.plugin_search = QLineEdit()
+        self.plugin_search.setPlaceholderText("Search integrations and installed plugins…")
+        self.plugin_search.setClearButtonEnabled(True)
+        self.plugin_search.setFixedHeight(28)
+        self.plugin_search.setFont(hud_font(8))
+        self.plugin_search.setStyleSheet(f"""
+            QLineEdit {{ color: {C.TEXT}; background: rgba(0,15,22,220);
+                border: 1px solid {C.BORDER}; padding: 4px 7px; }}
+            QLineEdit:focus {{ border-color: {C.PRI_DIM}; }}
+        """)
+        self.plugin_search.textChanged.connect(self._filter_plugins)
+        lay.addWidget(self.plugin_search)
 
         if not plugins:
             empty = QLabel("No plugins found in /plugins.")
@@ -543,7 +635,15 @@ class PluginManagerOverlay(QWidget):
         rl.setContentsMargins(0, 0, 8, 0)
         rl.setSpacing(6)
         for p in plugins:
-            rl.addLayout(self._build_row(p))
+            row_widget = QWidget()
+            row_widget.setStyleSheet("background: transparent;")
+            row_widget.setLayout(self._build_row(p))
+            rl.addWidget(row_widget)
+            search_text = " ".join((
+                str(p.get("name", "")), str(p.get("description", "")),
+                str(p.get("file", "")), str(p.get("error", "")),
+            )).casefold()
+            self._plugin_rows.append((row_widget, search_text))
         rl.addStretch()
         sc = QScrollArea()
         sc.setWidget(rows)
@@ -557,9 +657,22 @@ class PluginManagerOverlay(QWidget):
         lay.addWidget(sc, 1)
 
         lay.addSpacing(4)
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
+        settings_btn = QPushButton("⚙  PLUGIN SETTINGS")
+        settings_btn.setFixedHeight(32)
+        settings_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        settings_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.PRI};
+                border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
+            QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
+        """)
+        settings_btn.clicked.connect(self.settings_requested.emit)
+        btn_row.addWidget(settings_btn, 1)
         close_btn = QPushButton("CLOSE")
-        close_btn.setFixedHeight(30)
-        close_btn.setFont(hud_font(9))
+        close_btn.setFixedHeight(32)
+        close_btn.setFont(hud_font(8))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setStyleSheet(f"""
             QPushButton {{
@@ -569,17 +682,29 @@ class PluginManagerOverlay(QWidget):
             QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
         """)
         close_btn.clicked.connect(self.hide)
-        lay.addWidget(close_btn)
+        btn_row.addWidget(close_btn)
+        lay.addLayout(btn_row)
         self.adjustSize()
 
     def sizeHint(self):
         from PyQt6.QtCore import QSize
-        return QSize(self._OW, 16 + 40 + getattr(self, "_rows_h", 30) + 50 + 16)
+        return QSize(self._OW, min(760, 230 + len(self._INTEGRATIONS) * 18 + getattr(self, "_rows_h", 30)))
+
+    def _filter_plugins(self, query: str) -> None:
+        """Filter installed connectors locally; do not reload plugins or touch accounts."""
+        needle = str(query or "").strip().casefold()
+        for widget, searchable in self._plugin_rows:
+            widget.setVisible(not needle or needle in searchable)
+        for item, state, searchable in self._directory_rows:
+            visible = not needle or needle in searchable
+            item.setVisible(visible)
+            state.setVisible(visible)
 
     def _build_row(self, p: dict) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(6)
 
-        label_text = p["name"] if p["valid"] else f"{p['name']}  (⚠ {p['file']})"
+        display_name = "Google Workspace" if p["name"] == "google_workspace" else p["name"]
+        label_text = display_name if p["valid"] else f"{display_name}  (⚠ {p['file']})"
         lbl = QLabel(label_text)
         lbl.setFont(hud_font(8))
         lbl.setStyleSheet(f"color: {C.TEXT if p['valid'] else C.TEXT_DIM}; background: transparent;")
@@ -641,6 +766,19 @@ class PluginManagerOverlay(QWidget):
         new_val = not get_plugin_enabled(name)
         save_plugin_enabled(name, new_val)
         self._style_toggle(btn, new_val)
+        # Keep the directory's grouped Google Workspace entries in sync with
+        # its single plugin switch; other connectors map one-to-one.
+        canonical = str(name or "").strip().lower().replace("_", " ")
+        grouped_google = canonical == "google workspace"
+        google_entries = {"gmail", "google calendar", "google drive", "google sheets", "youtube"}
+        for state, directory_name in self._directory_states:
+            matches = (directory_name in google_entries) if grouped_google else directory_name == canonical
+            if not matches:
+                continue
+            state.setText("ON" if new_val else "OFF")
+            state.setStyleSheet(
+                f"color: {C.GREEN if new_val else C.TEXT_DIM}; background: transparent;"
+            )
 
 
 class _HudOverlay(QWidget):
@@ -1533,7 +1671,7 @@ class PluginSettingsOverlay(QWidget):
             ftype = (field.get("type") or "text").lower()
             label = field.get("label") or key
             default = field.get("default")
-            stored  = values.get(key, default)
+            stored  = "" if field.get("secure") else values.get(key, default)
 
             form.addWidget(self._lbl(label.upper(), 8, color=C.TEXT_DIM))
 
@@ -1563,7 +1701,9 @@ class PluginSettingsOverlay(QWidget):
                 w.setFont(hud_font(10))
                 w.setFixedHeight(30)
                 w.setStyleSheet(self._fs)
-                if field.get("placeholder"):
+                if field.get("secure"):
+                    w.setPlaceholderText(str(field.get("placeholder") or "Stored securely; leave blank to keep"))
+                elif field.get("placeholder"):
                     w.setPlaceholderText(str(field["placeholder"]))
                 if ftype == "password":
                     w.setEchoMode(QLineEdit.EchoMode.Password)
@@ -1623,7 +1763,15 @@ class PluginSettingsOverlay(QWidget):
 
     def _save_ns(self, ns: str):
         from memory.config_manager import save_plugin_config
-        save_plugin_config(ns, self._gather(ns))
+        sec = next((s for s in self._sections
+                    if (s.get("namespace") or s.get("plugin")) == ns), {})
+        secure_keys = {
+            field.get("key") for field in sec.get("fields", [])
+            if isinstance(field, dict) and field.get("secure") and field.get("key")
+        }
+        values = {key: value for key, value in self._gather(ns).items()
+                  if key not in secure_keys}
+        save_plugin_config(ns, values)
 
     def _save_all(self):
         for sec in self._sections:
@@ -1957,3 +2105,367 @@ def _framed(cls):
 for _cls in (SetupOverlay, CustomizeOverlay, PluginManagerOverlay, ConfirmBanner,
              AudioDeviceOverlay, MemoryOverlay, PluginSettingsOverlay, RemoteKeyOverlay):
     _framed(_cls)
+
+
+class PointerOverlay(QWidget):
+    """A click-through desktop pointer marker for JARVIS computer actions.
+
+    This is visual feedback, not a second input device. Windows still receives
+    input through screenact; this transparent overlay only shows the target.
+    """
+    def __init__(self):
+        super().__init__(None)
+        self._point = QPointF(-1000, -1000)
+        self._rect = QRectF()
+        self._label = ""
+        self._pulse = False
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowTransparentForInput
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.hide)
+        self._sync_geometry()
+
+    def _sync_geometry(self):
+        screens = QApplication.screens()
+        if not screens:
+            return
+        area = screens[0].geometry()
+        for screen in screens[1:]:
+            area = area.united(screen.geometry())
+        self.setGeometry(area)
+
+    def show_target(self, x, y, width=0, height=0, label=""):
+        self._sync_geometry()
+        self._point = QPointF(float(x), float(y))
+        self._rect = QRectF(float(x), float(y), max(0.0, float(width)), max(0.0, float(height)))
+        self._label = str(label or "")[:72]
+        self._pulse = False
+        self._timer.start(1800)
+        self.show()
+        self.raise_()
+        self.update()
+
+    def show_click(self, x, y, label=""):
+        self._point = QPointF(float(x), float(y))
+        self._label = str(label or "")[:72]
+        self._pulse = True
+        self._timer.start(650)
+        self.show()
+        self.raise_()
+        self.update()
+
+    def clear_feedback(self):
+        self._timer.stop()
+        self.hide()
+
+    def paintEvent(self, _event):
+        if self._point.x() < -500:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pos = self._point - QPointF(self.x(), self.y())
+        accent = QColor(C.PRI)
+        accent.setAlpha(235)
+        dark = QColor("#001018")
+        dark.setAlpha(230)
+        if self._rect.width() > 0 and self._rect.height() > 0 and not self._pulse:
+            rect = self._rect.translated(-self.x(), -self.y()).adjusted(-5, -5, 5, 5)
+            p.setPen(QPen(dark, 5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(rect, 7, 7)
+            p.setPen(QPen(accent, 2))
+            p.drawRoundedRect(rect, 7, 7)
+        radius = 15 if self._pulse else 11
+        p.setPen(QPen(dark, 5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(pos, radius + 2, radius + 2)
+        p.setPen(QPen(accent, 2.5))
+        p.drawEllipse(pos, radius, radius)
+        p.setBrush(QBrush(accent))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(pos, 2.8, 2.8)
+        # Small pointer chevron, offset so the target remains visible.
+        tip = pos + QPointF(8, 8)
+        path = QPainterPath(tip)
+        path.lineTo(tip + QPointF(0, 18))
+        path.lineTo(tip + QPointF(5, 13))
+        path.lineTo(tip + QPointF(10, 21))
+        path.lineTo(tip + QPointF(14, 18))
+        path.lineTo(tip + QPointF(9, 11))
+        path.lineTo(tip + QPointF(16, 10))
+        path.closeSubpath()
+        p.setPen(QPen(dark, 3))
+        p.setBrush(QBrush(accent))
+        p.drawPath(path)
+        if self._label:
+            text_rect = QRectF(pos.x() + 21, pos.y() + 15, 260, 28)
+            p.setPen(QPen(dark, 1))
+            p.setBrush(QBrush(QColor(0, 10, 16, 220)))
+            p.drawRoundedRect(text_rect, 4, 4)
+            p.setPen(QPen(accent, 1))
+            p.drawText(text_rect.adjusted(8, 0, -6, 0),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       self._label)
+        p.end()
+
+
+class WorkspaceOverlay(_HudOverlay):
+    """Task workspace that routes scoped multi-step requests through JARVIS."""
+
+    task_submitted = pyqtSignal(str, str)
+    background_requested = pyqtSignal(str)
+    background_status_requested = pyqtSignal()
+    background_cancel_requested = pyqtSignal()
+    status_updated = pyqtSignal(str)
+
+    _OW = 620
+
+    def __init__(self, history=None, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            WorkspaceOverlay {{
+                background: rgba(0, 6, 10, 247);
+                border: 1px solid {C.BORDER_B};
+                border-radius: 0px;
+            }}
+        """)
+        self.setFixedWidth(self._OW)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 18, 22, 18)
+        lay.setSpacing(9)
+
+        title = QLabel("◈  JARVIS WORKSPACE")
+        title.setFont(hud_font(13, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(title)
+
+        intro = QLabel(
+            "Give JARVIS an outcome. It can plan steps and use the enabled PC, "
+            "browser, file and plugin tools. It must report what it could not verify."
+        )
+        intro.setWordWrap(True)
+        intro.setFont(hud_font(8))
+        intro.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        lay.addWidget(intro)
+
+        mode_row = QHBoxLayout()
+        mode_label = QLabel("WORKSPACE")
+        mode_label.setFont(hud_font(8, QFont.Weight.Bold))
+        mode_label.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        mode_row.addWidget(mode_label)
+        self.mode = QComboBox()
+        self.mode.addItems([
+            "Full workspace", "PC control", "Browser", "Files and folders",
+            "Research and planning", "Repositories", "Connected apps", "Documents and notes",
+        ])
+        self.mode.setFont(hud_font(8))
+        self.mode.setStyleSheet(f"""
+            QComboBox {{ color: {C.TEXT}; background: rgba(0,20,28,220);
+                border: 1px solid {C.BORDER}; padding: 6px; }}
+            QComboBox QAbstractItemView {{ color: {C.TEXT}; background: #001018;
+                selection-background-color: {C.PRI_GHO}; }}
+        """)
+        mode_row.addWidget(self.mode, 1)
+        lay.addLayout(mode_row)
+
+        task_label = QLabel("TASK")
+        task_label.setFont(hud_font(8, QFont.Weight.Bold))
+        task_label.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(task_label)
+
+        self.task = QTextEdit()
+        self.task.setPlaceholderText(
+            "Example: Open my browser, find the document I was editing, "
+            "and help me finish it. Tell me before making important changes."
+        )
+        self.task.setMinimumHeight(112)
+        self.task.setMaximumHeight(170)
+        self.task.setFont(hud_font(9))
+        self.task.setStyleSheet(f"""
+            QTextEdit {{ color: {C.TEXT}; background: rgba(0,15,22,220);
+                border: 1px solid {C.BORDER}; padding: 8px; }}
+        """)
+        lay.addWidget(self.task)
+
+        history_label = QLabel("RECENT WORKSPACE REQUESTS")
+        history_label.setFont(hud_font(8, QFont.Weight.Bold))
+        history_label.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(history_label)
+        self.history = QTextEdit()
+        self.history.setReadOnly(True)
+        self.history.setMinimumHeight(76)
+        self.history.setMaximumHeight(112)
+        self.history.setFont(hud_font(7))
+        self.history.setStyleSheet(f"""
+            QTextEdit {{ color: {C.TEXT_MED}; background: rgba(0,10,16,180);
+                border: 1px solid {C.BORDER}; padding: 6px; }}
+        """)
+        entries = list(history or [])[-8:]
+        self._history_entries = entries
+        self.history.setPlainText("\n".join(entries) if entries else "No recent workspace requests.")
+        lay.addWidget(self.history)
+
+        self.status_label = QLabel("STATUS: IDLE — no task submitted.")
+        self.status_label.setWordWrap(True)
+        self.status_label.setFont(hud_font(7, QFont.Weight.Bold))
+        self.status_label.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(self.status_label)
+        self.status_updated.connect(self._set_status)
+
+        note = QLabel(
+            "Safety: JARVIS must ask before sending, deleting, purchasing or "
+            "making other consequential changes. A task request does not bypass approvals."
+        )
+        note.setWordWrap(True)
+        note.setFont(hud_font(7))
+        note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(note)
+
+        buttons = QHBoxLayout()
+        buttons.setSpacing(8)
+        reuse_btn = QPushButton("↻  REUSE LAST")
+        reuse_btn.setFixedHeight(36)
+        reuse_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        reuse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        reuse_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        """)
+        reuse_btn.setToolTip("Load the most recent Workspace request into the task box.")
+        reuse_btn.clicked.connect(self._reuse_last)
+        buttons.addWidget(reuse_btn)
+        run_btn = QPushButton("▶  SEND TASK TO JARVIS")
+        run_btn.setFixedHeight(36)
+        run_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        run_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        run_btn.setStyleSheet(f"""
+            QPushButton {{ background: {C.PRI_GHO}; color: {C.PRI};
+                border: 1px solid {C.PRI}; border-radius: 3px; }}
+            QPushButton:hover {{ background: rgba(0,80,100,150); }}
+        """)
+        run_btn.clicked.connect(self._submit)
+        buttons.addWidget(run_btn, 1)
+        close_btn = QPushButton("CLOSE")
+        close_btn.setFixedHeight(36)
+        close_btn.setFont(hud_font(8))
+        close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        close_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
+        """)
+        close_btn.clicked.connect(self.hide)
+        buttons.addWidget(close_btn)
+        lay.addLayout(buttons)
+
+        background_note = QLabel(
+            "BACKGROUND RESEARCH ONLY — uses the persistent research agent for web research "
+            "and task-folder files. It cannot control the PC or operate connected-app plugins."
+        )
+        background_note.setWordWrap(True)
+        background_note.setFont(hud_font(7))
+        background_note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(background_note)
+
+        background_buttons = QHBoxLayout()
+        background_buttons.setSpacing(8)
+        queue_btn = QPushButton("QUEUE RESEARCH")
+        queue_btn.setFixedHeight(32)
+        queue_btn.setFont(hud_font(7, QFont.Weight.Bold))
+        queue_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        queue_btn.setStyleSheet(f"""
+            QPushButton {{ background: rgba(0,45,55,160); color: {C.ACC2};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        """)
+        queue_btn.setToolTip("Queue this request as a persistent research-only background task.")
+        queue_btn.clicked.connect(self._queue_background)
+        background_buttons.addWidget(queue_btn, 1)
+
+        status_btn = QPushButton("CHECK TASK")
+        status_btn.setFixedHeight(32)
+        status_btn.setFont(hud_font(7, QFont.Weight.Bold))
+        status_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        status_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        """)
+        status_btn.clicked.connect(self.background_status_requested.emit)
+        background_buttons.addWidget(status_btn)
+
+        cancel_btn = QPushButton("CANCEL TASK")
+        cancel_btn.setFixedHeight(32)
+        cancel_btn.setFont(hud_font(7, QFont.Weight.Bold))
+        cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.RED}; border-color: {C.RED}; }}
+        """)
+        cancel_btn.setToolTip("Request cancellation of the newest active Workspace research task.")
+        cancel_btn.clicked.connect(self.background_cancel_requested.emit)
+        background_buttons.addWidget(cancel_btn)
+        lay.addLayout(background_buttons)
+
+        self._submit_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
+        self._submit_shortcut.activated.connect(self._submit)
+        self.adjustSize()
+
+    def sizeHint(self):
+        return QSize(self._OW, 660)
+
+    def _set_status(self, message: str):
+        """Display submission state; this is not a claim that the task completed."""
+        self.status_label.setText("STATUS: " + str(message or "")[:220])
+
+    def _queue_background(self):
+        task = self.task.toPlainText().strip()
+        if not task:
+            self.task.setFocus()
+            self._set_status("NOT QUEUED — enter a research task first.")
+            return
+        self.background_requested.emit(task)
+
+    def _reuse_last(self):
+        if not self._history_entries:
+            return
+        entry = self._history_entries[-1]
+        if entry.startswith("[") and "] [" in entry:
+            rest = entry.split("] [", 1)[1]
+            if "] " in rest:
+                mode, task = rest.split("] ", 1)
+                index = self.mode.findText(mode)
+                if index >= 0:
+                    self.mode.setCurrentIndex(index)
+                self.task.setPlainText(task)
+            else:
+                self.task.setPlainText(entry)
+        else:
+            self.task.setPlainText(entry)
+        self.task.setFocus()
+
+    def _submit(self):
+        task = self.task.toPlainText().strip()
+        if not task:
+            self.task.setFocus()
+            return
+        from time import strftime
+        mode = self.mode.currentText()
+        entry = f"[{strftime('%H:%M')}] [{mode}] {task[:180]}"
+        self._history_entries.append(entry)
+        self._history_entries = self._history_entries[-8:]
+        self.history.append(entry)
+        self.task_submitted.emit(mode, task)
+        self.task.clear()
