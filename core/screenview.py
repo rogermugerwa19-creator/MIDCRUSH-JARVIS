@@ -876,6 +876,8 @@ def _all_windows_windows() -> list[tuple[str, str]]:
 
     user32.EnumWindows(callback(visit), 0)
     return found
+
+
 def _all_windows_mac() -> list[tuple[str, str]]:
     # Quartz answers this without Accessibility permission, which matters: a
     # machine that has not granted Accessibility can still tell whether the
@@ -955,6 +957,8 @@ def _foreground_windows() -> tuple[str, str, int, Any]:
         pass
     handle = int(hwnd) if isinstance(hwnd, int) else int(hwnd.value or 0)
     return name, title, int(pid.value), handle
+
+
 def _foreground_mac() -> tuple[str, str, int, Any]:
     from AppKit import NSWorkspace
 
