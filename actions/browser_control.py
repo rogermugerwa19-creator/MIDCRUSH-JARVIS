@@ -595,6 +595,31 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
             "no browser on this system could be opened", url=url)
 
 
+async def _unique_actionable(locator):
+    """Return (element, state, count), never selecting an arbitrary match."""
+    try:
+        count = await locator.count()
+    except Exception:
+        return None, "none", 0
+    if count <= 0:
+        return None, "none", 0
+
+    matches = []
+    for index in range(count):
+        element = locator.nth(index)
+        try:
+            if await element.is_visible() and await element.is_enabled():
+                matches.append(element)
+                if len(matches) > 1:
+                    return None, "ambiguous", len(matches)
+        except Exception:
+            continue
+
+    if not matches:
+        return None, "none", 0
+    return matches[0], "one", 1
+
+
 class _BrowserSession:
     """
     A full session for one browser instance.
@@ -955,49 +980,78 @@ class _BrowserSession:
 
     async def smart_click(self, description: str) -> str:
         page = await self._get_page()
-        for role in ("button", "link", "searchbox", "textbox", "menuitem", "tab"):
-            try:
-                loc = page.get_by_role(role, name=description)
-                if await loc.count() > 0:
-                    await loc.first.click(timeout=5_000)
-                    return f"Clicked ({role}): '{description}'"
-            except Exception:
-                pass
-        for attempt in (
-            lambda: page.get_by_text(description, exact=False).first.click(timeout=5_000),
-            lambda: page.get_by_placeholder(description, exact=False).first.click(timeout=5_000),
-            lambda: page.locator(
+        if not description or not description.strip():
+            return "Please name the button, link, or control to click."
+
+        candidates = [
+            ("button", page.get_by_role("button", name=description)),
+            ("link", page.get_by_role("link", name=description)),
+            ("searchbox", page.get_by_role("searchbox", name=description)),
+            ("textbox", page.get_by_role("textbox", name=description)),
+            ("menuitem", page.get_by_role("menuitem", name=description)),
+            ("tab", page.get_by_role("tab", name=description)),
+            ("text", page.get_by_text(description, exact=False)),
+            ("placeholder", page.get_by_placeholder(description, exact=False)),
+            ("label", page.get_by_label(description, exact=False)),
+            ("accessible name", page.locator(
                 f'[alt*="{description}" i],[title*="{description}" i],'
                 f'[aria-label*="{description}" i]'
-            ).first.click(timeout=5_000),
-        ):
+            )),
+        ]
+        for method, locator in candidates:
+            target, state, count = await _unique_actionable(locator)
+            if state == "none":
+                continue
+            if state == "ambiguous":
+                return (
+                    f"More than one visible, enabled control matches "
+                    f"'{description}' ({method}; at least {count} matches). "
+                    "Please give a more specific description; nothing was clicked."
+                )
             try:
-                await attempt()
-                return f"Clicked: '{description}'"
-            except Exception:
-                pass
-        return f"Could not find element: '{description}'"
+                await target.click(timeout=5_000)
+                return f"Clicked the unique visible {method} matching '{description}'."
+            except Exception as exc:
+                return f"Found '{description}', but the click failed: {exc}"
+        return f"Could not find a visible, enabled control matching '{description}'."
 
     async def smart_type(self, description: str, text: str) -> str:
         page = await self._get_page()
+        if not description or not description.strip():
+            return "Please describe the text field before typing."
+
         candidates = [
             ("placeholder", page.get_by_placeholder(description, exact=False)),
-            ("label",       page.get_by_label(description, exact=False)),
-            ("role",        page.get_by_role("textbox", name=description)),
-            ("searchbox",   page.get_by_role("searchbox")),
-            ("combobox",    page.get_by_role("combobox", name=description)),
+            ("label", page.get_by_label(description, exact=False)),
+            ("textbox", page.get_by_role("textbox", name=description)),
+            ("searchbox", page.get_by_role("searchbox", name=description)),
+            ("combobox", page.get_by_role("combobox", name=description)),
         ]
-        for method, loc in candidates:
-            try:
-                el = loc.first
-                if await el.count() == 0:
-                    continue
-                await el.clear()
-                await el.type(text, delay=50)
-                return f"Typed into ({method}): '{description}'"
-            except Exception:
+        for method, locator in candidates:
+            target, state, count = await _unique_actionable(locator)
+            if state == "none":
                 continue
-        return f"Could not find input: '{description}'"
+            if state == "ambiguous":
+                return (
+                    f"More than one visible, enabled input matches "
+                    f"'{description}' ({method}; at least {count} matches). "
+                    "Please identify the field more precisely; nothing was typed."
+                )
+            try:
+                await target.fill(text, timeout=5_000)
+                try:
+                    actual = await target.input_value(timeout=2_000)
+                except Exception:
+                    actual = await target.text_content(timeout=2_000)
+                if actual != text:
+                    return (
+                        f"Text was entered in the field matching '{description}', "
+                        "but verification did not match. Please check the field."
+                    )
+                return f"Typed and verified text in the unique visible {method} matching '{description}'."
+            except Exception as exc:
+                return f"Found the field matching '{description}', but typing failed: {exc}"
+        return f"Could not find a visible, enabled input matching '{description}'."
 
     async def new_tab(self, url: str = "") -> str:
         page = await self._get_page()
