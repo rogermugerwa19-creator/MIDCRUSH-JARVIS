@@ -76,6 +76,28 @@ class ComputerControlScreenactTests(unittest.TestCase):
             self.assertIn(key, properties)
         self.assertIn("drag", properties["action"]["description"])
 
+    def test_drag_refuses_missing_coordinates_instead_of_using_origin(self):
+        with patch.object(computer_control, "_drag") as drag:
+            result = computer_control.computer_control({
+                "action": "drag", "x1": 1, "y1": 2, "x2": 30,
+            })
+        drag.assert_not_called()
+        self.assertIn("missing coordinates y2", result)
+
+    def test_drag_duration_is_capped(self):
+        with patch.object(computer_control, "_drag", return_value="dragged") as drag:
+            computer_control.computer_control({
+                "action": "drag", "x1": 1, "y1": 2, "x2": 30, "y2": 40,
+                "duration": 1000,
+            })
+        self.assertEqual(drag.call_args.kwargs, {"duration": 10.0})
+
+    def test_move_refuses_missing_coordinates(self):
+        with patch.object(computer_control, "_move") as move:
+            result = computer_control.computer_control({"action": "move", "x": 50})
+        move.assert_not_called()
+        self.assertIn("both x and y", result)
+
     def test_drag_dispatch_passes_requested_duration(self):
         with patch.object(computer_control, "_drag", return_value="dragged") as drag:
             result = computer_control.computer_control({
