@@ -704,10 +704,19 @@ def _screen_context(target_app: str = ""):
         time.sleep(0.18)
 
     view = screenview.look(budget_s=2.4, allow_ocr=True)
+    if view.source == "self" and not target_app:
+        # The user has just spoken to JARVIS, so its own window may still own
+        # the foreground. Automatically hand focus back to the last real app.
+        # step_aside verifies the new foreground before returning True.
+        if screenact.step_aside():
+            time.sleep(0.18)
+            view = screenview.look(budget_s=2.4, allow_ocr=True)
+
     if view.source == "self":
         return view, screenact, screenview, (
-            "The JARVIS window is in front. Supply target_app so the intended "
-            "application can be brought forward before its controls are read."
+            "JARVIS still owns the foreground and could not verify a handoff. "
+            "No click or keystroke was sent; specify target_app to focus the "
+            "intended application explicitly."
         )
     return view, screenact, screenview, ""
 

@@ -603,19 +603,24 @@ def minimize_window_at(x: Optional[int] = None, y: Optional[int] = None) -> bool
 
 
 def step_aside() -> bool:
-    """When the assistant's own window is in front (the user just spoke to
-    it), bring the window the user was working in before to the front - the
-    task is almost always about that one. The assistant's window is not
-    touched. True when another window came forward. Windows only."""
+    """Restore the user's previous application when JARVIS owns the foreground.
+
+    front_windows() intentionally excludes JARVIS and its terminal host. The
+    foreground ownership check must therefore use foreground_pid(), not the
+    first item in that filtered list. The old check could never succeed.
+    """
     if _OS != "windows":
         return False
     try:
         from core import screenview
-        windows = screenview.front_windows(30)
-        if not windows or not screenview.is_own_pid(int(windows[0][0])):
+        foreground_pid = screenview.foreground_pid()
+        if not foreground_pid or not screenview.is_own_pid(int(foreground_pid)):
             return False
-        for pid, exe, title in windows[1:]:
-            if pid and not screenview.is_own_pid(int(pid)) and title:
+
+        # front_windows is already ordered front-to-back and excludes our own
+        # windows, so its first usable entry is the user's previous app.
+        for pid, exe, title in screenview.front_windows(30):
+            if pid and title and not screenview.is_own_pid(int(pid)):
                 return bool(focus_window(int(pid), exe, title).ok)
     except Exception:
         return False
