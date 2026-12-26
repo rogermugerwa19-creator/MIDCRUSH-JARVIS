@@ -63,6 +63,23 @@ def test_issue_search_escapes_text_and_limits_results():
     assert "DEMO-12" in result and "Alex" in result and "High" in result
 
 
+def test_jql_prefix_detection_and_project_scoping():
+    assert PLUGIN._looks_like_jql("project = DEMO")
+    assert PLUGIN._looks_like_jql("assignee in (currentUser())")
+    assert not PLUGIN._looks_like_jql("the project is delayed")
+
+    calls = []
+    original = PLUGIN._request
+    PLUGIN._request = lambda path, params=None: (
+        calls.append((path, params)) or {"issues": []}
+    )
+    try:
+        PLUGIN._search_issues("project = DEMO ORDER BY updated DESC", "OPS")
+    finally:
+        PLUGIN._request = original
+    assert calls[0][1]["jql"] == "(project = DEMO) AND project = OPS ORDER BY updated DESC"
+
+
 def test_issue_key_validation_prevents_path_injection():
     original = PLUGIN._request
     calls = []
