@@ -22,7 +22,7 @@ class Locator:
         return self.nth(0)
 
     def nth(self, index):
-        return self.visible[index]
+        return self
 
     def is_visible(self):
         return True
