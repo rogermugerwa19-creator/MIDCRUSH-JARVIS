@@ -251,33 +251,38 @@ def _focused_editable():
 
 def _type(text: str, interval: float = 0.03) -> str:
     from core import screenact
-    return _run_actuator(
-        "type",
-        lambda: screenact.type_text(str(text if text is not None else "")),
-    )
+
+    target, error = _focused_editable()
+    if error:
+        return outcome.failed("computer_control", error)
+    before = _screen_state()
+    try:
+        act = screenact.type_text(
+            str(text if text is not None else ""),
+            target=target,
+        )
+        return _actuator_report("type", act, before)
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"typing failed: {type(exc).__name__}: {exc}",
+        )
 
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
     from core import screenact
 
-    target = None
-    before = _screen_state()
-    if clear_first:
-        try:
-            target, error = _focused_editable()
-        except Exception as exc:
-            return outcome.failed(
-                "computer_control",
-                f"the focused text field could not be identified: {exc}",
-            )
-        if error:
-            return outcome.failed("computer_control", error)
-    else:
-        try:
-            target, _error = _focused_editable()
-        except Exception:
-            target = None
+    try:
+        target, error = _focused_editable()
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"the focused text field could not be identified: {exc}",
+        )
+    if error:
+        return outcome.failed("computer_control", error)
 
+    before = _screen_state()
     try:
         act = screenact.type_text(
             str(text if text is not None else ""),
@@ -290,6 +295,7 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
             "computer_control",
             f"smart typing failed: {type(exc).__name__}: {exc}",
         )
+
 
 
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
@@ -357,14 +363,9 @@ def _clipboard_get() -> str:
 
 
 def _clipboard_paste(text: str) -> str:
-    if _require_pyperclip():
-        pyperclip.copy(text)
-        time.sleep(0.1)
-        _require_pyautogui()
-        paste_key = "command" if _get_os() == "mac" else "ctrl"
-        pyautogui.hotkey(paste_key, "v")
-        return f"Pasted: {text[:60]}{'…' if len(text) > 60 else ''}"
-    return "pyperclip not available"
+    # The actuator delivers Unicode safely and refuses password/protected fields.
+    return _type(str(text if text is not None else ""))
+
 
 
 def _screenshot(save_path: str | None = None) -> str:
