@@ -184,6 +184,69 @@ def _screen_diagnostics(max_controls: int = 24) -> tuple[list[str], object | Non
     return lines, view
 
 
+
+def _is_browser_view(view) -> bool:
+    app = str(getattr(view, "app", "") or "").lower()
+    title = str(getattr(view, "title", "") or "").lower()
+    return any(name in app for name in _BROWSER_NAMES) or any(
+        marker in title for marker in ("google chrome", "microsoft edge", "firefox", "brave")
+    )
+
+
+def _browser_bridge_report() -> list[str]:
+    """Ask the authenticated extension for DOM and DevTools evidence when present."""
+    try:
+        from core.browser_bridge import BrowserBridge
+        bridge = BrowserBridge.shared()
+        state = bridge.status()
+    except Exception as exc:
+        return ["Chrome bridge status unavailable: " + str(exc)]
+
+    if not state.get("running"):
+        return [
+            "Chrome extension bridge: server not running.",
+            "Full DOM/console/network diagnostics need the JERVIS Chrome extension."
+        ]
+    if not state.get("connected"):
+        return [
+            "Chrome extension bridge: server running, extension not connected.",
+            "Load the repository browser_extension folder in chrome://extensions and grant its permissions."
+        ]
+
+    result = bridge.request("debug", timeout=20.0)
+    if not result.get("ok"):
+        return ["Chrome DevTools inspection failed: " + str(result.get("error") or "unknown error")]
+
+    page = result.get("page") or {}
+    devtools = result.get("devtools") or {}
+    events = list(devtools.get("events") or [])
+    lines = [
+        "Chrome extension bridge: CONNECTED; DOM inspection completed.",
+        "Page title=" + str(page.get("title") or "")[:140]
+        + "; url=" + str(page.get("url") or "")[:240]
+        + "; ready_state=" + str(page.get("ready_state") or "unknown")
+        + "; visible_controls=" + str(len(page.get("controls") or []))
+    ]
+    alerts = [str(item)[:260] for item in (page.get("alerts") or [])[:10]]
+    if alerts:
+        lines.append("Page alerts/errors: " + " | ".join(alerts))
+    if events:
+        lines.append("Chrome DevTools events captured during this diagnostic:")
+        for event in events[-35:]:
+            kind = str(event.get("kind") or "event")
+            details = " ".join(
+                key + "=" + str(event.get(key))[:180]
+                for key in ("status", "error", "message", "resource", "url", "line")
+                if event.get(key) is not None
+            )
+            lines.append("  - " + kind + ": " + (details or "event recorded"))
+    else:
+        lines.append("No console/network errors were observed during this short capture window.")
+    if page.get("page_text"):
+        lines.append(outcome.untrusted("Chrome page text", str(page.get("page_text"))[:1800]))
+    return lines
+
+
 def _runtime_report(player=None) -> list[str]:
     lines = [
         f"JERVIS runtime: Python {sys.version.split()[0]}; "
@@ -205,6 +268,17 @@ def _runtime_report(player=None) -> list[str]:
         )
     except Exception as exc:
         lines.append(f"Tool registry inspection unavailable: {type(exc).__name__}: {exc}")
+
+    try:
+        from core.browser_bridge import BrowserBridge
+        bridge = BrowserBridge.shared().status()
+        state = "connected" if bridge.get("connected") else (
+            "server ready, extension not connected" if bridge.get("running")
+            else "server not running"
+        )
+        lines.append("Chrome bridge: " + state)
+    except Exception as exc:
+        lines.append("Chrome bridge status unavailable: " + str(exc))
 
     try:
         import psutil
@@ -267,6 +341,8 @@ def diagnostics(
             lines.extend(screen_lines)
             if view is not None:
                 lines.extend(_process_details(int(getattr(view, "pid", 0) or 0)))
+                if mode == "browser" or (mode == "full" and _is_browser_view(view)):
+                    lines.extend(_browser_bridge_report())
         return "\n".join(lines)
     except Exception as exc:
         return outcome.failed(
