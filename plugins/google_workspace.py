@@ -448,7 +448,7 @@ def _youtube_latest_uploads() -> str:
             f"https://www.youtube.com/watch?v={video_id}" if video_id else
             f"- {snippet.get('publishedAt', 'date unknown')} | {snippet.get('title', 'Untitled video')}"
         )
-    return f"Latest YouTube uploads for {channel.get('snippet', {}).get('title', 'channel')}:\\n" + "\\n".join(lines)
+    return f"Latest YouTube uploads for {channel.get('snippet', {}).get('title', 'channel')}:\n" + "\n".join(lines)
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
