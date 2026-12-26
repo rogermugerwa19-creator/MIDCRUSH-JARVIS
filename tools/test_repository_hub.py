@@ -92,11 +92,11 @@ def test_invalid_item_numbers_and_provider_are_rejected():
 def test_connector_exposes_only_read_operations_and_secure_fields():
     operations = PLUGIN.PLUGIN["parameters"]["properties"]["operation"]["enum"]
     assert operations == ["list_repositories", "repo_summary", "list_issues",
-                          "list_pull_requests", "get_issue", "get_pull_request", "search_issues"]
+                          "list_pull_requests", "get_issue", "get_pull_request", "search_issues",\n                          "list_branches", "list_commits", "read_file"]
     assert all(field.get("secure") for field in PLUGIN.PLUGIN_SETTINGS["fields"]
                if field["key"] in {"gitlab_token", "bitbucket_token"})
     assert "merge" not in operations and "delete" not in operations
-    assert PLUGIN.PLUGIN_SETTINGS["namespace"] == "repository_hub"
+    assert PLUGIN.PLUGIN_SETTINGS["namespace"] == "repository_hub"\n\n\ndef test_repository_file_reader_rejects_path_traversal():\n    for path in ("../secrets.txt", "/etc/passwd", "src/../../secret"):\n        try:\n            PLUGIN._read_file("gitlab", "team", "app", "main", path)\n        except ValueError:\n            continue\n        raise AssertionError(f"accepted unsafe repository path: {path!r}")
 
 
 if __name__ == "__main__":
