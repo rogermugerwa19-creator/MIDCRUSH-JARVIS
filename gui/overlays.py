@@ -2530,6 +2530,7 @@ class WorkspaceOverlay(_HudOverlay):
         events = [e.get("text", "") for e in (task.get("events") or [])
                   if e.get("kind") in ("progress", "tool", "state", "note")][-2:]
         detail = (f"{task.get('status', 'unknown').upper()} · "
+                  f"PRIORITY {str(task.get('priority') or 'normal').upper()} · "
                   f"{used.get('rounds', 0)}/{budget.get('rounds', '?')} rounds · "
                   f"{used.get('seconds', 0) / 60:.1f}/{budget.get('minutes', '?')} min")
         if events:
