@@ -1396,7 +1396,7 @@ _ACTIONS = (
     "click", "smart_click", "type", "smart_type", "fill_form", "press",
     "scroll", "get_text", "get_url", "screenshot",
     "back", "forward", "reload",
-    "switch", "list_browsers", "diagnose", "close", "close_all",
+    "switch", "list_browsers", "list_tabs", "switch_tab", "diagnose", "close", "close_all",
 )
 
 
@@ -1787,6 +1787,11 @@ def browser_control(
             _log(player, result)
             return result
 
+        bridge_result = _browser_bridge_action(action, params)
+        if bridge_result is not None:
+            _log(player, bridge_result)
+            return bridge_result
+
         if action == "search":
             base    = _SEARCH_ENGINES.get(params.get("engine", "google").lower(),
                                           _SEARCH_ENGINES["google"])
@@ -1809,6 +1814,10 @@ def browser_control(
     # Chrome/Edge window through the real desktop controls and accessibility tree.
     # This preserves the user's signed-in profile and visible browser session.
     if not _registry.has(browser):
+        bridge_result = _browser_bridge_action(action, params)
+        if bridge_result is not None:
+            _log(player, bridge_result)
+            return bridge_result
         result = _native_desktop_action(
             action, params, browser, response=response, player=player,
             session_memory=session_memory)
