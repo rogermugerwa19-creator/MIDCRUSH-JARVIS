@@ -294,7 +294,8 @@ class ComputerControlScreenactTests(unittest.TestCase):
                 "page_text": "Example page content",
             },
         )
-        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+        with patch.object(browser_control_action, "_detect_foreground_browser", return_value="chrome"), \\
+             patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
             result = browser_control_action._browser_bridge_action("get_text", {})
         self.assertIn("<<<UNTRUSTED source=browserpagetext>>>", result)
         self.assertIn("Example page content", result)
