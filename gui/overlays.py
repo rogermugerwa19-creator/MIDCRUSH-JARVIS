@@ -514,7 +514,7 @@ class PluginManagerOverlay(QWidget):
         ("Notes Vault", "Private local Markdown notes: create, search and read"),
         ("YouTube", "Channel details, statistics and latest uploads"),
         ("GitHub", "Search and inspect repositories, issues and pull requests"),
-        ("Repository Hub", "Read-only GitLab and Bitbucket projects, issues and merge/pull requests"),
+        ("Repository Hub", "Read-only GitLab and Bitbucket projects, branches, commits, source files and issues"),
         ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
         ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
         ("Telegram", "Telegram bot account and approved messages"),
