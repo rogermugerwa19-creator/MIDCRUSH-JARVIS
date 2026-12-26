@@ -375,11 +375,19 @@ def _move_relative(direction: str = "up_down", distance: int = 100) -> str:
     """Move from the live pointer position without requiring model-invented coordinates."""
     from core import screenact
     _require_pyautogui()
-    direction = str(direction or "up_down").strip().lower().replace("-", "_").replace(" ", "_")
+    direction = str(direction or "up_down").strip().lower().replace("-", "_").replace(" ", "_").replace("_and_", "_").replace("_then_", "_")
     distance = max(8, min(600, abs(int(distance or 100))))
     try:
         x, y = pyautogui.position()
-        width, height = pyautogui.size()
+        try:
+            from core import screenview
+            bounds = screenview.virtual_rect()
+            left, top = int(bounds["left"]), int(bounds["top"])
+            right = left + int(bounds["width"]) - 1
+            bottom = top + int(bounds["height"]) - 1
+        except Exception:
+            width, height = pyautogui.size()
+            left, top, right, bottom = 0, 0, int(width) - 1, int(height) - 1
         vectors = {
             "up": [(0, -distance)],
             "down": [(0, distance)],
@@ -398,8 +406,8 @@ def _move_relative(direction: str = "up_down", distance: int = 100) -> str:
             )
         last = None
         for dx, dy in vectors[direction]:
-            tx = max(0, min(int(width) - 1, int(x) + dx))
-            ty = max(0, min(int(height) - 1, int(y) + dy))
+            tx = max(left, min(right, int(x) + dx))
+            ty = max(top, min(bottom, int(y) + dy))
             point = screenact.Point(
                 tx, ty, origin="vision", label=f"relative mouse move {direction}"
             )
