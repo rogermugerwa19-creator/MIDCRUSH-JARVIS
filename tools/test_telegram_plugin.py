@@ -1,12 +1,12 @@
 """Offline tests for the Telegram Bot API plugin."""
 import importlib.util
-import core
 import sys
 import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import core
 SPEC = importlib.util.spec_from_file_location(
     "telegram_plugin_tested", ROOT / "plugins" / "telegram.py"
 )
