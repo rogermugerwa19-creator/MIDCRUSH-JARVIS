@@ -210,7 +210,7 @@ def _send_whatsapp(receiver: str, message: str) -> str:
         )
 
     try:
-        sent, failure = transport.send_message_to(receiver, message)
+        sent, failure = transport.send_message_to(receiver, message, confirmed=True)
     except Exception as exc:
         return outcome.failed(
             "send_message",
