@@ -507,7 +507,7 @@ class PluginManagerOverlay(QWidget):
     _OW = 460
     _INTEGRATIONS = (
         ("Gmail", "Search, drafts and approval-gated sending"),
-        ("Google Calendar", "Read upcoming calendar events"),
+        ("Google Calendar", "Read upcoming events and create events with approval"),
         ("Google Drive", "Search file names and indexed content"),
         ("Google Sheets", "Read ranges and approval-gated cell edits"),
         ("Google Tasks", "List tasks and create or complete tasks with approval"),
