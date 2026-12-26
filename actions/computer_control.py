@@ -620,17 +620,20 @@ def computer_control(
             return _screenshot(params.get("path"))
 
         if action == "screen_find":
-            coords = _screen_find(params.get("description", ""))
-            return f"{coords[0]},{coords[1]}" if coords else "NOT_FOUND"
+            from core.screen_agent import screen_find
+            return screen_find(params.get("description", ""))
 
         if action == "screen_click":
-            desc   = params.get("description", "")
-            coords = _screen_find(desc)
-            if coords:
-                time.sleep(0.2)
-                _click(x=coords[0], y=coords[1])
-                return f"Clicked '{desc}' at {coords}"
-            return f"Element not found on screen: '{desc}'"
+            from core.screen_agent import screen_click
+            return screen_click(params.get("description", ""))
+
+        if action == "screen_type":
+            from core.screen_agent import screen_type
+            return screen_type(
+                params.get("description", ""),
+                params.get("text", ""),
+                clear_first=params.get("clear_first", True),
+            )
 
         if action == "wait":
             secs = float(params.get("seconds", 1.0))
@@ -677,7 +680,7 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Direct computer control: type, click, hotkeys, scroll, move mouse, "
-        "screenshots, find elements on screen, and CLOSE an application. "
+        "screenshots, find and click screen elements, and type into named fields. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome', "
         "'Ferme Steam', 'Schließ Word', 'Discord'u kapat' - in any language. "
@@ -687,6 +690,7 @@ TOOL = {
         "Always name the application in 'app_name'; there is no action that "
         "closes 'whatever is in front', because that is usually the assistant. "
         "To OPEN an application use the open_app tool instead. "
+        "Use screen_find to inspect a target, screen_click to click it, and screen_type to type into a named text field. These use accessibility first and vision only as a fallback for clicks. Re-check the screen after actions. " 
         "Read the status the tool returns: 'done' means it was confirmed, "
         "'unverified' means it was requested and could NOT be confirmed - say "
         "so rather than claiming success - and 'ask' means nothing was done "
@@ -702,7 +706,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data"
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | screen_type | random_data | user_data"
             },
             "app_name": {
                 "type": "STRING",
