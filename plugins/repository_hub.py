@@ -339,6 +339,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if operation == "search_issues":
             return _search(provider, parameters.get("owner"), parameters.get("repo"),
                            parameters.get("query"), state)
+        if operation == "list_branches":
+            return _list_branches(provider, parameters.get("owner"), parameters.get("repo"))
+        if operation == "list_commits":
+            return _list_commits(provider, parameters.get("owner"), parameters.get("repo"),
+                                 parameters.get("branch"))
+        if operation == "read_file":
+            return _read_file(provider, parameters.get("owner"), parameters.get("repo"),
+                              parameters.get("branch"), parameters.get("path"))
         return "Unknown repository operation."
     except Exception as exc:
         return f"{provider.title()} could not complete {operation}: {exc}"
