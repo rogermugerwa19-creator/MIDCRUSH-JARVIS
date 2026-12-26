@@ -48,6 +48,14 @@ def test_clean_normalizes_whitespace_and_case():
     assert WA.WhatsAppPersonalTransport._clean("  Alex   SMITH ") == "alex smith"
 
 
+def test_recipient_header_requires_exact_line_or_phone_match():
+    match = WA.WhatsAppPersonalTransport._matches_recipient
+    assert match("Sam", "Sam\\nonline")
+    assert not match("Sam", "Samantha\\nonline")
+    assert match("+256 700 123456", " +256700123456\\nlast seen recently")
+    assert not match("+256 700 123456", "+256700123457")
+
+
 def test_multiple_search_fields_are_not_guessed():
     transport = WA.WhatsAppPersonalTransport.__new__(WA.WhatsAppPersonalTransport)
     visible = object()
@@ -64,6 +72,8 @@ if __name__ == "__main__":
     print("PASS test_not_logged_in_fails_before_typing")
     test_clean_normalizes_whitespace_and_case()
     print("PASS test_clean_normalizes_whitespace_and_case")
+    test_recipient_header_requires_exact_line_or_phone_match()
+    print("PASS test_recipient_header_requires_exact_line_or_phone_match")
     test_multiple_search_fields_are_not_guessed()
     print("PASS test_multiple_search_fields_are_not_guessed")
     print("All WhatsApp Personal safety tests passed.")
