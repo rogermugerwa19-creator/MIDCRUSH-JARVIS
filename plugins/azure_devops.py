@@ -204,10 +204,10 @@ def _read_file(org, project, repo, branch, path):
     """Read one small UTF-8 text file from a selected Azure Repos branch."""
     p, r = _project(org, project), _repo(org, project, repo)
     branch = str(branch or "").strip()
-    path = str(path or "").replace("\\\\", "/").strip()
+    path = str(path or "").replace("\\", "/").strip()
     parts = path.split("/")
     if (not branch or len(branch) > 255
-            or any(ch in branch for ch in ("\\r", "\\n", "\\x00"))
+            or any(ch in branch for ch in ("\r", "\n", "\x00"))
             or not path or len(path) > 1024 or path.startswith("/")
             or any(part in {"", ".", ".."} for part in parts)):
         raise ValueError("Provide a branch and safe repository-relative file path.")
@@ -243,9 +243,9 @@ def _read_file(org, project, repo, branch, path):
         content = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise ValueError("Binary or non-UTF-8 files cannot be displayed.") from None
-    if "\\x00" in content:
+    if "\x00" in content:
         raise ValueError("Binary files cannot be displayed.")
-    return f"File: {project}/{repo}/{path} ({branch})\\n" + content[:16000]
+    return f"File: {project}/{repo}/{path} ({branch})\n" + content[:16000]
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     operation = str(parameters.get("operation") or "").strip()
