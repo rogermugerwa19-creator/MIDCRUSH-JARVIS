@@ -355,9 +355,9 @@ def diagnostics(
                             "Chrome DevTools bridge not used: the detected foreground browser is "
                             + active_browser + ". No other browser was inspected."
                         )
-                    elif (active_browser == "chrome"
-                          or "chrome" in str(getattr(view, "app", "")).lower()
-                          or (mode == "browser" and not _is_browser_view(view)):
+                    elif active_browser == "chrome" or "chrome" in str(getattr(view, "app", "")).lower() or (
+                        mode == "browser" and not _is_browser_view(view)
+                    ):
                         lines.extend(_browser_bridge_report())
                     else:
                         lines.append("Chrome DevTools bridge not used: no Chrome foreground window was identified.")
