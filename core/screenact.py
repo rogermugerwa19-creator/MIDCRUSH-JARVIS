@@ -309,6 +309,20 @@ def _self_has_keyboard() -> bool:
     except Exception:
         return False
 
+def ensure_external_focus() -> bool:
+    """Hand keyboard focus back to the last user application when JARVIS owns it.
+
+    Never reports success until the foreground PID is confirmed to be external.
+    """
+    if not _self_has_keyboard():
+        return True
+    try:
+        if not step_aside():
+            return False
+    except Exception:
+        return False
+    return not _self_has_keyboard()
+
 
 def _resolve(target: Target, action: str, *, for_typing: bool = False
              ) -> tuple[Optional[Point], Optional[Act]]:
@@ -744,6 +758,46 @@ def set_value(target: Target, value: float) -> Act:
         return _fail("set_value", f"the value could not be set: {e}", target=point.label)
 
 
+def move_pointer(target: Target, *, duration: float = 0.42) -> Act:
+    """Glide the real Windows pointer to a point and verify its final position.
+
+    Unlike hover(), this is a user-visible demonstration movement rather than
+    a precision move before clicking. It animates the native cursor and leaves
+    the click-through visual marker at the final position.
+    """
+    ok, why = available()
+    if not ok:
+        return _fail("move", why)
+    point, refusal = _resolve(target, "hover")
+    if refusal is not None:
+        return refusal
+    assert point is not None
+    try:
+        from core import screenview
+        screenview.ensure_per_monitor_dpi()
+        x, y = _off_the_stop(int(point.x), int(point.y))
+        travel = max(0.12, min(1.5, float(duration)))
+        tween = getattr(pyautogui, "easeInOutQuad", None)
+        if tween is None:
+            pyautogui.moveTo(x, y, duration=travel)
+        else:
+            pyautogui.moveTo(x, y, duration=travel, tween=tween)
+        at_x, at_y = pyautogui.position()
+        _notify_cursor(int(at_x), int(at_y))
+        if (abs(int(at_x) - x) > LANDING_SLACK_PX
+                or abs(int(at_y) - y) > LANDING_SLACK_PX):
+            raise OffTarget(
+                f"the cursor was sent to {x},{y} but landed at {at_x},{at_y}"
+            )
+        return Act(ok=True, action="move", target=point.label,
+                   origin=point.origin, point=(int(at_x), int(at_y)),
+                   detail=f"glided to {int(at_x)},{int(at_y)} and read back")
+    except Exception as e:
+        return _fail("move", f"the cursor could not be moved: {e}",
+                     target=point.label, origin=point.origin,
+                     point=(point.x, point.y))
+
+
 def hover(target: Target) -> Act:
     """Move the cursor onto something without pressing anything.
 
@@ -1069,7 +1123,7 @@ def press(keys: str, *, presses: int = 1) -> Act:
     parts = [normalise_key(k) for k in re.split(r"[+\s]+", str(keys or "")) if k.strip()]
     if not parts:
         return _fail("press", "no key was given")
-    if _self_has_keyboard():
+    if not ensure_external_focus():
         return _fail("press", SELF_FOCUS, target="+".join(parts))
 
     presses = max(1, min(50, int(presses or 1)))
@@ -1153,7 +1207,7 @@ def type_text(text: str, *, target: Optional[Target] = None,
             return _fail("type", f"the field could not be focused: {clicked.error}",
                          target=label, origin=origin)
         time.sleep(HOVER_S)
-    elif _self_has_keyboard():
+    elif not ensure_external_focus():
         return _fail("type", SELF_FOCUS)
 
     if clear_first:

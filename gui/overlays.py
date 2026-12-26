@@ -30,7 +30,7 @@ from PyQt6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QMainWindow, QPushButton, QScrollArea, QSizePolicy, QSplitter,
     QGraphicsScene, QGraphicsView, QGraphicsPixmapItem,
-    QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar, QSlider,
+    QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar, QSlider, QMenu,
 )
 
 from gui.theme import (
@@ -2210,11 +2210,11 @@ class RemoteKeyOverlay(QWidget):
 
 
 class CompactAssistantWindow(QWidget):
-    """Small always-on-top control surface that leaves the desktop usable.
+    """A small glowing, draggable JERVIS orb for compact desktop mode.
 
-    It is deliberately a separate top-level window: the full HUD can be hidden
-    while JARVIS continues running, so its large panels cannot cover the app
-    being controlled. The native title bar keeps the compact window movable.
+    Left-click expands the full assistant. Right-click opens microphone,
+    interrupt and expand controls. The orb never captures desktop input outside
+    its own small circular hit area.
     """
     expand_requested = pyqtSignal()
     mute_requested = pyqtSignal()
@@ -2222,79 +2222,158 @@ class CompactAssistantWindow(QWidget):
 
     def __init__(self, assistant_name: str = "JARVIS"):
         super().__init__(None, Qt.WindowType.Tool |
+                         Qt.WindowType.FramelessWindowHint |
                          Qt.WindowType.WindowStaysOnTopHint)
-        self.setWindowTitle(f"{assistant_name} — Compact")
-        self.setObjectName("CompactAssistantWindow")
-        self.setFixedSize(340, 124)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            QWidget#CompactAssistantWindow {{
-                background: #07121b;
-                color: {C.TEXT};
-                border: 1px solid {C.BORDER_B};
-            }}
-            QLabel {{ background: transparent; border: none; }}
-            QPushButton {{
-                color: {C.TEXT}; background: rgba(25, 55, 72, 210);
-                border: 1px solid {C.BORDER_B}; padding: 5px 9px;
-                min-height: 24px;
-            }}
-            QPushButton:hover {{
-                color: {C.PRI}; border-color: {C.PRI};
-            }}
-        """)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 10)
-        layout.setSpacing(7)
+        self.setWindowTitle(f"{assistant_name} — Mini Orb")
+        self.setObjectName("CompactAssistantOrb")
+        self.setFixedSize(104, 104)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self._assistant_name = assistant_name
+        self._state = "READY"
+        self._muted = False
+        self._angle = 0
+        self._press_global = QPoint()
+        self._window_origin = QPoint()
+        self._dragged = False
+        self.setToolTip(
+            f"{assistant_name}: left-click to expand, right-click for controls, "
+            "drag to move"
+        )
+        self._glow_timer = QTimer(self)
+        self._glow_timer.setInterval(45)
+        self._glow_timer.timeout.connect(self._animate_glow)
+        self._glow_timer.start()
 
-        header = QHBoxLayout()
-        self._name = QLabel(f"◈  {assistant_name.upper()}")
-        self._name.setFont(hud_font(10, QFont.Weight.Bold))
-        self._name.setStyleSheet(f"color: {C.PRI};")
-        header.addWidget(self._name)
-        header.addStretch(1)
-        self._expand = QPushButton("EXPAND")
-        self._expand.setFont(hud_font(8, QFont.Weight.Bold))
-        self._expand.clicked.connect(self.expand_requested.emit)
-        header.addWidget(self._expand)
-        layout.addLayout(header)
-
-        self._state = QLabel("READY")
-        self._state.setFont(hud_font(9, QFont.Weight.DemiBold))
-        self._state.setStyleSheet(f"color: {C.TEXT};")
-        layout.addWidget(self._state)
-
-        controls = QHBoxLayout()
-        self._mute = QPushButton("MIC ON")
-        self._mute.setFont(hud_font(8, QFont.Weight.Bold))
-        self._mute.clicked.connect(self.mute_requested.emit)
-        controls.addWidget(self._mute)
-        self._stop = QPushButton("INTERRUPT")
-        self._stop.setFont(hud_font(8, QFont.Weight.Bold))
-        self._stop.clicked.connect(self.interrupt_requested.emit)
-        controls.addWidget(self._stop)
-        layout.addLayout(controls)
+    def _animate_glow(self) -> None:
+        self._angle = (self._angle + 3) % 360
+        self.update()
 
     def set_state(self, state: str) -> None:
-        state = str(state or "READY").strip().upper()
-        self._state.setText(state.replace("_", " "))
+        self._state = str(state or "READY").strip().upper()
+        self.setToolTip(
+            f"{self._assistant_name} — {self._state.replace('_', ' ')}\n"
+            "Left-click: expand | Right-click: controls | Drag: move"
+        )
+        self.update()
 
     def set_muted(self, muted: bool) -> None:
-        self._mute.setText("MIC MUTED" if muted else "MIC ON")
+        self._muted = bool(muted)
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.RightButton:
+            menu = QMenu(self)
+            menu.setStyleSheet(
+                f"QMenu {{ background: #07121b; color: {C.TEXT}; "
+                f"border: 1px solid {C.BORDER_B}; padding: 5px; }}"
+                f"QMenu::item:selected {{ background: {C.PRI_GHO}; }}"
+            )
+            expand = menu.addAction("Open full JERVIS")
+            mute = menu.addAction(
+                "Unmute microphone" if self._muted else "Mute microphone"
+            )
+            interrupt = menu.addAction("Interrupt speech")
+            chosen = menu.exec(event.globalPosition().toPoint())
+            if chosen is expand:
+                self.expand_requested.emit()
+            elif chosen is mute:
+                self.mute_requested.emit()
+            elif chosen is interrupt:
+                self.interrupt_requested.emit()
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_global = event.globalPosition().toPoint()
+            self._window_origin = self.pos()
+            self._dragged = False
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            current = event.globalPosition().toPoint()
+            delta = current - self._press_global
+            if delta.manhattanLength() > 4:
+                self._dragged = True
+                self.move(self._window_origin + delta)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            if not self._dragged:
+                self.expand_requested.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.expand_requested.emit()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        center = QPointF(52, 52)
+
+        # Soft cyan aura and a deep glass-like core.
+        aura = QRadialGradient(center, 51)
+        aura.setColorAt(0.0, QColor(30, 205, 255, 92))
+        aura.setColorAt(0.58, QColor(0, 145, 220, 48))
+        aura.setColorAt(1.0, QColor(0, 90, 150, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(aura)
+        painter.drawEllipse(QRectF(1, 1, 102, 102))
+
+        ring = QConicalGradient(center, self._angle)
+        ring.setColorAt(0.00, QColor(210, 250, 255, 245))
+        ring.setColorAt(0.24, QColor(30, 175, 255, 80))
+        ring.setColorAt(0.50, QColor(75, 230, 255, 240))
+        ring.setColorAt(0.76, QColor(25, 110, 230, 70))
+        ring.setColorAt(1.00, QColor(210, 250, 255, 245))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QBrush(ring), 3.0))
+        painter.drawEllipse(QRectF(13, 13, 78, 78))
+
+        core = QRadialGradient(QPointF(43, 39), 47, QPointF(52, 52))
+        core.setColorAt(0.0, QColor(55, 210, 255, 245))
+        core.setColorAt(0.36, QColor(12, 85, 145, 250))
+        core.setColorAt(1.0, QColor(3, 15, 35, 250))
+        painter.setPen(QPen(QColor(155, 240, 255, 220), 1.5))
+        painter.setBrush(core)
+        painter.drawEllipse(QRectF(20, 20, 64, 64))
+
+        painter.setPen(QPen(QColor(235, 252, 255, 245), 1))
+        painter.setFont(hud_font(24, QFont.Weight.Bold))
+        painter.drawText(QRectF(20, 20, 64, 64), Qt.AlignmentFlag.AlignCenter, "J")
+
+        active = self._state in ("LISTENING", "SPEAKING", "WORKING", "THINKING")
+        dot_color = QColor(60, 255, 170) if active else QColor(95, 205, 255)
+        if self._muted:
+            dot_color = QColor(255, 165, 70)
+        painter.setPen(QPen(QColor(5, 20, 30, 230), 2))
+        painter.setBrush(dot_color)
+        painter.drawEllipse(QRectF(72, 70, 13, 13))
+        painter.end()
 
     def closeEvent(self, event) -> None:
-        # Closing the compact surface restores the full HUD instead of exiting
-        # the assistant while its main window is hidden.
+        # Closing the orb restores the full HUD; it does not stop JERVIS.
         event.ignore()
         self.hide()
         self.expand_requested.emit()
 
 
 class ComputerCursorOverlay(QWidget):
-    """Visible, click-through pointer shown while JERVIS operates the desktop.
+    """Persistent click-through halo and arrow marking JERVIS's last pointer.
 
-    This is a separate visual indicator; the real Windows pointer remains
-    responsible for all input. The overlay never accepts mouse or keyboard input.
+    It remains visible until explicitly cleared; a 1-second timeout made the
+    pointer look like a blink and prevented users from following desktop work.
     """
     def __init__(self):
         super().__init__(None, Qt.WindowType.Tool |
@@ -2303,40 +2382,35 @@ class ComputerCursorOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        self.setFixedSize(42, 54)
-        self._hide_timer = QTimer(self)
-        self._hide_timer.setSingleShot(True)
-        self._hide_timer.timeout.connect(self.hide)
+        self.setFixedSize(58, 62)
 
     def show_at(self, x: int, y: int, active: bool = True):
         if not active:
             self.hide()
             return
-        # Keep the point of the drawn arrow aligned with the real pointer.
+        # Keep the drawn arrow tip aligned with the real Windows pointer.
         self.move(int(x) - 2, int(y) - 2)
         self.show()
         self.raise_()
-        self._hide_timer.start(1100)
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        # Small halo makes the automation pointer easy to follow on dark and
-        # light pages without obscuring the actual target.
-        painter.setPen(QPen(QColor(65, 205, 255, 220), 2))
-        painter.setBrush(QColor(65, 205, 255, 38))
-        painter.drawEllipse(1, 1, 25, 25)
+        # A broad cyan halo stays visible on both light and dark backgrounds.
+        painter.setPen(QPen(QColor(20, 195, 255, 235), 2.5))
+        painter.setBrush(QColor(30, 190, 255, 58))
+        painter.drawEllipse(1, 1, 36, 36)
+        painter.setPen(QPen(QColor(255, 255, 255, 250), 1.6))
+        painter.setBrush(QColor(3, 18, 32, 248))
         arrow = QPainterPath()
-        arrow.moveTo(5, 5)
-        arrow.lineTo(5, 34)
-        arrow.lineTo(12, 27)
-        arrow.lineTo(18, 41)
-        arrow.lineTo(24, 38)
-        arrow.lineTo(18, 24)
-        arrow.lineTo(29, 24)
+        arrow.moveTo(6, 6)
+        arrow.lineTo(6, 43)
+        arrow.lineTo(15, 34)
+        arrow.lineTo(23, 51)
+        arrow.lineTo(30, 47)
+        arrow.lineTo(22, 30)
+        arrow.lineTo(37, 30)
         arrow.closeSubpath()
-        painter.setPen(QPen(QColor(255, 255, 255, 245), 1.4))
-        painter.setBrush(QColor(8, 12, 18, 245))
         painter.drawPath(arrow)
         painter.end()
 

@@ -226,8 +226,13 @@ def _run_actuator(operation: str, callback, *, verify_change: bool = True) -> st
 
 def _focused_editable():
     """Return the single focused editable UIA element, or a safe refusal reason."""
-    from core import screenview
+    from core import screenact, screenview
 
+    if not screenact.ensure_external_focus():
+        return None, (
+            "JERVIS could not return keyboard focus to the previous application. "
+            "No text or shortcut was sent; focus the intended application and retry."
+        )
     view = screenview.look(budget_s=1.4, allow_ocr=False)
     candidates = [
         element for element in view.elements
@@ -342,7 +347,7 @@ def _move(x: int, y: int, duration: float = 0.3) -> str:
         int(x), int(y), origin="vision", label="model-selected mouse position"
     )
     try:
-        act = screenact.hover(point)
+        act = screenact.move_pointer(point, duration=max(0.12, min(1.5, duration)))
         if not getattr(act, "ok", False):
             return outcome.failed(
                 "computer_control",

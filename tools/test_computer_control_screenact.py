@@ -160,12 +160,35 @@ class ComputerControlScreenactTests(unittest.TestCase):
             computer_control._scroll("right", 5)
         scroll.assert_called_once_with("right", 5)
 
-    def test_move_uses_guarded_hover(self):
-        with patch.object(screenact, "hover", return_value=ok("hover")) as hover:
+    def test_move_uses_verified_visible_pointer_glide(self):
+        with patch.object(screenact, "move_pointer", return_value=ok("move")) as move:
             computer_control._move(20, 30)
-        target = hover.call_args.args[0]
+        target = move.call_args.args[0]
         self.assertEqual((target.x, target.y), (20, 30))
+        self.assertGreater(move.call_args.kwargs["duration"], 0)
 
+
+    def test_keyboard_focus_is_handed_back_before_hotkeys(self):
+        with patch.object(screenact, "_self_has_keyboard", side_effect=[True, False]), patch.object(
+            screenact, "step_aside", return_value=True
+        ) as handoff:
+            self.assertTrue(screenact.ensure_external_focus())
+        handoff.assert_called_once_with()
+
+    def test_keyboard_focus_handoff_fails_closed_if_previous_app_cannot_be_focused(self):
+        with patch.object(screenact, "_self_has_keyboard", return_value=True), patch.object(
+            screenact, "step_aside", return_value=False
+        ):
+            self.assertFalse(screenact.ensure_external_focus())
+
+    def test_focused_editable_does_not_read_or_type_into_jarvis_window(self):
+        with patch.object(screenact, "ensure_external_focus", return_value=False), patch(
+            "core.screenview.look"
+        ) as look:
+            field, error = computer_control._focused_editable()
+        self.assertIsNone(field)
+        self.assertIn("No text or shortcut was sent", error)
+        look.assert_not_called()
 
     def test_hover_is_allowed_over_assistant_window(self):
         point = screenact.Point(120, 140, origin="user", label="compact JARVIS window")
