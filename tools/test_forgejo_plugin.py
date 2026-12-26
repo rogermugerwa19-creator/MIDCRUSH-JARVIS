@@ -93,10 +93,47 @@ def test_safe_paths_and_read_only_contract():
     assert "requests.delete" not in source
 
 
+def test_file_read_is_bounded_and_rejects_binary_content():
+    old_credentials = PLUGIN._credentials
+    old_requests = sys.modules.get("requests")
+    secure_requests = types.ModuleType("requests")
+    class Response:
+        status_code = 200
+        def __init__(self, content):
+            self.content = content
+        def raise_for_status(self):
+            return None
+    current = {"content": b"hello from Codeberg"}
+    calls = []
+    secure_requests.get = lambda url, **kwargs: (
+        calls.append((url, kwargs)) or Response(current["content"])
+    )
+    sys.modules["requests"] = secure_requests
+    PLUGIN._credentials = lambda: ("https://codeberg.org", "test-token")
+    try:
+        result = PLUGIN._read_file("team", "project", "main", "src/app.py")
+        assert "hello from Codeberg" in result
+        assert calls[0][1]["params"] == {"ref": "main"}
+        assert calls[0][1]["headers"]["Authorization"] == "token test-token"
+        for raw in (b"x" * (128 * 1024 + 1), b"\x00", b"\xff"):
+            current["content"] = raw
+            try:
+                PLUGIN._read_file("team", "project", "main", "src/app.py")
+            except ValueError:
+                continue
+            raise AssertionError("accepted oversized or binary repository content")
+    finally:
+        PLUGIN._credentials = old_credentials
+        if old_requests is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = old_requests
+
+
 if __name__ == "__main__":
     for fn in (test_instance_url_requires_https_and_rejects_credentials,
                test_public_search_and_authenticated_repository_listing,
-               test_branch_commit_and_issue_views, test_safe_paths_and_read_only_contract):
+               test_branch_commit_and_issue_views, test_safe_paths_and_read_only_contract,\n               test_file_read_is_bounded_and_rejects_binary_content):
         fn()
         print("PASS", fn.__name__)
     print("All Forgejo/Gitea connector tests passed.")
