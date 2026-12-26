@@ -164,14 +164,20 @@ the send rather than guess.
 
 ## Computer control update
 
-Named screen clicks now use JERVIS's accessibility-based screen reader and
+Named screen clicks use JERVIS's accessibility-based screen reader and
 input actuator. It prefers a real enabled control from the active application's
 accessibility tree, refuses ambiguous matches, uses the guarded actuator, and
 checks the screen afterward. When JERVIS itself is in front, supply the target
 application name (for example, Chrome or Firefox) so it can focus the correct
 window before scanning.
 
-A click being delivered is not the same as the larger task being complete.
-JERVIS reports unverified when it cannot observe a screen change. Applications
-that expose no accessibility controls may still require a future visual
-fallback; the current named-click path does not invent a coordinate for them.
+Keyboard shortcuts, Enter/Tab, scrolling, pointer movement, and dragging also
+use the guarded actuator. Text entry and paste require one clearly focused
+editable control; clearing a field requires one focused editable control and
+is refused for protected/password fields. Unicode text uses the actuator's
+layout-independent delivery path rather than assuming a US keyboard layout.
+
+A click or keystroke being delivered is not the same as the larger task being
+complete. JERVIS reports unverified when it cannot observe a screen change.
+Applications that expose no accessibility controls may still need a future
+visual fallback; the current named-click path does not invent coordinates.
