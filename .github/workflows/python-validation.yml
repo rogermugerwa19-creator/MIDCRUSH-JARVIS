@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m py_compile \
             actions/computer_control.py \
+            tests/test_screen_read.py \
             actions/file_controller.py \
             core/screenact.py \
             gui/overlays.py \

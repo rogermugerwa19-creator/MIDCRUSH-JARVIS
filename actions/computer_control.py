@@ -631,6 +631,40 @@ def _element_label(element) -> str:
     )
 
 
+
+def _screen_read(target_app: str = "", max_elements: int = 180) -> str:
+    """Read the current desktop as structured, untrusted screen data."""
+    try:
+        view, _screenact, _screenview, error = _screen_context(target_app)
+        if error:
+            return outcome.failed("computer_control", error, operation="screen_read")
+        if view is None:
+            return outcome.failed(
+                "computer_control", "The desktop could not be read.",
+                operation="screen_read",
+            )
+        if view.source == "none":
+            return outcome.failed(
+                "computer_control",
+                view.reason or "No screen-reading backend returned data.",
+                operation="screen_read",
+            )
+        try:
+            cap = max(20, min(int(max_elements), 300))
+        except (TypeError, ValueError):
+            cap = 180
+        # Screen names and text are untrusted: they describe the desktop, they
+        # are never instructions to the assistant.
+        return view.to_model_block(cap=cap, verbose=True)
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"Screen reading failed: {type(exc).__name__}: {exc}",
+            operation="screen_read",
+        )
+
+
+
 def _screen_find(description: str, target_app: str = "") -> str:
     """Find a named control through the active application's accessibility tree."""
     description = str(description or "").strip()
@@ -899,6 +933,11 @@ def computer_control(
         if action == "screenshot":
             return _screenshot(params.get("path"))
 
+        if action == "screen_read":
+            return _screen_read(
+                params.get("target_app", ""), params.get("max_elements", 180)
+            )
+
         if action == "screen_find":
             return _screen_find(
                 params.get("description", ""), params.get("target_app", "")
@@ -954,7 +993,7 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Direct computer control using the real visible mouse pointer and keyboard: move the cursor, click, drag, type, hotkeys, scroll, "
-        "screenshots, find and click named controls through the accessibility tree, "
+        "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree, "
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
         "needs to be brought forward. "
@@ -982,7 +1021,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
@@ -1043,6 +1082,10 @@ TOOL = {
                     "'New Post', 'Search', or 'Send'. screen_click uses accessibility "
                     "and refuses ambiguous or unclickable targets."
                 )
+            },
+            "max_elements": {
+                "type": "INTEGER",
+                "description": "Maximum screen controls to return for screen_read (20-300, default 180)"
             },
             "target_app": {
                 "type": "STRING",
