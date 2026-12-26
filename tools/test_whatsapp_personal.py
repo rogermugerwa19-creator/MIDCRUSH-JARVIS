@@ -1,7 +1,9 @@
-"""Offline safety tests for the WhatsApp Personal browser driver."""
+"""Offline safety tests for the current WhatsApp Personal browser driver."""
 import importlib.util
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -12,70 +14,68 @@ WA = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(WA)
 
 
-class Locator:
-    def __init__(self, visible=()):
-        self.visible = list(visible)
-
-    def count(self):
-        return len(self.visible)
-
-    @property
-    def first(self):
-        return self.nth(0)
-
-    def nth(self, index):
-        return self
-
-    def is_visible(self):
-        return True
+class Element:
+    def __init__(self, label, role="edit", eid=1, interactable=True):
+        self.label = label
+        self.role = role
+        self.eid = eid
+        self.interactable = interactable
 
 
-class Page:
-    def __init__(self, mapping):
-        self.mapping = mapping
-
-    def locator(self, selector):
-        return self.mapping.get(selector, Locator())
+class View:
+    def __init__(self, elements):
+        self.elements = elements
 
 
-def test_not_logged_in_fails_before_typing():
-    transport = WA.WhatsAppPersonalTransport.__new__(WA.WhatsAppPersonalTransport)
-    transport._page = Page({})
-    ok, message = transport.send_message_to("Alex", "Hello")
-    assert not ok
-    assert "not linked" in message.lower()
+def test_send_requires_explicit_confirmation_before_desktop_access():
+    transport = WA.WhatsAppTransport()
+    with patch.object(transport, "_view") as view:
+        sent, message = transport.send_message_to("Alex", "Hello")
+    assert sent is None
+    assert "status=ask" in message
+    view.assert_not_called()
 
 
-def test_clean_normalizes_whitespace_and_case():
-    assert WA.WhatsAppPersonalTransport._clean("  Alex   SMITH ") == "alex smith"
+def test_fold_normalizes_whitespace_and_case():
+    assert WA._fold("  Alex   SMITH ") == "alexsmith"
 
 
-def test_recipient_header_requires_exact_line_or_phone_match():
-    match = WA.WhatsAppPersonalTransport._matches_recipient
-    assert match("Sam", "Sam\nonline")
-    assert not match("Sam", "Samantha\nonline")
-    assert match("+256 700 123456", " +256700123456\nlast seen recently")
-    assert not match("+256 700 123456", "+256700123457")
+def test_recipient_matching_uses_exact_folded_labels():
+    transport = WA.WhatsAppTransport()
+    current = View([
+        Element("Alex Smith", eid=1),
+        Element("Samantha Smith", eid=2),
+        Element("+256700123456", eid=3),
+        Element("+256700123457", eid=4),
+    ])
+    assert len(transport._unique(current, "Alex Smith")) == 1
+    assert len(transport._unique(current, "Sam")) == 0
+    assert len(transport._unique(current, "+256 700 123456")) == 1
+    assert len(transport._unique(current, "+256 700 123458")) == 0
 
 
 def test_multiple_search_fields_are_not_guessed():
-    transport = WA.WhatsAppPersonalTransport.__new__(WA.WhatsAppPersonalTransport)
-    visible = object()
-    transport._page = Page({
-        '[data-testid="chat-list"]': Locator([visible]),
-        '[data-testid="chat-list-search"]': Locator([visible, visible]),
-    })
-    assert transport._logged_in()
-    assert transport._one_visible(('[data-testid="chat-list-search"]',)) is None
+    transport = WA.WhatsAppTransport()
+    visible = Element("Search", eid=1)
+    current = View([visible, Element("Search", eid=2)])
+    screenact = SimpleNamespace(click=Mock())
+    with patch.object(transport, "_modules", return_value=(screenact, None)):
+        selected, error = transport._click_unique(
+            current, ["Search"], role="edit"
+        )
+    assert selected is None
+    assert "Several controls match" in error
+    screenact.click.assert_not_called()
 
 
 if __name__ == "__main__":
-    test_not_logged_in_fails_before_typing()
-    print("PASS test_not_logged_in_fails_before_typing")
-    test_clean_normalizes_whitespace_and_case()
-    print("PASS test_clean_normalizes_whitespace_and_case")
-    test_recipient_header_requires_exact_line_or_phone_match()
-    print("PASS test_recipient_header_requires_exact_line_or_phone_match")
-    test_multiple_search_fields_are_not_guessed()
-    print("PASS test_multiple_search_fields_are_not_guessed")
+    tests = [
+        test_send_requires_explicit_confirmation_before_desktop_access,
+        test_fold_normalizes_whitespace_and_case,
+        test_recipient_matching_uses_exact_folded_labels,
+        test_multiple_search_fields_are_not_guessed,
+    ]
+    for test in tests:
+        test()
+        print(f"PASS {test.__name__}")
     print("All WhatsApp Personal safety tests passed.")
