@@ -155,7 +155,7 @@ You may connect either provider or both. Tokens are stored with Windows DPAPI an
 
 ## Repository-aware Workspace scopes
 
-Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab, Bitbucket, Supabase and Azure DevOps connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
+Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab, Bitbucket, Supabase, Azure DevOps and Forgejo/Gitea connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
 
 
 ## Connect Supabase (read-only project inspection)
@@ -180,3 +180,15 @@ The Azure DevOps connector can list projects and Git repositories, inspect branc
 4. Enter the organization name and PAT, then select CONNECT / TEST AZURE DEVOPS.
 
 The PAT is validated against the selected organization before being saved with Windows DPAPI. Do not paste it into chat or source files. The available operations are list_projects, list_repositories, list_branches, list_commits and list_pull_requests.
+
+
+## Connect Forgejo, Gitea or Codeberg (read-only)
+
+The Forgejo connector supports Codeberg and other Forgejo/Gitea instances. It can list repositories, inspect project summaries, branches, commits, issues and pull requests, and read bounded UTF-8 text files. It uses GET-only API calls; no commits, file writes, issue creation, merges or deletes are available.
+
+1. Open JARVIS → PLUGINS HUB → PLUGIN SETTINGS → Forgejo / Gitea / Codeberg account.
+2. Enter your instance URL. For Codeberg, use https://codeberg.org. Self-hosted instances must use HTTPS.
+3. A personal access token is optional for public repository search, but required to list your account's repositories and access private repositories. Use the minimum read-only repository scope.
+4. Select CONNECT / TEST FORGEJO. A supplied token is validated before being stored with Windows DPAPI.
+
+For public browsing without a token, provide a repository search term. Authenticated accounts can list their own repositories. File reads reject traversal and binary content and are limited to 128 KB input and 16,000 displayed characters.
