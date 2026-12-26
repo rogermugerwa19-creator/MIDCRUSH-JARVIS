@@ -50,7 +50,7 @@ It is not copied in this batch. A new always-on camera/MediaPipe dependency woul
 
 ### Remaining weakness to address next
 
-1. **Workspace handoff is not the persistent task engine.** The Workspace panel currently forwards its prompt to the active foreground JARVIS session and can confirm only whether that session accepted the prompt. It does not yet expose the existing background task engine's durable task IDs, progress events, cancellation, steering, retry/recovery or report links. The background engine itself is more capable, but its agent tool set is deliberately restricted to research and task-folder files; it cannot safely control the desktop or operate connected-app plugins. The UI and the engine need a deliberate integration rather than a misleading claim that the current Workspace handoff is a full Work-style executor.
+1. **Workspace has two deliberately separate execution paths.** The foreground Workspace action is still handed to the active JARVIS session, so its status confirms acceptance rather than completion. This batch adds a separate persistent background-research path with task IDs, status lookup, cancellation requests, automatic checkpoint/recovery and report delivery. That background engine is deliberately restricted to research and task-folder files; it cannot control the desktop or operate connected-app plugins. Full multi-step PC/plugin orchestration with durable progress and approval state remains the major architecture gap.
 2. **Gesture control remains a candidate feature, not an implemented capability.** It needs a separately designed, opt-in implementation and performance tests on modest Windows hardware.
 3. **Remote write operations remain intentionally restricted.** Repository connectors are read-only. Messaging sends and other consequential operations must continue through existing approval flows.
 
@@ -60,3 +60,7 @@ It is not copied in this batch. A new always-on camera/MediaPipe dependency woul
 - Keep hand tracking disabled until explicitly enabled and show when the camera is in use.
 - Keep background agents away from arbitrary shell execution and unrestricted desktop control. Add any future actions through typed schemas, permission checks and explicit approvals.
 - A tool call being issued is not proof that the requested application-level result occurred. Verify state after actions and report uncertainty honestly.
+
+## Workspace integration added after the initial audit
+
+The Workspace overlay now exposes **QUEUE RESEARCH**, **CHECK TASK** and **CANCEL TASK** controls. Queueing uses the existing persistent `researcher` agent with a bounded 15-minute default, panel delivery and `origin=workspace`. The status and cancellation helpers filter strictly to Workspace-originated tasks. Cancellation is reported as a request at the next safe round boundary; an already-dispatched request may finish. The foreground **SEND TASK TO JARVIS** path remains separate and continues to state that session acceptance is not task completion.
