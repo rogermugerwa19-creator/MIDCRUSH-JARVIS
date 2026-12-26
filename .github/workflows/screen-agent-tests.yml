@@ -28,3 +28,5 @@ jobs:
         run: python tools/test_screen_agent.py
       - name: Run browser target-selection tests
         run: python tools/test_browser_target_selection.py
+      - name: Run action argument validation tests
+        run: python tools/test_action_argument_validation.py
