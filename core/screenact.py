@@ -765,8 +765,10 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         # released. pyautogui.dragTo released the moment the cursor arrived,
         # before the program had handled the last move: measured in a text
         # box, a drag to the end of "beta" selected only up to "bet".
-        pyautogui.mouseDown(button="left")
         try:
+            # Put mouseDown inside the cleanup scope: an input API can report
+            # failure after the OS has already accepted the press.
+            pyautogui.mouseDown(button="left")
             steps = max(4, int(max(0.1, duration) / 0.03))
             for i in range(1, steps + 1):
                 current_x = int(a.x + (b.x - a.x) * i / steps)
