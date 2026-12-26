@@ -17,8 +17,15 @@ class Locator:
     def count(self):
         return len(self.visible)
 
+    @property
+    def first(self):
+        return self.nth(0)
+
     def nth(self, index):
         return self.visible[index]
+
+    def is_visible(self):
+        return True
 
 
 class Page:
