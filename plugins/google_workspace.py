@@ -74,7 +74,7 @@ def _token_path() -> Path:
     local = os.environ.get("LOCALAPPDATA")
     if not local:
         raise RuntimeError("Google Workspace token storage requires Windows LOCALAPPDATA.")
-    folder = Path(local) / "MIDCRUSH-JERVIS" / "credentials"
+    folder = Path(local) / "MIDCRUSH-JARVIS" / "credentials"
     folder.mkdir(parents=True, exist_ok=True)
     return folder / "google_workspace.dpapi"
 
@@ -143,7 +143,7 @@ def _connect(settings: dict):
         }
         flow = InstalledAppFlow.from_client_config(client_config, scopes=_SCOPES)
         credentials = flow.run_local_server(
-            host="127.0.0.1", port=0, open_browser=True,
+            host="localhost", port=0, open_browser=True,
             authorization_prompt_message="Complete Google sign-in in your browser.",
             success_message="Google account connected. You may close this browser tab.",
             access_type="offline", prompt="consent",
