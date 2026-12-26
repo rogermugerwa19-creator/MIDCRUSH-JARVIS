@@ -38,7 +38,7 @@ class DragCleanupTests(unittest.TestCase):
         with patch.object(screenact, "available", return_value=(True, "")), patch.object(
             screenact, "_resolve", side_effect=[(start, None), (end, None)]
         ), patch.object(screenact, "_lands_on_self", return_value=False), patch.object(
-            screenact, "_move_to"
+            screenact, "_place"
         ), patch.object(screenact.time, "sleep"):
             result = screenact.drag(start, end, duration=0.1)
 
@@ -52,7 +52,7 @@ class DragCleanupTests(unittest.TestCase):
         with patch.object(screenact, "available", return_value=(True, "")), patch.object(
             screenact, "_resolve", side_effect=[(start, None), (end, None)]
         ), patch.object(screenact, "_lands_on_self", return_value=False), patch.object(
-            screenact, "_move_to"
+            screenact, "_place"
         ), patch.object(screenact.time, "sleep"):
             result = screenact.drag(start, end, duration=0.1)
 
@@ -65,7 +65,7 @@ class DragCleanupTests(unittest.TestCase):
         with patch.object(screenact, "available", return_value=(True, "")), patch.object(
             screenact, "_resolve", side_effect=[(start, None), (end, None)]
         ), patch.object(screenact, "_lands_on_self", return_value=False), patch.object(
-            screenact, "_move_to"
+            screenact, "_place"
         ), patch.object(screenact.time, "sleep"):
             result = screenact.drag(start, end, duration=0.1)
 
