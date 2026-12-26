@@ -29,6 +29,19 @@ class ComputerControlScreenactTests(unittest.TestCase):
         send.assert_called_once_with("replace me", clear_first=False)
         self.assertIn("left intact", result)
 
+    def test_smart_type_clears_only_an_identified_focused_field(self):
+        from core import screen_agent, screenview
+        field = SimpleNamespace(
+            focused=True, enabled=True, role=screenview.ROLE_EDIT,
+        )
+        view = SimpleNamespace(elements=[field])
+        with patch.object(screen_agent, "look", return_value=view), patch.object(
+            screenact, "type_text", return_value=ok("type")
+        ) as send:
+            result = computer_control._smart_type("replacement", clear_first=True)
+        send.assert_called_once_with("replacement", target=field, clear_first=True)
+        self.assertIn("Smart-typed:", result)
+
     def test_click_uses_guarded_coordinate_target(self):
         with patch.object(screenact, "click", return_value=ok("click")) as click:
             result = computer_control._click(120, 240, "right", 2)
