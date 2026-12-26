@@ -849,6 +849,10 @@ def scroll(direction: str = "down", amount: int = 3, *,
     if not ok:
         return _fail("scroll", why)
 
+    direction = str(direction or "down").strip().lower()
+    if direction not in {"up", "down", "left", "right"}:
+        return _fail("scroll", f"unsupported scroll direction: {direction}")
+
     label, origin = "", ""
     if target is not None:
         point, refusal = _resolve(target, "scroll")
@@ -865,7 +869,7 @@ def scroll(direction: str = "down", amount: int = 3, *,
 
     clicks = max(1, min(20, int(amount or 3)))
     try:
-        _wheel(str(direction or "down"), clicks)
+        _wheel(direction, clicks)
         time.sleep(AFTER_KEY_S)
     except Exception as e:
         return _fail("scroll", f"the scroll could not be delivered: {e}")
