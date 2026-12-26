@@ -138,7 +138,7 @@ The bot token is encrypted with Windows DPAPI and is not stored in the repositor
 
 ## Connect GitLab and Bitbucket Cloud (read-only)
 
-JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. GitHub remains available through its own connector. The Repository Hub can list and inspect projects/repositories, read repository summaries, list and search issues, list pull/merge requests, inspect an individual item, list branches and commits, and read a file from a named branch. File reads are limited to repository-relative paths and capped at 16,000 characters. It does not create branches, commit or push code, create issues, comment, merge, close or delete repository data.
+JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. GitHub remains available through its own connector. GitHub can list and inspect repositories, read summaries, list and search issues, list pull requests, inspect individual items, list branches and commits, and read a bounded text file from a named branch. The Repository Hub provides similar inspection for GitLab and Bitbucket Cloud. File reads are limited to repository-relative paths, reject traversal and binary files, and are capped at 128 KB input / 16,000 displayed characters. It does not create branches, commit or push code, create issues, comment, merge, close or delete repository data.
 
 ### GitLab
 1. Open https://gitlab.com/-/user_settings/personal_access_tokens.
