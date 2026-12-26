@@ -193,34 +193,38 @@ def _list_branches(provider, owner, repo):
         rows = _rows(data)
         lines = [f"- {r.get('name')} | latest commit {(r.get('target') or {}).get('hash', '')[:12]}"
                  for r in rows[:30]]
-    return f"{provider.title()} branches in {owner}/{repo}:\\n" + ("\\n".join(lines) if lines else "No branches returned.")
+    return f"{provider.title()} branches in {owner}/{repo}:\n" + ("\n".join(lines) if lines else "No branches returned.")
 
 
 def _list_commits(provider, owner, repo, branch):
     base = _repo_path(provider, owner, repo)
     branch = str(branch or "").strip()
-    params = {"per_page": 25}
-    if branch:
-        params["ref_name" if provider == "gitlab" else "include"] = branch
     if provider == "gitlab":
+        params = {"per_page": 25}
+        if branch:
+            params["ref_name"] = branch
         rows = _request(provider, base + "/repository/commits", params)
         lines = [f"- {r.get('short_id')} | {r.get('title')} | {r.get('author_name')} | {r.get('created_at')}"
                  for r in rows[:25]]
     else:
-        data = _request(provider, base + "/commits", {"pagelen": 25, **({"include": branch} if branch else {})})
+        params = {"pagelen": 25}
+        if branch:
+            params["include"] = branch
+        data = _request(provider, base + "/commits", params)
         rows = _rows(data)
         lines = [f"- {str(r.get('hash', ''))[:12]} | {((r.get('message') or '').splitlines() or [''])[0]} | "
                  f"{(r.get('author') or {}).get('raw', '')}" for r in rows[:25]]
-    return f"{provider.title()} commits in {owner}/{repo}" + (f" ({branch})" if branch else "") + ":\\n" + ("\\n".join(lines) if lines else "No commits returned.")
+    suffix = f" ({branch})" if branch else ""
+    return f"{provider.title()} commits in {owner}/{repo}{suffix}:\n" + ("\n".join(lines) if lines else "No commits returned.")
 
 
 def _read_file(provider, owner, repo, branch, path):
     base = _repo_path(provider, owner, repo)
     branch = str(branch or "").strip()
-    path = str(path or "").strip().replace("\\\\", "/")
+    path = str(path or "").strip().replace("\\", "/")
     if not branch or not path:
         raise ValueError("Provide both a branch and repository-relative file path.")
-    if path.startswith("/") or any(part in {".", ".."} for part in path.split("/")) or "\\x00" in path:
+    if path.startswith("/") or any(part in {".", ".."} for part in path.split("/")) or "\x00" in path:
         raise ValueError("The file path must stay inside the selected repository.")
     import requests
     gitlab, bb_user, bb_token = _secrets()
@@ -233,10 +237,10 @@ def _read_file(provider, owner, repo, branch, path):
     if response.status_code in (401, 403):
         raise RuntimeError(f"{provider.title()} denied access to this repository file.")
     response.raise_for_status()
-    text = str(response.text or "")
-    if len(text) > 16000:
-        text = text[:16000] + "\\n[Truncated at 16,000 characters.]"
-    return f"File: {owner}/{repo}/{path} (branch {branch})\\n\\n{text or '[Empty file]'}"
+    file_text = str(response.text or "")
+    if len(file_text) > 16000:
+        file_text = file_text[:16000] + "\n[Truncated at 16,000 characters.]"
+    return f"File: {owner}/{repo}/{path} (branch {branch})\n\n{file_text or '[Empty file]'}"
 
 
 def _list_items(provider, owner, repo, pull, state):
