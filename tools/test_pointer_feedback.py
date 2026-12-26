@@ -31,6 +31,13 @@ class PointerFeedbackTests(unittest.TestCase):
             "target", {"x": 321, "y": 654, "label": "Browser button"}
         )
 
+    def test_drag_loop_publishes_intermediate_pointer_positions(self):
+        from core import screenact
+        import inspect
+        source = inspect.getsource(screenact.drag)
+        self.assertIn('_pointer_feedback("target", move_x, move_y', source)
+        self.assertIn('i % max(1, steps // 8)', source)
+
     def test_main_window_declares_and_imports_pointer_overlay(self):
         import ast
         window_source = (ROOT / "gui" / "window.py").read_text(encoding="utf-8")
