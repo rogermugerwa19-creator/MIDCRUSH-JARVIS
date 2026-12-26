@@ -82,7 +82,7 @@ def test_connector_is_get_only_and_token_field_is_secure():
     assert PLUGIN.PLUGIN_SETTINGS["namespace"] == "azure_devops"
     assert PLUGIN.PLUGIN["parameters"]["properties"]["operation"]["enum"] == [
         "list_projects", "list_repositories", "list_branches",
-        "list_commits", "list_pull_requests",
+        "list_commits", "list_pull_requests", "read_file",
     ]
     source = (ROOT / "plugins" / "azure_devops.py").read_text(encoding="utf-8")
     assert "requests.post" not in source and "requests.patch" not in source
@@ -130,10 +130,100 @@ def test_connect_validates_token_before_persisting():
     ]
 
 
+def test_read_file_is_bounded_and_branch_scoped():
+    import sys
+    import types
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda name: {
+        "azure_devops_organization": "team",
+        "azure_devops_pat": "read-token",
+    }.get(name)
+    requests = types.ModuleType("requests")
+    calls = []
+    class Response:
+        status_code = 200
+        content = b"print('hello')\\n"
+        def raise_for_status(self):
+            return None
+    requests.get = lambda url, **kwargs: (calls.append((url, kwargs)) or Response())
+    old_requests = sys.modules.get("requests")
+    old_secure = sys.modules.get("plugins._secure_store")
+    sys.modules["requests"] = requests
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        result = PLUGIN._read_file("team", "MIDCRUSH", "JARVIS", "main", "src/app.py")
+    finally:
+        if old_requests is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = old_requests
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+    assert "print('hello')" in result
+    params = calls[0][1]["params"]
+    assert params["path"] == "/src/app.py"
+    assert params["versionDescriptor.version"] == "main"
+    assert params["versionDescriptor.versionType"] == "branch"
+    assert params["download"] == "true"
+
+
+def test_read_file_rejects_traversal_binary_and_oversize():
+    for path in ("../secret", "src/../secret", "/absolute", "src//app.py", ""):
+        try:
+            PLUGIN._read_file("team", "project", "repo", "main", path)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted unsafe repository path {path!r}")
+
+    import sys
+    import types
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda name: {
+        "azure_devops_organization": "team", "azure_devops_pat": "read-token"
+    }.get(name)
+    requests = types.ModuleType("requests")
+    class Response:
+        status_code = 200
+        content = b"\\xff\\xfe"
+        def raise_for_status(self):
+            return None
+    requests.get = lambda *_a, **_k: Response()
+    old_requests = sys.modules.get("requests")
+    old_secure = sys.modules.get("plugins._secure_store")
+    sys.modules["requests"] = requests
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        try:
+            PLUGIN._read_file("team", "project", "repo", "main", "src/data.bin")
+        except ValueError as exc:
+            assert "Binary" in str(exc)
+        else:
+            raise AssertionError("binary file was accepted")
+        Response.content = b"x" * (128 * 1024 + 1)
+        try:
+            PLUGIN._read_file("team", "project", "repo", "main", "src/large.txt")
+        except ValueError as exc:
+            assert "128 KB" in str(exc)
+        else:
+            raise AssertionError("oversized file was accepted")
+    finally:
+        if old_requests is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = old_requests
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+
+
 if __name__ == "__main__":
     for fn in (test_project_and_repository_listing, test_branches_commits_and_pull_requests,
                test_organization_and_path_validation, test_connector_is_get_only_and_token_field_is_secure,
-               test_connect_validates_token_before_persisting):
+               test_connect_validates_token_before_persisting, test_read_file_is_bounded_and_branch_scoped,
+               test_read_file_rejects_traversal_binary_and_oversize):
         fn()
         print("PASS", fn.__name__)
     print("All Azure DevOps connector tests passed.")
