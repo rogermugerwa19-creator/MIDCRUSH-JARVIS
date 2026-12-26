@@ -81,6 +81,7 @@ from gui.overlays import (
     PluginSettingsOverlay,
     RemoteKeyOverlay,
     SetupOverlay,
+    WorkspaceOverlay,
 )
 from gui.providers_panel import (
     ProvidersOverlay,
@@ -1683,6 +1684,7 @@ class MainWindow(QMainWindow):
         _btn("⚙  CUSTOMISE ASSISTANT", self._open_customize)
         _btn("🎧  AUDIO DEVICES", self._open_audio_devices)
         _btn("🧠  MEMORY", self._open_memory_panel)
+        _btn("▦  WORKSPACE", self._open_workspace, self._BTN_PRI)
         _btn("🧩  PLUGINS", self._open_plugin_manager)
         _btn("⚙  PLUGIN SETTINGS", self._open_plugin_settings)
         _btn("🔒  UNLOCK PIN", self._set_unlock_pin)
@@ -2376,8 +2378,11 @@ class MainWindow(QMainWindow):
         b = dock.add_button(DockButton("look", "LOOK"))
         b.setToolTip("Appearance — colour, centre, panels, motion")
         b.clicked.connect(self._open_appearance)
+        b = dock.add_button(DockButton("plus", "WORK"))
+        b.setToolTip("Workspace — plan and carry out multi-step tasks")
+        b.clicked.connect(self._open_workspace)
         b = dock.add_button(DockButton("plug", "PLUGINS"))
-        b.setToolTip("Plugins")
+        b.setToolTip("Plugin hub — view and enable integrations")
         b.clicked.connect(self._open_plugin_manager)
         b = dock.add_button(DockButton("chip", "MEMORY"))
         b.setToolTip("What the assistant remembers")
@@ -2976,7 +2981,7 @@ class MainWindow(QMainWindow):
         self._show_popup(ov)
 
     # ── Pop-ups: one at a time, always inside the window ─────────────────────
-    _POPUP_TYPES = ("SetupOverlay", "CustomizeOverlay", "PluginManagerOverlay",
+    _POPUP_TYPES = ("SetupOverlay", "CustomizeOverlay", "WorkspaceOverlay", "PluginManagerOverlay",
                     "AudioDeviceOverlay", "MemoryOverlay", "PluginSettingsOverlay",
                     "RemoteKeyOverlay", "ProvidersOverlay", "AppearanceOverlay")
 
@@ -3115,10 +3120,25 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self._log.append_log(f"ERR: Confirmation failed — {e}")
 
+    def _open_workspace(self):
+        """Open the dedicated multi-step task workspace."""
+        cw = self.centralWidget()
+        def _dispatch(instruction):
+            if self.on_text_command:
+                threading.Thread(
+                    target=self.on_text_command,
+                    args=(instruction,),
+                    daemon=True,
+                ).start()
+        ov = WorkspaceOverlay(on_run=_dispatch, parent=cw)
+        self._show_popup(ov, 720, 520)
+        self._workspace_overlay = ov
+
     def _open_plugin_manager(self):
         plugins = self.get_plugins() if self.get_plugins else []
         cw = self.centralWidget()
         ov = PluginManagerOverlay(plugins, parent=cw)
+        ov.settings_requested.connect(lambda: (ov.hide(), self._open_plugin_settings()))
         self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
         self._plugin_manager_overlay = ov   # keep a reference so it isn't GC'd
 

@@ -30,6 +30,7 @@ jobs:
             actions/browser_control.py \
             actions/send_message.py \
             gui/overlays.py \
+            gui/window.py \
             plugins/_google_core.py \
             plugins/_whatsapp_core.py \
             plugins/gmail_control.py \
