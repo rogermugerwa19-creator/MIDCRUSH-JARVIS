@@ -1607,7 +1607,7 @@ class PluginSettingsOverlay(QWidget):
             ftype = (field.get("type") or "text").lower()
             label = field.get("label") or key
             default = field.get("default")
-            stored  = values.get(key, default)
+            stored  = "" if field.get("secure") else values.get(key, default)
 
             form.addWidget(self._lbl(label.upper(), 8, color=C.TEXT_DIM))
 
@@ -1637,7 +1637,9 @@ class PluginSettingsOverlay(QWidget):
                 w.setFont(hud_font(10))
                 w.setFixedHeight(30)
                 w.setStyleSheet(self._fs)
-                if field.get("placeholder"):
+                if field.get("secure"):
+                    w.setPlaceholderText(str(field.get("placeholder") or "Stored securely; leave blank to keep"))
+                elif field.get("placeholder"):
                     w.setPlaceholderText(str(field["placeholder"]))
                 if ftype == "password":
                     w.setEchoMode(QLineEdit.EchoMode.Password)
@@ -1697,7 +1699,15 @@ class PluginSettingsOverlay(QWidget):
 
     def _save_ns(self, ns: str):
         from memory.config_manager import save_plugin_config
-        save_plugin_config(ns, self._gather(ns))
+        sec = next((s for s in self._sections
+                    if (s.get("namespace") or s.get("plugin")) == ns), {})
+        secure_keys = {
+            field.get("key") for field in sec.get("fields", [])
+            if isinstance(field, dict) and field.get("secure") and field.get("key")
+        }
+        values = {key: value for key, value in self._gather(ns).items()
+                  if key not in secure_keys}
+        save_plugin_config(ns, values)
 
     def _save_all(self):
         for sec in self._sections:
