@@ -128,9 +128,11 @@ def load_api_keys() -> dict:
         if not isinstance(stored, str) or not stored:
             return data
 
+        encrypted = False
         try:
             from core.secretstore import available, is_protected, protect, reveal
-            if is_protected(stored):
+            encrypted = is_protected(stored)
+            if encrypted:
                 data["gemini_api_key"] = reveal(stored, "gemini_api_key")
             elif available():
                 protected = protect(stored, "gemini_api_key")
@@ -141,10 +143,10 @@ def load_api_keys() -> dict:
                     if current.get("gemini_api_key") == stored:
                         current["gemini_api_key"] = protected
                         _write_config(current)
-            # If protection is unavailable or fails, preserve legacy behaviour.
         except Exception as exc:
-            print(f"[Config] Gemini key protection migration was skipped: {type(exc).__name__}")
-        data["gemini_api_key"] = stored if not is_protected_safely(stored) else data.get("gemini_api_key", "")
+            print(f"Gemini key protection migration was skipped: {type(exc).__name__}")
+        if not encrypted:
+            data["gemini_api_key"] = stored
         return data
 
 
