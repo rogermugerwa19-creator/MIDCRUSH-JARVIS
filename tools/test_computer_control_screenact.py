@@ -275,13 +275,15 @@ class ComputerControlScreenactTests(unittest.TestCase):
                 "error": "This control may submit data."
             },
         )
-        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake), \
+             patch.object(browser_control_action, "_request_browser_confirmation",
+                          return_value="confirmation pending") as gate:
             result = browser_control_action._browser_bridge_action(
                 "smart_click", {"description": "Publish"}
             )
-        self.assertIn("status=ask", result)
-        self.assertIn("This control may submit data", result)
-
+        gate.assert_called_once()
+        self.assertEqual(result, "confirmation pending")
+        self.assertIn("This control may submit data", gate.call_args.kwargs["detail"])
     def test_browser_bridge_page_text_is_marked_untrusted(self):
         fake = SimpleNamespace(
             connected=True,
