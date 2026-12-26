@@ -203,8 +203,9 @@ def _browser_bridge_report() -> list[str]:
         return ["Chrome bridge status unavailable: " + str(exc)]
 
     if not state.get("running"):
+        reason = str(state.get("error") or "not started")
         return [
-            "Chrome extension bridge: server not running.",
+            "Chrome extension bridge: server not running (" + reason + ").",
             "Full DOM/console/network diagnostics need the JERVIS Chrome extension."
         ]
     if not state.get("connected"):
@@ -229,7 +230,7 @@ def _browser_bridge_report() -> list[str]:
     ]
     alerts = [str(item)[:260] for item in (page.get("alerts") or [])[:10]]
     if alerts:
-        lines.append("Page alerts/errors: " + " | ".join(alerts))
+        lines.append(outcome.untrusted("Chrome page alerts/errors", " | ".join(alerts)))
     if events:
         lines.append("Chrome DevTools events captured during this diagnostic:")
         for event in events[-35:]:
@@ -277,6 +278,8 @@ def _runtime_report(player=None) -> list[str]:
             else "server not running"
         )
         lines.append("Chrome bridge: " + state)
+        if bridge.get("error"):
+            lines.append("Chrome bridge startup error: " + str(bridge.get("error"))[:300])
     except Exception as exc:
         lines.append("Chrome bridge status unavailable: " + str(exc))
 
