@@ -150,7 +150,7 @@ class MainWindow(QMainWindow):
         )
 
         self.on_text_command   = None
-        self._workspace_history = []
+        self._workspace_history = self._load_workspace_history()
         self._workspace_mode_guidance = {
             "Full workspace": (
                 "You may combine Windows desktop, browser, file and connected plugin tools as needed. "
@@ -3185,6 +3185,37 @@ class MainWindow(QMainWindow):
             resolve(bool(accepted))
         except Exception as e:
             self._log.append_log(f"ERR: Confirmation failed — {e}")
+
+    def _workspace_history_path(self):
+        local = os.environ.get("LOCALAPPDATA")
+        if not local:
+            return None
+        return Path(local) / "MIDCRUSH-JARVIS" / "workspace_history.json"
+
+    def _load_workspace_history(self):
+        path = self._workspace_history_path()
+        if path is None or not path.is_file():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return [str(item)[:500] for item in data[-20:] if isinstance(item, str)]
+        except (OSError, ValueError):
+            pass
+        return []
+
+    def _save_workspace_history(self):
+        path = self._workspace_history_path()
+        if path is None:
+            return
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            temp = path.with_suffix(".tmp")
+            temp.write_text(json.dumps(self._workspace_history[-20:], ensure_ascii=False, indent=2),
+                            encoding="utf-8")
+            os.replace(temp, path)
+        except OSError as exc:
+            self._log.append_log(f"WORKSPACE: Could not save local task history — {exc}")
 
     def _open_workspace(self):
         ov = WorkspaceOverlay(history=self._workspace_history, parent=self.centralWidget())
