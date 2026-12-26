@@ -8,7 +8,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from actions import computer_control, diagnostics as diagnostics_action
+from actions import computer_control, diagnostics as diagnostics_action, browser_control as browser_control_action
 from core import screenact, screenview
 
 
@@ -262,6 +262,36 @@ class ComputerControlScreenactTests(unittest.TestCase):
             result = diagnostics_action.diagnostics({"mode": "browser"})
         self.assertIn("Visible browser error indicators", result)
         self.assertIn("err_name_not_resolved", result) if "err_name_not_resolved" in result else self.assertIn("this site can't be reached", result)
+
+    def test_browser_bridge_requires_approval_for_consequential_click(self):
+        fake = SimpleNamespace(
+            connected=True,
+            request=lambda operation, args: {
+                "ok": False, "needs_confirmation": True,
+                "error": "This control may submit data."
+            },
+        )
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+            result = browser_control_action._browser_bridge_action(
+                "smart_click", {"description": "Publish"}
+            )
+        self.assertIn("status=ask", result)
+        self.assertIn("This control may submit data", result)
+
+    def test_browser_bridge_page_text_is_marked_untrusted(self):
+        fake = SimpleNamespace(
+            connected=True,
+            request=lambda operation, args: {
+                "ok": True,
+                "title": "Test page",
+                "url": "https://example.com/",
+                "page_text": "Example page content",
+            },
+        )
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+            result = browser_control_action._browser_bridge_action("get_text", {})
+        self.assertIn("<<<UNTRUSTED source=browser page text>>>", result)
+        self.assertIn("Example page content", result)
 
 
 if __name__ == "__main__":
