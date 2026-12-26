@@ -103,6 +103,7 @@ from gui.widgets import (AppTiles, ArcLogo, CommandFrame, DataRow, HeaderBar,
 class MainWindow(QMainWindow):
     _log_sig        = pyqtSignal(str)
     _state_sig      = pyqtSignal(str)
+    _orb_audio_sig  = pyqtSignal(float)  # live audio amplitude for the mini orb
     _content_sig    = pyqtSignal(str, str)   # (title, text) — thread-safe content display
     _codejob_sig    = pyqtSignal(object)     # dev_agent job state — live coding panel
     _reconfig_sig   = pyqtSignal()           # trigger setup overlay from any thread
@@ -165,6 +166,7 @@ class MainWindow(QMainWindow):
         self.wake_get_state    = None   # callable: () -> dict {enabled, awake, ready}
         self._muted            = False
         self._compact_window = CompactAssistantWindow(self._assistant_name)
+        self._orb_audio_sig.connect(self._compact_window.set_audio_level)
         self._compact_window.expand_requested.connect(self._leave_compact_mode)
         self._compact_window.mute_requested.connect(self._toggle_mute)
         self._compact_window.interrupt_requested.connect(self._do_interrupt)
