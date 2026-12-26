@@ -326,7 +326,10 @@ async function execute(command) {
   if (!tab.id || !/^https?:/i.test(tab.url || ""))
     return {ok: false, error: "This tab does not permit page scripting (browser-internal pages are protected)."};
   if (operation === "press") {
-    const keyName = String(args.key || "Enter").toLowerCase();
+    const parts = String(args.key || "Enter").toLowerCase().split("+");
+    const keyName = parts.pop();
+    const modifiers = parts.reduce((bits, part) => bits |
+      ({alt: 1, ctrl: 2, control: 2, meta: 4, cmd: 4, shift: 8}[part] || 0), 0);
     const keyMap = {
       enter: ["Enter", "Enter", 13], tab: ["Tab", "Tab", 9],
       escape: ["Escape", "Escape", 27], esc: ["Escape", "Escape", 27],
@@ -335,9 +338,14 @@ async function execute(command) {
       arrowdown: ["ArrowDown", "ArrowDown", 40], arrowleft: ["ArrowLeft", "ArrowLeft", 37],
       arrowright: ["ArrowRight", "ArrowRight", 39], home: ["Home", "Home", 36],
       end: ["End", "End", 35], pageup: ["PageUp", "PageUp", 33],
-      pagedown: ["PageDown", "PageDown", 34]
+      pagedown: ["PageDown", "PageDown", 34], f5: ["F5", "F5", 116]
     };
-    const mapped = keyMap[keyName];
+    let mapped = keyMap[keyName];
+    if (!mapped && keyName.length === 1) {
+      const upper = keyName.toUpperCase();
+      mapped = [keyName, /^[A-Z]$/.test(upper) ? "Key" + upper : "Digit" + keyName,
+        upper.charCodeAt(0)];
+    }
     if (!mapped) return {ok: false, error: "Unsupported key name: " + keyName};
     if (keyName === "enter") {
       const info = await chrome.scripting.executeScript({
@@ -352,14 +360,14 @@ async function execute(command) {
     await withDebugger(tab.id, async () => {
       await cdp(tab.id, "Input.dispatchKeyEvent", {
         type: "keyDown", key: mapped[0], code: mapped[1],
-        windowsVirtualKeyCode: mapped[2]
+        windowsVirtualKeyCode: mapped[2], modifiers
       });
       await cdp(tab.id, "Input.dispatchKeyEvent", {
         type: "keyUp", key: mapped[0], code: mapped[1],
-        windowsVirtualKeyCode: mapped[2]
+        windowsVirtualKeyCode: mapped[2], modifiers
       });
     });
-    return {ok: true, key: keyName, input_delivered: true};
+    return {ok: true, key: parts.concat([keyName]).join("+"), input_delivered: true};
   }
 
   if (operation === "debug") {
