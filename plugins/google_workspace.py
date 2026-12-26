@@ -293,7 +293,7 @@ def _drive_search(query: str) -> str:
     q = "trashed = false"
     if query.strip():
         safe = query.replace("\\", "\\\\").replace("'", "\\'")
-        q += f" and name contains '{safe}'"
+        q += f" and (name contains '{safe}' or fullText contains '{safe}')"
     result = _service("drive").files().list(
         q=q, pageSize=10, orderBy="modifiedTime desc",
         fields="files(id,name,mimeType,modifiedTime,webViewLink)",
