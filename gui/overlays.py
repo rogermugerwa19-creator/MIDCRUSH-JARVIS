@@ -1780,7 +1780,17 @@ class PluginSettingsOverlay(QWidget):
                 self._save_ns(ns)
                 lbl = self._status_labels.get(ns)
                 if lbl:
-                    lbl.setText("Saved ✓")
+                    sec = next((s for s in self._sections
+                                if (s.get("namespace") or s.get("plugin")) == ns), {})
+                    has_secure = any(
+                        isinstance(field, dict) and field.get("secure")
+                        for field in sec.get("fields", [])
+                    )
+                    message = (
+                        "Non-secret settings saved. Use CONNECT/TEST to store credentials securely."
+                        if has_secure else "Saved ✓"
+                    )
+                    lbl.setText(message)
                     lbl.setStyleSheet(f"color: {C.PRI}; background: transparent;")
 
     def _run_action(self, ns: str):
