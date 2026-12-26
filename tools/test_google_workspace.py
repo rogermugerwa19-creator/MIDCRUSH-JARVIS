@@ -111,12 +111,100 @@ def test_plugin_exposes_connect_button_and_read_only_scopes():
     assert callable(PLUGIN.PLUGIN_SETTINGS["action"]["run"])
     assert "https://www.googleapis.com/auth/spreadsheets.readonly" in PLUGIN._SCOPES
     assert not any(scope.endswith("/spreadsheets") for scope in PLUGIN._SCOPES)
-    assert not any(scope.endswith("/gmail.send") for scope in PLUGIN._SCOPES)
+    assert "https://www.googleapis.com/auth/gmail.send" in PLUGIN._SCOPES
+
+
+
+class _Messages:
+    def __init__(self):
+        self.sent = None
+
+    def send(self, userId, body):
+        self.sent = {"userId": userId, "body": body}
+        return _Request({"id": "sent-message-456"})
+
+
+class _SendUsers:
+    def __init__(self, messages):
+        self._messages = messages
+
+    def messages(self):
+        return self._messages
+
+
+class _SendGmail:
+    def __init__(self):
+        self.messages_api = _Messages()
+
+    def users(self):
+        return _SendUsers(self.messages_api)
+
+
+def test_gmail_send_waits_for_exact_hud_confirmation():
+    import core.confirm as confirm
+    api = _SendGmail()
+    original_service = PLUGIN._service
+    original_request = confirm.request
+    original_pending = confirm.pending_title
+    captured = {}
+    def fake_request(**kwargs):
+        captured.update(kwargs)
+        return "[CONFIRMATION_PENDING]"
+    confirm.request = fake_request
+    confirm.pending_title = lambda: ""
+    PLUGIN._service = lambda name: api
+    try:
+        result = PLUGIN._gmail_send({
+            "to": "student@example.com",
+            "subject": "Approved message",
+            "body": "This exact text must be approved before sending.",
+        })
+        assert result == "[CONFIRMATION_PENDING]"
+        assert api.messages_api.sent is None
+        assert captured["title"] == "Send Gmail to student@example.com"
+        assert "This exact text must be approved before sending." in captured["detail"]
+        captured["run"]()
+        assert api.messages_api.sent["userId"] == "me"
+        raw = api.messages_api.sent["body"]["raw"]
+        decoded = base64.urlsafe_b64decode(raw.encode("ascii"))
+        message = message_from_bytes(decoded)
+        assert message["To"] == "student@example.com"
+        assert message["Subject"] == "Approved message"
+        assert "This exact text must be approved before sending." in message.get_payload(decode=True).decode()
+    finally:
+        PLUGIN._service = original_service
+        confirm.request = original_request
+        confirm.pending_title = original_pending
+
+
+def test_gmail_send_refuses_when_another_confirmation_is_pending():
+    import core.confirm as confirm
+    original_pending = confirm.pending_title
+    original_service = PLUGIN._service
+    confirm.pending_title = lambda: "Delete a file"
+    PLUGIN._service = lambda name: (_ for _ in ()).throw(AssertionError("Gmail API must not be called"))
+    try:
+        result = PLUGIN._gmail_send({
+            "to": "student@example.com", "subject": "Hello", "body": "Test"
+        })
+        assert "already awaiting confirmation" in result
+    finally:
+        confirm.pending_title = original_pending
+        PLUGIN._service = original_service
+
+
+def test_gmail_send_rejects_multiple_or_malformed_recipients():
+    assert "exactly one valid recipient" in PLUGIN._gmail_send({
+        "to": "one@example.com, two@example.com", "subject": "Hello", "body": "Test"
+    })
 
 
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
+        test_gmail_send_waits_for_exact_hud_confirmation,
+        test_gmail_send_refuses_when_another_confirmation_is_pending,
+        test_gmail_send_rejects_multiple_or_malformed_recipients,
         test_draft_requires_complete_fields,
         test_google_api_versions_are_correct,
         test_plugin_exposes_connect_button_and_read_only_scopes,
