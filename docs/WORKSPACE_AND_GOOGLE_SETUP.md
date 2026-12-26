@@ -50,7 +50,7 @@ JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windo
 ### Current Google connector permissions
 
 - Gmail: search messages and create drafts. Sending is available only after JARVIS displays the exact recipient, subject and body on its HUD and the user presses CONFIRM. CANCEL leaves the message unsent.
-- Calendar: read upcoming events.
+- Calendar: read upcoming events and create a new event only after the exact title, start, end and description are shown on the JARVIS confirmation HUD and the user presses CONFIRM. Start/end must include timezone offsets.
 - Drive: search file names and indexed file content, and view file metadata.
 - Sheets: read specified ranges and update a bounded cell range only after JARVIS displays the spreadsheet ID, A1 range and exact values on its HUD and the user presses CONFIRM. Updates use RAW input so cell contents are not executed as formulas. CANCEL leaves the sheet unchanged.
 - YouTube: read channel title, custom URL, description and statistics, and list the latest uploads from the channel's uploads playlist.
@@ -76,7 +76,7 @@ Notes Vault is available without a cloud account. Ask JARVIS to save a note, lis
 
 ## Current integration status
 
-- Google Workspace: Gmail search/drafts/approval-gated sending, Calendar upcoming events, Drive name and indexed-content search, Sheets range read/approval-gated updates, Google Tasks list/create/complete with confirmation, YouTube channel details/statistics/latest uploads. Notes Vault: local Markdown create/list/search/read.
+- Google Workspace: Gmail search/drafts/approval-gated sending, Calendar upcoming events and approval-gated event creation, Drive name and indexed-content search, Sheets range read/approval-gated updates, Google Tasks list/create/complete with confirmation, YouTube channel details/statistics/latest uploads. Notes Vault: local Markdown create/list/search/read.
 - GitHub: read-only repository, issue and pull-request access.
 - WhatsApp Personal: QR-linked WhatsApp Web driver; outgoing messages require the separate send-message confirmation.
 - Telegram: bot identity, bot updates and confirmation-gated bot messages.
