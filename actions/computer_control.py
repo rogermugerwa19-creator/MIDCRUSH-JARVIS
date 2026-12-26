@@ -244,10 +244,11 @@ def _hotkey(*keys) -> str:
     return _screenact_result(result, f"Hotkey: {chord}")
 
 
-def _press(key: str) -> str:
+def _press(key: str, presses: int = 1) -> str:
     from core import screenact
-    result = screenact.press(str(key or "enter"))
-    return _screenact_result(result, f"Pressed: {key}")
+    count = max(1, min(int(presses or 1), 50))
+    result = screenact.press(str(key or "enter"), presses=count)
+    return _screenact_result(result, f"Pressed: {key}" + (f" ×{count}" if count > 1 else ""))
 
 
 def _scroll(direction: str = "down", amount: int = 3) -> str:
@@ -648,7 +649,7 @@ def computer_control(
             return _hotkey(*keys)
 
         if action == "press":
-            return _press(params.get("key", "enter"))
+            return _press(params.get("key", "enter"), presses=int(params.get("presses", 1)))
 
         if action == "scroll":
             return _scroll(
@@ -805,6 +806,10 @@ TOOL = {
             "keys": {
                 "type": "STRING",
                 "description": "Key combination e.g. 'ctrl+c'"
+            },
+            "presses": {
+                "type": "INTEGER",
+                "description": "Number of times to press the key or shortcut (1-50, default: 1)"
             },
             "key": {
                 "type": "STRING",
