@@ -1,4 +1,10 @@
 """Security regression tests for the background task public-page fetcher."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
 from core.tasks import web
 
 
