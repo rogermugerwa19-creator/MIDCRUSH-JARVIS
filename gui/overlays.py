@@ -2463,6 +2463,25 @@ class WorkspaceOverlay(_HudOverlay):
             task_controls.addWidget(control)
         lay.addLayout(task_controls)
 
+        priority_controls = QHBoxLayout()
+        for label, priority in (("LOW PRIORITY", "low"),
+                                ("NORMAL", "normal"),
+                                ("HIGH PRIORITY", "high")):
+            control = QPushButton(label)
+            control.setFixedHeight(26)
+            control.setFont(hud_font(6, QFont.Weight.Bold))
+            control.setCursor(Qt.CursorShape.PointingHandCursor)
+            control.setStyleSheet(f"""
+                QPushButton {{ background: transparent; color: {C.TEXT_DIM};
+                    border: 1px solid {C.BORDER}; border-radius: 3px; }}
+                QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+            """)
+            control.clicked.connect(
+                lambda _checked=False, p=priority: self._control_selected_background("priority:" + p)
+            )
+            priority_controls.addWidget(control)
+        lay.addLayout(priority_controls)
+
         self.background_task_details = QLabel("Refresh to load Workspace background tasks.")
         self.background_task_details.setWordWrap(True)
         self.background_task_details.setFont(hud_font(7))
