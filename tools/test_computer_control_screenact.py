@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from actions import computer_control
-from core import screenact
+from core import screenact, screenview
 
 
 def ok(action="test"):
@@ -210,6 +210,38 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIsNone(resolved)
         self.assertIsNotNone(refusal)
         self.assertIn("own window", refusal.error)
+
+
+    def test_relative_up_down_moves_from_live_cursor_and_returns(self):
+        class FakeMouse:
+            def position(self):
+                return (500, 400)
+
+        moves = []
+        with patch.object(computer_control, "_require_pyautogui"), \
+             patch.object(computer_control, "pyautogui", FakeMouse()), \
+             patch.object(screenview, "virtual_rect",
+                          return_value={"left": 0, "top": 0,
+                                        "width": 1200, "height": 900}), \
+             patch.object(
+                 screenact, "move_pointer",
+                 side_effect=lambda point, duration=0.24: (
+                     moves.append((point.x, point.y)) or ok("move")
+                 ),
+             ):
+            result = computer_control._move_relative("up and down", 80)
+        self.assertEqual(moves, [(500, 320), (500, 480), (500, 400)])
+        self.assertIn("status=done", result)
+
+    def test_diagnose_routes_to_deep_screen_diagnostics(self):
+        with patch("actions.diagnostics.diagnostics",
+                   return_value="deep screen report") as diagnose:
+            result = computer_control.computer_control(
+                {"action": "diagnose"}, player=object()
+            )
+        diagnose.assert_called_once()
+        self.assertEqual(diagnose.call_args.args[0], {"mode": "screen"})
+        self.assertEqual(result, "deep screen report")
 
 
 if __name__ == "__main__":
