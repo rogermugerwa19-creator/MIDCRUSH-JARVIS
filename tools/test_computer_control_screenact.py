@@ -127,6 +127,15 @@ class ComputerControlScreenactTests(unittest.TestCase):
             computer_control._press("page down")
         press.assert_called_once_with("page down")
 
+    def test_press_action_exposes_repeat_count(self):
+        with patch.object(screenact, "press", return_value=ok("press")) as press:
+            result = computer_control.computer_control({
+                "action": "press", "key": "tab", "presses": 4,
+            })
+        press.assert_called_once_with("tab", presses=4)
+        self.assertIn("Pressed:", result)
+        self.assertIn("presses", computer_control.TOOL["parameters"]["properties"])
+
     def test_scroll_uses_platform_correct_wheel(self):
         with patch.object(screenact, "scroll", return_value=ok("scroll")) as scroll:
             computer_control._scroll("right", 5)
