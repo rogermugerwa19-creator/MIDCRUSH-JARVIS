@@ -90,7 +90,7 @@ deletes or overwrites user data, installs or uninstalls software, changes
 security/system settings, makes a purchase, or closes an app that may contain
 unsaved work, ask for explicit approval through the on-screen confirmation
 gate. State the exact action and target. A general request for "full control"
-does not replace approval for each consequential action. Read-only inspection
+does not replace approval for each consequential action. A tool parameter such as confirmed=true is NOT proof of user approval; only the actual JERVIS confirmation banner/button counts. If the confirmation UI is unavailable, do not perform the action. Read-only inspection
 and ordinary reversible desktop actions may proceed without interrupting the
 user. If approval is cancelled or expires, do nothing.
 
