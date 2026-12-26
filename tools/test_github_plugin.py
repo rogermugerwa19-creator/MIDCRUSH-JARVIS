@@ -80,7 +80,8 @@ def test_pull_requests_are_read_only():
 def test_no_write_operations_are_exposed():
     operations = PLUGIN.PLUGIN["parameters"]["properties"]["operation"]["enum"]
     assert operations == [
-        "list_repositories", "list_issues", "list_pull_requests", "repo_summary"
+        "list_repositories", "list_issues", "list_pull_requests", "repo_summary",
+        "get_issue", "get_pull_request", "search_issues",
     ]
     assert "create_issue" not in operations
     assert "merge_pull_request" not in operations
@@ -93,12 +94,63 @@ def test_token_field_is_marked_secure():
     assert callable(PLUGIN.PLUGIN_SETTINGS["action"]["run"])
 
 
+
+def test_get_pull_request_includes_review_context():
+    original = PLUGIN._request
+    PLUGIN._request = lambda path, params=None: {
+        "number": 8, "title": "Improve JARVIS controls", "state": "open",
+        "user": {"login": "owner"}, "created_at": "2026-12-20",
+        "updated_at": "2026-12-26", "labels": [{"name": "enhancement"}],
+        "assignees": [{"login": "owner"}], "draft": True,
+        "base": {"ref": "main"}, "head": {"ref": "upgrade"},
+        "mergeable": False, "body": "Improve desktop automation.",
+        "html_url": "https://github.com/owner/repo/pull/8",
+    }
+    try:
+        result = PLUGIN._get_item("owner", "repo", 8, True)
+    finally:
+        PLUGIN._request = original
+    assert "Pull request #8" in result
+    assert "Draft: yes" in result
+    assert "Base: main | Head: upgrade" in result
+    assert "Labels: enhancement" in result
+
+
+def test_search_issues_uses_repo_qualifier_and_state():
+    original = PLUGIN._request
+    calls = []
+    def fake(path, params=None):
+        calls.append((path, params))
+        return {"items": [{"number": 3, "title": "Click target detection",
+                           "state": "open", "html_url": "https://github.com/owner/repo/issues/3"}]}
+    PLUGIN._request = fake
+    try:
+        result = PLUGIN._search_issues("owner", "repo", "click target", "open")
+    finally:
+        PLUGIN._request = original
+    assert "#3 Click target detection" in result
+    assert calls[0][0] == "/search/issues"
+    assert "repo:owner/repo" in calls[0][1]["q"]
+    assert "is:open" in calls[0][1]["q"]
+
+
+def test_item_number_rejects_invalid_values():
+    for value in (None, 0, -1, "not-a-number"):
+        try:
+            PLUGIN._item_number(value)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid item number: {value!r}")
+
 if __name__ == "__main__":
     for test_fn in (
         test_repository_list_filters_results,
         test_pull_requests_are_read_only,
         test_no_write_operations_are_exposed,
         test_token_field_is_marked_secure,
+        test_get_pull_request_includes_review_context,
+        test_search_issues_uses_repo_qualifier_and_state,
+        test_item_number_rejects_invalid_values,
     ):
         test_fn()
         print(f"PASS {test_fn.__name__}")
