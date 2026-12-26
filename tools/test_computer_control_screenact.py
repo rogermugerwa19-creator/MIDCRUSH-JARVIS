@@ -103,7 +103,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertEqual(drag.call_args.kwargs, {"duration": 3.0})
 
     def test_move_without_coordinates_uses_relative_cursor_motion(self):
-        with patch.object(
+        with patch.object(computer_control, "_require_pyautogui"), patch.object(
             computer_control, "_move_relative", return_value="relative movement"
         ) as move:
             result = computer_control.computer_control({"action": "move", "x": 50})
