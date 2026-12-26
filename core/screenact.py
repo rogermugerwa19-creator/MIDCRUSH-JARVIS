@@ -479,6 +479,21 @@ def _move_to(point: Point) -> None:
 # ---------------------------------------------------------------------------
 # Pointer
 # ---------------------------------------------------------------------------
+def _deliver_click(button: str, clicks: int = 1) -> None:
+    """Deliver clicks with a guaranteed mouse-up attempt for every press."""
+    total = max(1, int(clicks))
+    for index in range(total):
+        try:
+            pyautogui.mouseDown(button=button)
+            time.sleep(0.01)
+        finally:
+            # Even if the press or the delay raises, do not leave a mouse
+            # button logically held for the user's next physical action.
+            pyautogui.mouseUp(button=button)
+        if index + 1 < total:
+            time.sleep(0.06)
+
+
 def click(target: Target, *, button: str = "left", clicks: int = 1,
           expect_process: str = "", hold: tuple = ()) -> Act:
     """Click a control.
@@ -518,8 +533,7 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
 
         held = _hold_keys(hold)
         try:
-            pyautogui.click(button=button, clicks=max(1, clicks),
-                            interval=0.06 if clicks > 1 else 0.0)
+            _deliver_click(button, clicks)
         finally:
             _release_keys(held)
         time.sleep(AFTER_CLICK_S)
