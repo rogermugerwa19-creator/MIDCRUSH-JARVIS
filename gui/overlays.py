@@ -510,7 +510,7 @@ class PluginManagerOverlay(QWidget):
         ("Google Calendar", "Read upcoming calendar events"),
         ("Google Drive", "Search file names and metadata"),
         ("Google Sheets", "Read ranges and approval-gated cell edits"),
-        ("YouTube", "Read channel statistics"),
+        ("YouTube", "Channel details, statistics and latest uploads"),
         ("GitHub", "Search and inspect repositories, issues and pull requests"),
         ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
         ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
