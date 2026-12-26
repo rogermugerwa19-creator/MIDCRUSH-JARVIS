@@ -50,9 +50,9 @@ def test_clean_normalizes_whitespace_and_case():
 
 def test_recipient_header_requires_exact_line_or_phone_match():
     match = WA.WhatsAppPersonalTransport._matches_recipient
-    assert match("Sam", "Sam\\nonline")
-    assert not match("Sam", "Samantha\\nonline")
-    assert match("+256 700 123456", " +256700123456\\nlast seen recently")
+    assert match("Sam", "Sam\nonline")
+    assert not match("Sam", "Samantha\nonline")
+    assert match("+256 700 123456", " +256700123456\nlast seen recently")
     assert not match("+256 700 123456", "+256700123457")
 
 
