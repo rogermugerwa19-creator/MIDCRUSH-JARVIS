@@ -510,6 +510,8 @@ class PluginManagerOverlay(QWidget):
         ("Google Calendar", "Read upcoming calendar events"),
         ("Google Drive", "Search file names and indexed content"),
         ("Google Sheets", "Read ranges and approval-gated cell edits"),
+        ("Google Tasks", "List tasks and create or complete tasks with approval"),
+        ("Notes Vault", "Private local Markdown notes: create, search and read"),
         ("YouTube", "Channel details, statistics and latest uploads"),
         ("GitHub", "Search and inspect repositories, issues and pull requests"),
         ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
@@ -566,7 +568,7 @@ class PluginManagerOverlay(QWidget):
         for index, (name, detail) in enumerate(self._INTEGRATIONS):
             key = name.lower().replace("google ", "").replace(" ", "_")
             aliases = {key, name.lower(), name.lower().replace(" ", "_")}
-            if name in {"Gmail", "Google Calendar", "Google Drive", "Google Sheets", "YouTube"}:
+            if name in {"Gmail", "Google Calendar", "Google Drive", "Google Sheets", "Google Tasks", "YouTube"}:
                 aliases.add("google_workspace")
             is_installed = any(alias in installed_names or alias.replace("_", " ") in installed_names for alias in aliases)
             is_enabled = any(alias in enabled_names or alias.replace("_", " ") in enabled_names for alias in aliases)
@@ -588,7 +590,7 @@ class PluginManagerOverlay(QWidget):
             dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
             self._directory_states.append((state, name.lower().replace("_", " ")))
         lay.addWidget(directory)
-        note = QLabel("ON means enabled, not necessarily signed in. Connect each account in Plugin Settings. Signal is basic desktop automation only; message delivery is not verified. Phone Companion requires a separately deployed JARVIS Cloud server.")
+        note = QLabel("ON means enabled, not necessarily signed in. Connect each account in Plugin Settings. Signal is basic desktop automation only; message delivery is not verified. Phone Companion requires a separately deployed JARVIS Cloud server. Notes Vault stores notes locally and does not sync them.")
         note.setWordWrap(True)
         note.setFont(hud_font(7))
         note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
