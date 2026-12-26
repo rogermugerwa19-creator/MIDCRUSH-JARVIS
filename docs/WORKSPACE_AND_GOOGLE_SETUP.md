@@ -155,7 +155,7 @@ You may connect either provider or both. Tokens are stored with Windows DPAPI an
 
 ## Repository-aware Workspace scopes
 
-Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab, Bitbucket and Supabase connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
+Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab, Bitbucket, Supabase and Azure DevOps connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
 
 
 ## Connect Supabase (read-only project inspection)
@@ -168,3 +168,15 @@ The Supabase connector uses the Supabase Management API. It can list accessible 
 4. Paste the token and select **CONNECT / TEST SUPABASE**.
 
 The token is protected with Windows DPAPI and is not stored in the repository or plaintext plugin settings. Use `list_projects` to discover project references, `get_project` with a project ref to inspect metadata, and `list_branches` to inspect branch names and statuses. Prefer a scoped token over a legacy full-access token.
+
+
+## Connect Azure DevOps (read-only)
+
+The Azure DevOps connector can list projects and Git repositories, inspect branches, recent commits and active pull requests. It uses GET-only API calls and cannot push code, edit work items, change pipelines, approve or complete pull requests, or delete resources.
+
+1. In Azure DevOps, open User settings → Personal access tokens.
+2. Create a token with only the required read scopes: Code (Read) and Project and Team (Read). Restrict it to the organization and set an expiry.
+3. Open JARVIS → PLUGINS HUB → PLUGIN SETTINGS → Azure DevOps account (read-only).
+4. Enter the organization name and PAT, then select CONNECT / TEST AZURE DEVOPS.
+
+The PAT is validated against the selected organization before being saved with Windows DPAPI. Do not paste it into chat or source files. The available operations are list_projects, list_repositories, list_branches, list_commits and list_pull_requests.
