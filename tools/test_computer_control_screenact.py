@@ -167,5 +167,25 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertEqual((target.x, target.y), (20, 30))
 
 
+    def test_hover_is_allowed_over_assistant_window(self):
+        point = screenact.Point(120, 140, origin="user", label="compact JARVIS window")
+        with patch.object(screenact, "_on_screen", return_value=True), patch.object(
+            screenact, "_lands_on_self", return_value=True
+        ):
+            resolved, refusal = screenact._resolve(point, "hover")
+        self.assertIsNone(refusal)
+        self.assertEqual(resolved, point)
+
+    def test_click_remains_blocked_over_assistant_window(self):
+        point = screenact.Point(120, 140, origin="user", label="compact JARVIS window")
+        with patch.object(screenact, "_on_screen", return_value=True), patch.object(
+            screenact, "_lands_on_self", return_value=True
+        ):
+            resolved, refusal = screenact._resolve(point, "click")
+        self.assertIsNone(resolved)
+        self.assertIsNotNone(refusal)
+        self.assertIn("own window", refusal.error)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
