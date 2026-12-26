@@ -110,8 +110,8 @@ def test_google_api_versions_are_correct():
 
 def test_plugin_exposes_connect_button_and_read_only_scopes():
     assert callable(PLUGIN.PLUGIN_SETTINGS["action"]["run"])
-    assert "https://www.googleapis.com/auth/spreadsheets.readonly" in PLUGIN._SCOPES
-    assert not any(scope.endswith("/spreadsheets") for scope in PLUGIN._SCOPES)
+    assert "https://www.googleapis.com/auth/spreadsheets" in PLUGIN._SCOPES
+    assert "https://www.googleapis.com/auth/spreadsheets.readonly" not in PLUGIN._SCOPES
     assert "https://www.googleapis.com/auth/gmail.send" in PLUGIN._SCOPES
 
 
@@ -200,9 +200,96 @@ def test_gmail_send_rejects_multiple_or_malformed_recipients():
     })
 
 
+
+
+class _Values:
+    def __init__(self):
+        self.update_args = None
+
+    def update(self, **kwargs):
+        self.update_args = kwargs
+        return _Request({"updatedRange": "Sheet1!A1:B2", "updatedCells": 4})
+
+
+class _Spreadsheets:
+    def __init__(self):
+        self.values_api = _Values()
+
+    def values(self):
+        return self.values_api
+
+
+class _Sheets:
+    def __init__(self):
+        self.spreadsheets_api = _Spreadsheets()
+
+    def spreadsheets(self):
+        return self.spreadsheets_api
+
+
+def test_sheets_write_waits_for_exact_confirmation_and_uses_raw_values():
+    import core.confirm as confirm
+    api = _Sheets()
+    original_service = PLUGIN._service
+    original_request = confirm.request
+    original_pending = confirm.pending_title
+    captured = {}
+    confirm.request = lambda **kwargs: captured.update(kwargs) or "[CONFIRMATION_PENDING]"
+    confirm.pending_title = lambda: ""
+    PLUGIN._service = lambda name: api
+    values = [["Name", "Score"], ["Alex", 95]]
+    try:
+        result = PLUGIN._sheets_write({
+            "spreadsheet_id": "sheet-id-123", "range": "Sheet1!A1:B2", "values": values
+        })
+        assert result == "[CONFIRMATION_PENDING]"
+        assert api.spreadsheets_api.values_api.update_args is None
+        assert "Alex" in captured["detail"] and "95" in captured["detail"]
+        captured["run"]()
+        args = api.spreadsheets_api.values_api.update_args
+        assert args["spreadsheetId"] == "sheet-id-123"
+        assert args["range"] == "Sheet1!A1:B2"
+        assert args["valueInputOption"] == "RAW"
+        assert args["body"]["values"] == values
+    finally:
+        PLUGIN._service = original_service
+        confirm.request = original_request
+        confirm.pending_title = original_pending
+
+
+def test_sheets_write_refuses_invalid_or_oversized_ranges():
+    invalid = PLUGIN._sheets_write({
+        "spreadsheet_id": "id", "range": "A1:B2", "values": [["x"]]
+    })
+    assert "including the sheet name" in invalid
+    ragged = PLUGIN._sheets_write({
+        "spreadsheet_id": "id", "range": "Sheet1!A1:B2", "values": [["a", "b"], ["c"]]
+    })
+    assert "rectangular array" in ragged
+
+
+def test_sheets_write_does_not_stack_confirmations():
+    import core.confirm as confirm
+    original_pending = confirm.pending_title
+    original_service = PLUGIN._service
+    confirm.pending_title = lambda: "Send Gmail"
+    PLUGIN._service = lambda name: (_ for _ in ()).throw(AssertionError("Sheets API must not be called"))
+    try:
+        result = PLUGIN._sheets_write({
+            "spreadsheet_id": "id", "range": "Sheet1!A1", "values": [["hello"]]
+        })
+        assert "already awaiting confirmation" in result
+    finally:
+        confirm.pending_title = original_pending
+        PLUGIN._service = original_service
+
+
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
+        test_sheets_write_waits_for_exact_confirmation_and_uses_raw_values,
+        test_sheets_write_refuses_invalid_or_oversized_ranges,
+        test_sheets_write_does_not_stack_confirmations,
         test_gmail_send_waits_for_exact_hud_confirmation,
         test_gmail_send_refuses_when_another_confirmation_is_pending,
         test_gmail_send_rejects_multiple_or_malformed_recipients,
