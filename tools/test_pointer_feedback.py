@@ -22,6 +22,15 @@ class PointerFeedbackTests(unittest.TestCase):
             "target", {"x": 120, "y": 240, "label": "Search"}
         )
 
+    def test_screenact_mouse_feedback_uses_same_dispatcher(self):
+        from core import screenact
+        dispatch = Mock()
+        pointer_feedback.set_dispatcher(dispatch)
+        screenact._pointer_feedback("target", 321, 654, "Browser button")
+        dispatch.assert_called_once_with(
+            "target", {"x": 321, "y": 654, "label": "Browser button"}
+        )
+
     def test_notify_is_safe_when_window_is_not_registered(self):
         pointer_feedback.set_dispatcher(None)
         pointer_feedback.notify("clear")
