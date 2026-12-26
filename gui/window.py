@@ -2378,7 +2378,7 @@ class MainWindow(QMainWindow):
         b = dock.add_button(DockButton("look", "LOOK"))
         b.setToolTip("Appearance — colour, centre, panels, motion")
         b.clicked.connect(self._open_appearance)
-        b = dock.add_button(DockButton("work", "WORK"))
+        b = dock.add_button(DockButton("plus", "WORK"))
         b.setToolTip("Workspace — plan and carry out multi-step tasks")
         b.clicked.connect(self._open_workspace)
         b = dock.add_button(DockButton("plug", "PLUGINS"))
