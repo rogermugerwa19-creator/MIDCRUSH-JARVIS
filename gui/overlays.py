@@ -2235,6 +2235,7 @@ class WorkspaceOverlay(_HudOverlay):
     background_requested = pyqtSignal(str)
     background_status_requested = pyqtSignal()
     background_cancel_requested = pyqtSignal()
+    background_action_requested = pyqtSignal(str, str)
     status_updated = pyqtSignal(str)
 
     _OW = 620
@@ -2429,6 +2430,43 @@ class WorkspaceOverlay(_HudOverlay):
         background_buttons.addWidget(cancel_btn)
         lay.addLayout(background_buttons)
 
+        self.background_tasks = QComboBox()
+        self.background_tasks.setFont(hud_font(7))
+        self.background_tasks.setStyleSheet(f"""
+            QComboBox {{ color: {C.TEXT}; background: rgba(0,20,28,220);
+                border: 1px solid {C.BORDER}; padding: 5px; }}
+            QComboBox QAbstractItemView {{ color: {C.TEXT}; background: #001018; }}
+        """)
+        self.background_tasks.setToolTip("Select a specific persistent Workspace research task.")
+        lay.addWidget(self.background_tasks)
+
+        task_controls = QHBoxLayout()
+        for label, action in (("PAUSE SELECTED", "pause"),
+                              ("RESUME SELECTED", "resume"),
+                              ("CANCEL SELECTED", "cancel")):
+            control = QPushButton(label)
+            control.setFixedHeight(29)
+            control.setFont(hud_font(7, QFont.Weight.Bold))
+            control.setCursor(Qt.CursorShape.PointingHandCursor)
+            control.setStyleSheet(f"""
+                QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                    border: 1px solid {C.BORDER}; border-radius: 3px; }}
+                QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+            """)
+            control.clicked.connect(
+                lambda _checked=False, a=action: self._control_selected_background(a)
+            )
+            task_controls.addWidget(control)
+        lay.addLayout(task_controls)
+
+        self.background_task_details = QLabel("Refresh to load Workspace background tasks.")
+        self.background_task_details.setWordWrap(True)
+        self.background_task_details.setFont(hud_font(7))
+        self.background_task_details.setStyleSheet(
+            f"color: {C.TEXT_DIM}; background: transparent;"
+        )
+        lay.addWidget(self.background_task_details)
+
         self._submit_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         self._submit_shortcut.activated.connect(self._submit)
         self.adjustSize()
@@ -2439,6 +2477,51 @@ class WorkspaceOverlay(_HudOverlay):
     def _set_status(self, message: str):
         """Display submission state; this is not a claim that the task completed."""
         self.status_label.setText("STATUS: " + str(message or "")[:220])
+
+    def set_background_tasks(self, tasks):
+        """Refresh the selectable list from persisted Workspace research tasks."""
+        selected = self.background_tasks.currentData()
+        self.background_tasks.blockSignals(True)
+        self.background_tasks.clear()
+        for task in tasks or []:
+            task_id = str(task.get("id") or "")
+            status = str(task.get("status") or "unknown").upper()
+            title = str(task.get("title") or "Untitled task")[:58]
+            if task_id:
+                self.background_tasks.addItem(f"{status} · {title} · {task_id[:8]}", task_id)
+        index = self.background_tasks.findData(selected) if selected else -1
+        if index >= 0:
+            self.background_tasks.setCurrentIndex(index)
+        self.background_tasks.blockSignals(False)
+        self._show_selected_background_details(tasks or [])
+
+    def _show_selected_background_details(self, tasks):
+        task_id = self.background_tasks.currentData()
+        task = next((t for t in tasks if str(t.get("id")) == str(task_id)), None)
+        if not task:
+            self.background_task_details.setText("No Workspace background tasks found.")
+            return
+        used = task.get("used") or {}
+        budget = task.get("budget") or {}
+        events = [e.get("text", "") for e in (task.get("events") or [])
+                  if e.get("kind") in ("progress", "tool", "state", "note")][-2:]
+        detail = (f"{task.get('status', 'unknown').upper()} · "
+                  f"{used.get('rounds', 0)}/{budget.get('rounds', '?')} rounds · "
+                  f"{used.get('seconds', 0) / 60:.1f}/{budget.get('minutes', '?')} min")
+        if events:
+            detail += "\\n" + " | ".join(str(e) for e in events)[:220]
+        if task.get("error"):
+            detail += "\\nIssue: " + str(task.get("error"))[:160]
+        if task.get("report"):
+            detail += "\\nReport: " + str(task.get("report"))[:180]
+        self.background_task_details.setText(detail)
+
+    def _control_selected_background(self, action):
+        task_id = self.background_tasks.currentData()
+        if not task_id:
+            self._set_status("No Workspace task selected. Refresh the task list first.")
+            return
+        self.background_action_requested.emit(str(action), str(task_id))
 
     def _queue_background(self):
         task = self.task.toPlainText().strip()
