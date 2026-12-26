@@ -126,8 +126,11 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return "Use date YYYY-MM-DD and time HH:MM (24-hour local time)."
             if target <= datetime.datetime.now():
                 return "That reminder time has already passed on this computer."
+            offset = datetime.datetime.now().astimezone().utcoffset()
+            offset_minutes = int(offset.total_seconds() // 60) if offset else 0
             data = _request("schedule", {
-                "action": "add", "reminder": reminder, "date": date, "time": clock,
+                "action": "add", "reminder": reminder,
+                "at": f"{date} {clock}", "tz_offset_min": offset_minutes,
             })
             return str(data.get("result") or "The cloud server returned no scheduling result.")
         if operation == "briefing":
