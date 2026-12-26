@@ -46,6 +46,20 @@ class DragCleanupTests(unittest.TestCase):
         self.fake.mouseDown.assert_called_once_with(button="left")
         self.fake.mouseUp.assert_called_once_with(button="left")
 
+    def test_drag_attempts_release_when_mouse_down_raises(self):
+        start, end = self._targets()
+        self.fake.mouseDown.side_effect = RuntimeError("mouse press injection failed")
+        with patch.object(screenact, "available", return_value=(True, "")), patch.object(
+            screenact, "_resolve", side_effect=[(start, None), (end, None)]
+        ), patch.object(screenact, "_lands_on_self", return_value=False), patch.object(
+            screenact, "_move_to"
+        ), patch.object(screenact.time, "sleep"):
+            result = screenact.drag(start, end, duration=0.1)
+
+        self.assertFalse(result.ok)
+        self.fake.mouseDown.assert_called_once_with(button="left")
+        self.fake.mouseUp.assert_called_once_with(button="left")
+
     def test_drag_releases_left_button_after_success(self):
         start, end = self._targets()
         with patch.object(screenact, "available", return_value=(True, "")), patch.object(
