@@ -67,6 +67,9 @@ jobs:
       - name: Run computer-control integration tests
         run: python tools/test_computer_control_screenact.py
 
+      - name: Run native Windows window-focus tests
+        run: python tools/test_native_window_focus.py
+
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
