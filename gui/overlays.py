@@ -501,9 +501,21 @@ class CustomizeOverlay(QWidget):
 
 
 class PluginManagerOverlay(QWidget):
-    """Floating overlay — lists discovered plugins with per-plugin ON/OFF toggles."""
+    """Central integrations hub: installed plugin controls plus connector directory."""
 
-    _OW = 420
+    settings_requested = pyqtSignal()
+    _OW = 460
+    _INTEGRATIONS = (
+        ("Gmail", "Email search and drafts"),
+        ("Google Calendar", "Events and schedule planning"),
+        ("Google Drive", "Search and organise files"),
+        ("Google Sheets", "Read and update spreadsheets"),
+        ("YouTube", "Channel data and uploads"),
+        ("GitHub", "Repositories, issues and pull requests"),
+        ("WhatsApp Personal", "Personal WhatsApp Desktop/Web"),
+        ("Telegram", "Personal messaging"),
+        ("Discord", "Servers and direct messages"),
+    )
 
     def __init__(self, plugins: list[dict], parent=None):
         super().__init__(parent)
@@ -528,6 +540,45 @@ class PluginManagerOverlay(QWidget):
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
         lay.addWidget(sep)
+
+        # Central directory: missing integrations are clearly marked, not presented as connected.
+        installed_names = {
+            str(p.get("name", "")).lower().replace("_", " ")
+            for p in plugins if p.get("valid") and p.get("enabled")
+        }
+        directory_title = QLabel("INTEGRATION DIRECTORY")
+        directory_title.setFont(hud_font(8, QFont.Weight.Bold))
+        directory_title.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(directory_title)
+        directory = QWidget()
+        directory.setStyleSheet("background: transparent;")
+        dl = QGridLayout(directory)
+        dl.setContentsMargins(0, 0, 0, 0)
+        dl.setHorizontalSpacing(8)
+        dl.setVerticalSpacing(4)
+        for index, (name, detail) in enumerate(self._INTEGRATIONS):
+            key = name.lower().replace("google ", "").replace(" ", "_")
+            aliases = {key, name.lower(), name.lower().replace(" ", "_")}
+            installed = any(alias in installed_names or alias.replace("_", " ") in installed_names for alias in aliases)
+            item = QLabel(f"{name}  ·  {detail}")
+            item.setFont(hud_font(7))
+            item.setToolTip(detail)
+            item.setStyleSheet(f"color: {C.TEXT if installed else C.TEXT_DIM}; background: transparent;")
+            state = QLabel("INSTALLED" if installed else "NOT INSTALLED")
+            state.setFont(hud_font(6, QFont.Weight.Bold))
+            state.setStyleSheet(f"color: {C.GREEN if installed else C.TEXT_DIM}; background: transparent;")
+            dl.addWidget(item, index, 0)
+            dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
+        lay.addWidget(directory)
+        note = QLabel("Only installed connectors can run. Account sign-in and permissions are configured separately.")
+        note.setWordWrap(True)
+        note.setFont(hud_font(7))
+        note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(note)
+        installed_title = QLabel("INSTALLED PLUGINS")
+        installed_title.setFont(hud_font(8, QFont.Weight.Bold))
+        installed_title.setStyleSheet(f"color: {C.ACC2}; background: transparent;")
+        lay.addWidget(installed_title)
 
         if not plugins:
             empty = QLabel("No plugins found in /plugins.")
@@ -557,9 +608,22 @@ class PluginManagerOverlay(QWidget):
         lay.addWidget(sc, 1)
 
         lay.addSpacing(4)
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(8)
+        settings_btn = QPushButton("⚙  PLUGIN SETTINGS")
+        settings_btn.setFixedHeight(32)
+        settings_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        settings_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.PRI};
+                border: 1px solid {C.PRI_DIM}; border-radius: 3px; }}
+            QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
+        """)
+        settings_btn.clicked.connect(self.settings_requested.emit)
+        btn_row.addWidget(settings_btn, 1)
         close_btn = QPushButton("CLOSE")
-        close_btn.setFixedHeight(30)
-        close_btn.setFont(hud_font(9))
+        close_btn.setFixedHeight(32)
+        close_btn.setFont(hud_font(8))
         close_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         close_btn.setStyleSheet(f"""
             QPushButton {{
@@ -569,12 +633,13 @@ class PluginManagerOverlay(QWidget):
             QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
         """)
         close_btn.clicked.connect(self.hide)
-        lay.addWidget(close_btn)
+        btn_row.addWidget(close_btn)
+        lay.addLayout(btn_row)
         self.adjustSize()
 
     def sizeHint(self):
         from PyQt6.QtCore import QSize
-        return QSize(self._OW, 16 + 40 + getattr(self, "_rows_h", 30) + 50 + 16)
+        return QSize(self._OW, min(760, 230 + len(self._INTEGRATIONS) * 18 + getattr(self, "_rows_h", 30)))
 
     def _build_row(self, p: dict) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(6)
