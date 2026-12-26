@@ -22,6 +22,7 @@ def _window_rect(handle, pid: int) -> tuple[int, int, int, int]:
     try:
         if screenview._OS == "windows" and handle:
             import ctypes
+            from ctypes import wintypes
 
             class RECT(ctypes.Structure):
                 _fields_ = [
@@ -30,7 +31,10 @@ def _window_rect(handle, pid: int) -> tuple[int, int, int, int]:
                 ]
 
             rect = RECT()
-            if ctypes.WinDLL("user32").GetWindowRect(int(handle), ctypes.byref(rect)):
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(RECT))
+            user32.GetWindowRect.restype = ctypes.c_bool
+            if user32.GetWindowRect(wintypes.HWND(int(handle)), ctypes.byref(rect)):
                 return (int(rect.left), int(rect.top),
                         int(rect.right - rect.left), int(rect.bottom - rect.top))
         elif screenview._OS == "mac" and pid:
