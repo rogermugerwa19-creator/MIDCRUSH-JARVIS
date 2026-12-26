@@ -3255,7 +3255,17 @@ class MainWindow(QMainWindow):
         if not self.on_text_command:
             self._log.append_log("WORKSPACE: JARVIS session is not ready to receive tasks.")
             return
-        threading.Thread(target=self.on_text_command, args=(prompt,), daemon=True).start()
+        def _send_workspace_task():
+            try:
+                accepted = self.on_text_command(prompt)
+                if accepted is False:
+                    self._log_sig.emit("WORKSPACE: JARVIS did not accept the task. Check that the session is awake and connected.")
+                else:
+                    self._log_sig.emit("WORKSPACE: Task submitted to the active JARVIS session. Completion is not assumed; verify the response.")
+            except Exception as exc:
+                self._log_sig.emit(f"WORKSPACE: Task submission failed — {exc}")
+        threading.Thread(target=_send_workspace_task, daemon=True,
+                         name="workspace-task-submit").start()
 
     def _open_plugin_manager(self):
         plugins = self.get_plugins() if self.get_plugins else []
