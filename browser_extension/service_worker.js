@@ -151,11 +151,10 @@ function pageOperation(operation, args) {
     if (match.error) return {ok: false, ...match};
     const element = match.element;
     if (element.tagName === "INPUT" &&
-        (element.type === "password" || element.type === "hidden" ||
-         element.autocomplete === "current-password" ||
-         element.autocomplete === "new-password" ||
-         element.autocomplete === "one-time-code"))
-      return {ok: false, error: "Protected or credential field refused; JERVIS will not type into it."};
+        (!["text", "search", "email", "url", "tel", "number"].includes(element.type) ||
+         ["current-password", "new-password", "one-time-code", "cc-number",
+          "cc-exp", "cc-csc"].includes(element.autocomplete)))
+      return {ok: false, error: "Protected, credential, payment or non-text input refused."};
     if (element.disabled || element.readOnly)
       return {ok: false, error: "The matched field is disabled or read-only."};
     element.scrollIntoView({block: "center", inline: "center"});
@@ -172,7 +171,10 @@ function pageOperation(operation, args) {
     }
     element.dispatchEvent(new InputEvent("input", {bubbles: true, inputType: "insertText", data: text}));
     element.dispatchEvent(new Event("change", {bubbles: true}));
-    return {ok: true, field: labelOf(element), chars: text.length, submitted: false};
+    const verified = element.isContentEditable
+      ? (element.textContent || "").endsWith(text)
+      : String(element.value || "").endsWith(text);
+    return {ok: true, verified, field: labelOf(element), chars: text.length, submitted: false};
   }
 
   if (operation === "scroll") {
@@ -180,7 +182,7 @@ function pageOperation(operation, args) {
     const amount = Math.max(1, Math.min(1800, Number(args.amount) || 500));
     const delta = direction === "up" ? -amount : direction === "left" ? -amount :
       direction === "right" ? amount : amount;
-    if (direction === "left" || direction === "right") window.scrollBy({left: delta, behavior: "instant"});
+    if (direction === "left" || direction === "right") window.scrollBy({left: delta, behavior: "auto"});
     else window.scrollBy({top: delta, behavior: "instant"});
     return {ok: true, scroll_x: window.scrollX, scroll_y: window.scrollY};
   }
