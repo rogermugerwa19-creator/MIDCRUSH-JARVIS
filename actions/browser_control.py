@@ -1575,9 +1575,10 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
     if requested_browser and _ALIASES.get(requested_browser, requested_browser) != "chrome":
         return None
     try:
-        detected_browser = _detect_foreground_browser()
-        if detected_browser and detected_browser != "chrome":
-            return None
+        if not requested_browser:
+            detected_browser = _detect_foreground_browser()
+            if detected_browser and detected_browser != "chrome":
+                return None
         from core.browser_bridge import BrowserBridge
         bridge = BrowserBridge.shared()
         if not bridge.connected:
