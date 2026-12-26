@@ -569,6 +569,7 @@ class PluginManagerOverlay(QWidget):
         dl.setHorizontalSpacing(8)
         dl.setVerticalSpacing(4)
         self._directory_states = []
+        self._directory_rows = []
         for index, (name, detail) in enumerate(self._INTEGRATIONS):
             key = name.lower().replace("google ", "").replace(" ", "_")
             aliases = {key, name.lower(), name.lower().replace(" ", "_")}
@@ -593,6 +594,7 @@ class PluginManagerOverlay(QWidget):
             dl.addWidget(item, index, 0)
             dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
             self._directory_states.append((state, name.lower().replace("_", " ")))
+            self._directory_rows.append((item, state, (name + " " + detail).casefold()))
         lay.addWidget(directory)
         note = QLabel("ON means enabled, not necessarily signed in. Connect each account in Plugin Settings. Signal is basic desktop automation only; message delivery is not verified. Phone Companion requires a separately deployed JARVIS Cloud server. Notes Vault stores notes locally and does not sync them.")
         note.setWordWrap(True)
@@ -606,7 +608,7 @@ class PluginManagerOverlay(QWidget):
 
         self._plugin_rows = []
         self.plugin_search = QLineEdit()
-        self.plugin_search.setPlaceholderText("Search installed plugins…")
+        self.plugin_search.setPlaceholderText("Search integrations and installed plugins…")
         self.plugin_search.setClearButtonEnabled(True)
         self.plugin_search.setFixedHeight(28)
         self.plugin_search.setFont(hud_font(8))
@@ -692,6 +694,10 @@ class PluginManagerOverlay(QWidget):
         needle = str(query or "").strip().casefold()
         for widget, searchable in self._plugin_rows:
             widget.setVisible(not needle or needle in searchable)
+        for item, state, searchable in self._directory_rows:
+            visible = not needle or needle in searchable
+            item.setVisible(visible)
+            state.setVisible(visible)
 
     def _build_row(self, p: dict) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(6)
