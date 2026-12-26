@@ -138,7 +138,7 @@ The bot token is encrypted with Windows DPAPI and is not stored in the repositor
 
 ## Connect GitLab and Bitbucket Cloud (read-only)
 
-JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. GitHub remains available through its own connector. The Repository Hub can list and inspect projects/repositories, read repository summaries, list and search issues, list pull/merge requests, and inspect an individual item. It does not create branches, commit or push code, create issues, comment, merge, close or delete repository data.
+JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. GitHub remains available through its own connector. The Repository Hub can list and inspect projects/repositories, read repository summaries, list and search issues, list pull/merge requests, inspect an individual item, list branches and commits, and read a file from a named branch. File reads are limited to repository-relative paths and capped at 16,000 characters. It does not create branches, commit or push code, create issues, comment, merge, close or delete repository data.
 
 ### GitLab
 1. Open https://gitlab.com/-/user_settings/personal_access_tokens.
@@ -151,7 +151,7 @@ JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. Git
 2. In the same JARVIS settings section, enter your Atlassian account email address and API token.
 3. Select **CONNECT / TEST REPOSITORY ACCOUNTS**.
 
-You may connect either provider or both. Tokens are stored with Windows DPAPI and are not written to api_keys.json or the repository. Use the provider field in a repository request: `gitlab` or `bitbucket`. For GitLab, owner is the namespace and repo is the project path or ID. For Bitbucket, owner is the workspace and repo is the repository slug.
+You may connect either provider or both. Tokens are stored with Windows DPAPI and are not written to api_keys.json or the repository. Use the provider field in a repository request: `gitlab` or `bitbucket`. The connector also supports `list_branches`, `list_commits` and `read_file` for source inspection. For GitLab, owner is the namespace and repo is the project path or ID. For Bitbucket, owner is the workspace and repo is the repository slug.
 
 ## Repository-aware Workspace scopes
 
