@@ -41,8 +41,8 @@ PLUGIN_SETTINGS = {
     "fields": [
         {"key": "gitlab_token", "label": "GitLab personal access token (read_api)", "type": "password",
          "secure": True, "placeholder": "Optional; encrypted on this Windows account"},
-        {"key": "bitbucket_username", "label": "Bitbucket account username", "type": "text",
-         "placeholder": "Atlassian account username"},
+        {"key": "bitbucket_username", "label": "Bitbucket account email", "type": "text",
+         "placeholder": "Atlassian account email address"},
         {"key": "bitbucket_token", "label": "Bitbucket API token", "type": "password",
          "secure": True, "placeholder": "Optional; encrypted on this Windows account"},
     ],
@@ -81,7 +81,7 @@ def _connect(settings: dict):
             display = response.json().get("display_name", bb_user)
             verified.append(f"Bitbucket {display}")
         elif bb_user or bb_token:
-            return False, "Bitbucket requires both the account username and API token."
+            return False, "Bitbucket requires both the account email and API token."
         if not verified:
             return False, "Enter a GitLab read_api token, Bitbucket username plus API token, or both."
         if gitlab:
