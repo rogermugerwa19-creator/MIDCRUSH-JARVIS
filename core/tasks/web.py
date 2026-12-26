@@ -116,16 +116,24 @@ def _text_from_pdf(data: bytes) -> str:
             pass
 
 
-def fetch_document(url: str) -> dict:
-    """{"url": final address, "title", "text"}. Raises Refused or FetchError."""
+def _public_fetch_session():
+    """Create a direct HTTP session; never let ambient proxy variables bypass URL checks."""
     import requests
 
+    session = requests.Session()
+    session.trust_env = False
+    return session
+
+
+def fetch_document(url: str) -> dict:
+    """{"url": final address, "title", "text"}. Raises Refused or FetchError."""
     current = check_url(url)
+    session = _public_fetch_session()
     resp = None
     try:
         for _ in range(_MAX_REDIRECTS + 1):
-            resp = requests.get(current, headers={"User-Agent": _UA, "Accept-Language": "*"},
-                                timeout=_TIMEOUT, allow_redirects=False, stream=True)
+            resp = session.get(current, headers={"User-Agent": _UA, "Accept-Language": "*"},
+                               timeout=_TIMEOUT, allow_redirects=False, stream=True)
             if resp.is_redirect or resp.status_code in (301, 302, 303, 307, 308):
                 nxt = resp.headers.get("Location")
                 resp.close()
@@ -137,12 +145,15 @@ def fetch_document(url: str) -> dict:
         else:
             raise FetchError("too many redirects")
     except (Refused, FetchError):
+        session.close()
         raise
     except Exception as e:
+        session.close()
         raise FetchError(f"could not load the page ({type(e).__name__})") from None
 
     if resp.status_code >= 400:
         resp.close()
+        session.close()
         raise FetchError(f"the site answered {resp.status_code}")
 
     ctype = (resp.headers.get("Content-Type") or "").lower()
@@ -158,6 +169,7 @@ def fetch_document(url: str) -> dict:
         raise FetchError(f"the download broke off ({type(e).__name__})") from None
     finally:
         resp.close()
+        session.close()
     data = b"".join(chunks)
 
     try:
