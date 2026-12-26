@@ -326,6 +326,7 @@ async function execute(command) {
   if (!tab.id || !/^https?:/i.test(tab.url || ""))
     return {ok: false, error: "This tab does not permit page scripting (browser-internal pages are protected)."};
   if (operation === "debug") {
+    debugEvents.set(tab.id, []);
     const inspection = await chrome.scripting.executeScript({
       target: {tabId: tab.id}, func: pageOperation, args: ["inspect", {}]
     });
