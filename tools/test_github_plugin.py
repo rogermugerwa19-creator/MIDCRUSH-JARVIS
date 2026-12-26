@@ -81,7 +81,7 @@ def test_no_write_operations_are_exposed():
     operations = PLUGIN.PLUGIN["parameters"]["properties"]["operation"]["enum"]
     assert operations == [
         "list_repositories", "list_issues", "list_pull_requests", "repo_summary",
-        "get_issue", "get_pull_request", "search_issues",
+        "get_issue", "get_pull_request", "search_issues", "list_branches", "list_commits", "read_file",
     ]
     assert "create_issue" not in operations
     assert "merge_pull_request" not in operations
@@ -199,6 +199,71 @@ def test_connect_does_not_replace_token_when_validation_fails():
     assert saved == []
 
 
+def test_branch_listing_and_commit_history_are_read_only():
+    original = PLUGIN._request
+    calls = []
+    def fake(path, params=None):
+        calls.append((path, params))
+        if path.endswith("/branches"):
+            return [{"name": "main", "commit": {"sha": "abcdef1234567890"}}]
+        return [{"sha": "1234567890abcdef", "commit": {
+            "message": "Improve workspace", "author": {"date": "2026-12-26T10:00:00Z"}
+        }}]
+    PLUGIN._request = fake
+    try:
+        branches = PLUGIN._list_branches("owner", "repo")
+        commits = PLUGIN._list_commits("owner", "repo", "main")
+    finally:
+        PLUGIN._request = original
+    assert "main" in branches and "abcdef123456" in branches
+    assert "Improve workspace" in commits and "1234567890ab" in commits
+    assert calls[1][1]["sha"] == "main"
+
+
+def test_repository_file_read_is_bounded_and_rejects_unsafe_paths():
+    import base64
+    original = PLUGIN._request
+    calls = []
+    PLUGIN._request = lambda path, params=None: (
+        calls.append((path, params)) or {
+            "type": "file", "size": 12, "encoding": "base64",
+            "content": base64.b64encode(b"hello world!").decode("ascii"),
+        }
+    )
+    try:
+        result = PLUGIN._read_file("owner", "repo", "main", "src/app.py")
+    finally:
+        PLUGIN._request = original
+    assert "hello world!" in result
+    assert calls[0][1] == {"ref": "main"}
+    assert "/contents/src/app.py" in calls[0][0]
+    for path in ("../secrets", "/etc/passwd", "src/../../secret", "src//app.py"):
+        try:
+            PLUGIN._read_file("owner", "repo", "main", path)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted unsafe repository path: {path!r}")
+
+
+def test_repository_file_reader_rejects_binary_and_oversized_files():
+    original = PLUGIN._request
+    for item in (
+        {"type": "file", "size": 200000, "encoding": "base64", "content": "AA=="},
+        {"type": "file", "size": 4, "encoding": "base64", "content": "AA=="},
+        {"type": "dir", "size": 0, "encoding": "none", "content": ""},
+    ):
+        PLUGIN._request = lambda path, params=None, item=item: item
+        try:
+            try:
+                PLUGIN._read_file("owner", "repo", "main", "src/file.txt")
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("accepted an oversized, binary or non-file path")
+        finally:
+            PLUGIN._request = original
+
+
 if __name__ == "__main__":
     for test_fn in (
         test_repository_list_filters_results,
@@ -210,6 +275,9 @@ if __name__ == "__main__":
         test_item_number_rejects_invalid_values,
         test_connect_saves_token_only_after_validation,
         test_connect_does_not_replace_token_when_validation_fails,
+        test_branch_listing_and_commit_history_are_read_only,
+        test_repository_file_read_is_bounded_and_rejects_unsafe_paths,
+        test_repository_file_reader_rejects_binary_and_oversized_files,
     ):
         test_fn()
         print(f"PASS {test_fn.__name__}")
