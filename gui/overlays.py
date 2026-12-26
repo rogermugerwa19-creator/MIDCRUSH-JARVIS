@@ -517,6 +517,7 @@ class PluginManagerOverlay(QWidget):
         ("Repository Hub", "Read-only GitLab and Bitbucket projects, branches, commits and source files"),
         ("Supabase", "Read-only Supabase project metadata and database branch inspection"),
         ("Azure DevOps", "Read-only projects, Git repositories, branches, commits and pull requests"),
+        ("Forgejo / Gitea / Codeberg", "Read-only hosted and self-hosted repositories, branches, commits, issues and pull requests"),
         ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
         ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
         ("Telegram", "Telegram bot account and approved messages"),
