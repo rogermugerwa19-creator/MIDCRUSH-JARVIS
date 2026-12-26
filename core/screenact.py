@@ -1200,6 +1200,11 @@ def _deliver_text(text: str) -> tuple[str, str]:
             problem = str(e)
         if problem is None:
             return "unicode input", ""
+        if str(problem).startswith("PARTIAL_INPUT:"):
+            # Retrying after a partial SendInput would paste the whole string
+            # after the prefix already entered by Windows. Stop and report the
+            # uncertain field state instead of silently duplicating content.
+            return "", str(problem).removeprefix("PARTIAL_INPUT:").strip()
         reasons.append(problem)
 
     problem = _paste(text)
@@ -1337,8 +1342,11 @@ def _type_windows(text: str) -> Optional[str]:
         array = (INPUT * len(chunk))(*chunk)
         sent = user32.SendInput(len(chunk), array, ctypes.sizeof(INPUT))
         if sent != len(chunk):
-            return (f"Windows accepted {sent} of {len(chunk)} input records "
-                    f"(error {ctypes.get_last_error()})")
+            # Some records may already have reached the foreground application.
+            # Mark this distinctly so _deliver_text does not retry the complete
+            # string through the clipboard and duplicate the accepted prefix.
+            return (f"PARTIAL_INPUT: Windows accepted {sent} of {len(chunk)} "
+                    f"input records (error {ctypes.get_last_error()})")
         time.sleep(0.01)
     return None
 
