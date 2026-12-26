@@ -317,20 +317,112 @@ def _clear_field() -> str:
     return _screenact_result(result, "Field cleared")
 
 
+def _window_title_matches(actual: str, requested: str) -> bool:
+    """Case-insensitive substring match for a visible top-level window title."""
+    return bool(actual and requested and requested.strip().casefold() in actual.strip().casefold())
+
+
+def _window_title_matches(actual: str, requested: str) -> bool:
+    """Case-insensitive substring match for a visible top-level window title."""
+    return bool(actual and requested and requested.strip().casefold() in actual.strip().casefold())
+
+
 def _focus_window(title: str) -> str:
+    """Focus an existing Windows window through Win32 APIs, not PowerShell.
+
+    Windows may refuse foreground activation when another process owns the
+    foreground lock. Report that failure rather than claiming success.
+    """
     os_name = _get_os()
 
     if os_name == "windows":
+        if not title or not title.strip():
+            return outcome.failed("computer_control", "a window title is required",
+                                  operation="focus_window")
         try:
-            script = f'(New-Object -ComObject WScript.Shell).AppActivate("{title}")'
-            subprocess.run(
-                ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-                capture_output=True, timeout=5, **_WIN_HIDE,
+            import ctypes
+            from ctypes import wintypes
+
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            callback_type = ctypes.WINFUNCTYPE(
+                wintypes.BOOL, wintypes.HWND, wintypes.LPARAM
             )
-            time.sleep(0.3)
-            return f"Focused window: {title}"
+            EnumWindows = user32.EnumWindows
+            EnumWindows.argtypes = [callback_type, wintypes.LPARAM]
+            EnumWindows.restype = wintypes.BOOL
+            GetWindowTextLengthW = user32.GetWindowTextLengthW
+            GetWindowTextLengthW.argtypes = [wintypes.HWND]
+            GetWindowTextLengthW.restype = ctypes.c_int
+            GetWindowTextW = user32.GetWindowTextW
+            GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+            GetWindowTextW.restype = ctypes.c_int
+            IsWindowVisible = user32.IsWindowVisible
+            IsWindowVisible.argtypes = [wintypes.HWND]
+            IsWindowVisible.restype = wintypes.BOOL
+            ShowWindow = user32.ShowWindow
+            ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+            SetForegroundWindow = user32.SetForegroundWindow
+            SetForegroundWindow.argtypes = [wintypes.HWND]
+            SetForegroundWindow.restype = wintypes.BOOL
+            GetForegroundWindow = user32.GetForegroundWindow
+            GetForegroundWindow.restype = wintypes.HWND
+
+            wanted = title.casefold().strip()
+            matches = []
+
+            @callback_type
+            def visit(hwnd, _):
+                if not IsWindowVisible(hwnd):
+                    return True
+                length = GetWindowTextLengthW(hwnd)
+                if length <= 0:
+                    return True
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                GetWindowTextW(hwnd, buffer, length + 1)
+                actual = buffer.value.strip()
+                if _window_title_matches(actual, wanted):
+                    matches.append((hwnd, actual))
+                return True
+
+            if not EnumWindows(visit, 0):
+                return outcome.failed(
+                    "computer_control", "Windows could not enumerate open windows",
+                    operation="focus_window",
+                )
+            if not matches:
+                return outcome.failed(
+                    "computer_control", f"no visible window matched '{title}'",
+                    operation="focus_window",
+                )
+
+            hwnd, actual_title = matches[0]
+            ShowWindow(hwnd, 9)  # SW_RESTORE
+            if not SetForegroundWindow(hwnd):
+                return outcome.failed(
+                    "computer_control",
+                    f"Windows refused to focus '{actual_title}' (foreground lock)",
+                    operation="focus_window",
+                )
+            time.sleep(0.15)
+            foreground = GetForegroundWindow()
+            check = ctypes.create_unicode_buffer(512)
+            GetWindowTextW(foreground, check, len(check))
+            if foreground != hwnd:
+                return outcome.failed(
+                    "computer_control",
+                    f"focus was not verified; foreground window is '{check.value}'",
+                    operation="focus_window",
+                )
+            return outcome.done(
+                "computer_control", f"Focused and verified window: {actual_title}",
+                operation="focus_window", verification="GetForegroundWindow read-back",
+            )
         except Exception as e:
-            return f"focus_window (Windows) failed: {e}"
+            return outcome.failed(
+                "computer_control",
+                f"native Windows window focus failed: {type(e).__name__}: {e}",
+                operation="focus_window",
+            )
 
     if os_name == "mac":
         script = (
@@ -371,7 +463,6 @@ def _focus_window(title: str) -> str:
             return f"focus_window (Linux) failed: {e}"
 
     return f"focus_window: unknown OS '{os_name}'"
-
 def _close_app(app_name: str, confirmed_index: int | None = None) -> str:
     """Close the application the user named — that one, and never this one.
 
