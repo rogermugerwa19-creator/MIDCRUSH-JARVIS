@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - upgrade/screen-control-integration
+      - upgrade/task-scheduler-reliability
   pull_request:
     branches:
       - main
