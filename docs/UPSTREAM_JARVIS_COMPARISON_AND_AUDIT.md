@@ -45,6 +45,7 @@ It is not copied in this batch. A new always-on camera/MediaPipe dependency woul
 
 ### Fixed in this audit batch
 
+0. **Gemini API-key storage was inconsistent.** The project had a DPAPI secret store, but the Gemini key was still written and read as plaintext by the settings manager, main session, Gemini client and several action modules. The settings manager now encrypts new keys, migrates legacy plaintext keys on first read when OS protection is available, decrypts only in memory, and protects keys supplied through config sync. All identified Gemini-key readers now use the central getter. Existing plaintext installations remain readable during migration.
 1. **Background research fetch could inherit environment proxy settings.** The URL checker rejects loopback, private and link-local addresses, but Requests' default environment-proxy support could route a checked public URL through an ambient proxy. The fetcher now creates a dedicated session with `trust_env = False`; every redirect is still checked before it is followed. Added offline regression tests for proxy isolation and private/link-local address rejection.
 2. **Jira JQL detection missed normal syntax.** The previous prefix check did not recognise forms such as `project = DEMO`, so a valid JQL query could be treated as ordinary text search. JQL field/operator detection now recognises common JQL prefixes, and an optional project filter is combined with a supplied JQL query before its ORDER BY clause. Added regression coverage.
 
@@ -64,3 +65,5 @@ It is not copied in this batch. A new always-on camera/MediaPipe dependency woul
 ## Workspace integration added after the initial audit
 
 The Workspace overlay now exposes **QUEUE RESEARCH**, **CHECK TASK** and **CANCEL TASK** controls. Queueing uses the existing persistent `researcher` agent with a bounded 15-minute default, panel delivery and `origin=workspace`. The status and cancellation helpers filter strictly to Workspace-originated tasks. Cancellation is reported as a request at the next safe round boundary; an already-dispatched request may finish. The foreground **SEND TASK TO JARVIS** path remains separate and continues to state that session acceptance is not task completion.
+
+The Gemini-key change is covered by an offline regression test that verifies legacy migration, settings writes, cloud-sync writes and readback. The test uses a mocked protection boundary so it does not require a live account or disclose a real key.
