@@ -7,7 +7,7 @@ from email import message_from_bytes
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT))  # The CI invokes this file from the tools/ directory.
 SPEC = importlib.util.spec_from_file_location(
     "google_workspace_tested", ROOT / "plugins" / "google_workspace.py"
 )
