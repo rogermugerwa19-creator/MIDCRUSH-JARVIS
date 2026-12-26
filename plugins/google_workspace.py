@@ -2,7 +2,7 @@
 
 Uses the user's own Google OAuth Desktop application. OAuth refresh tokens are
 stored with Windows DPAPI for the current Windows account; no Google password
-is requested or stored. Gmail actions create drafts only, never send mail.
+is requested or stored. Gmail sending is parked behind the explicit HUD confirmation.
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pathlib import Path
 _SCOPES = [
     "https://www.googleapis.com/auth/gmail.readonly",
     "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/gmail.send",
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/drive.metadata.readonly",
     "https://www.googleapis.com/auth/spreadsheets.readonly",
@@ -26,9 +27,10 @@ PLUGIN = {
     "name": "google_workspace",
     "description": (
         "Use the user's connected Google account for Gmail message search and "
-        "draft creation, upcoming Calendar events, Drive file search, read-only "
-        "Sheets ranges, and YouTube channel statistics. Never send an email; "
-        "create a draft for the user to review. Do not use this tool for WhatsApp."
+        "draft creation and confirmation-gated email sending, upcoming Calendar "
+        "events, Drive file search, read-only Sheets ranges, and YouTube channel "
+        "statistics. Sending requires the user to press CONFIRM on the HUD. "
+        "Do not use this tool for WhatsApp."
     ),
     "tier": "core",
     "parameters": {
@@ -37,15 +39,15 @@ PLUGIN = {
             "operation": {
                 "type": "STRING",
                 "enum": [
-                    "gmail_search", "gmail_create_draft", "calendar_upcoming",
+                    "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
                     "drive_search", "sheets_read", "youtube_channel",
                 ],
                 "description": "Google Workspace operation to perform.",
             },
             "query": {"type": "STRING", "description": "Gmail or Drive search query."},
             "to": {"type": "STRING", "description": "Recipient email for a Gmail draft."},
-            "subject": {"type": "STRING", "description": "Subject for a Gmail draft."},
-            "body": {"type": "STRING", "description": "Body for a Gmail draft."},
+            "subject": {"type": "STRING", "description": "Subject for a Gmail draft or message."},
+            "body": {"type": "STRING", "description": "Body for a Gmail draft or message."},
             "spreadsheet_id": {"type": "STRING", "description": "Google Sheets spreadsheet ID."},
             "range": {"type": "STRING", "description": "A1 range to read, e.g. Sheet1!A1:D20."},
         },
@@ -218,6 +220,53 @@ def _gmail_draft(parameters: dict) -> str:
     return f"Created Gmail draft {draft.get('id', '')} for {to}. It has NOT been sent; review it in Gmail."
 
 
+def _gmail_send(parameters: dict) -> str:
+    """Send exactly one email, but only after the human approves its full contents."""
+    from email.utils import parseaddr
+    from core import confirm
+
+    to = str(parameters.get("to") or "").strip()
+    subject = str(parameters.get("subject") or "").strip()
+    body = str(parameters.get("body") or "")
+    _name, parsed_address = parseaddr(to)
+    if (
+        not to or parsed_address != to or "@" not in to
+        or any(ch.isspace() for ch in to) or "," in to or ";" in to
+        or not subject or not body.strip()
+    ):
+        return "A Gmail send needs exactly one valid recipient, a subject and a non-empty message body."
+    if len(subject) > 250 or len(body) > 10000:
+        return "The subject must be 250 characters or fewer and the message body 10,000 characters or fewer."
+    pending = confirm.pending_title()
+    if pending:
+        return f"Another action is already awaiting confirmation ({pending}). Finish or cancel it before requesting an email send."
+
+    message = EmailMessage()
+    message["To"] = to
+    message["Subject"] = subject
+    message.set_content(body)
+    encoded = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+
+    def _perform_send() -> str:
+        result = _service("gmail").users().messages().send(
+            userId="me", body={"raw": encoded}
+        ).execute()
+        message_id = result.get("id", "")
+        return f"Gmail reports the message was sent to {to}. Message ID: {message_id or 'not returned'}."
+
+    detail = (
+        f"Recipient: {to}\nSubject: {subject}\n\n"
+        f"Message (exact text):\n{body}\n\n"
+        "Press CONFIRM to send this email, or CANCEL to leave it unsent."
+    )
+    return confirm.request(
+        key="google-gmail-send",
+        title=f"Send Gmail to {to}",
+        detail=detail,
+        run=_perform_send,
+    )
+
+
 def _calendar_upcoming() -> str:
     from datetime import datetime, timezone
     api = _service("calendar")
@@ -294,6 +343,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _gmail_search(str(parameters.get("query") or ""))
         if operation == "gmail_create_draft":
             return _gmail_draft(parameters)
+        if operation == "gmail_send":
+            return _gmail_send(parameters)
         if operation == "calendar_upcoming":
             return _calendar_upcoming()
         if operation == "drive_search":
