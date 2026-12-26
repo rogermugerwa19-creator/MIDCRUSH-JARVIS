@@ -80,6 +80,8 @@ def test_schedule_reminder_uses_cloud_schedule_route():
     assert result == "Reminder scheduled."
     assert FakeClient.calls[-1][1] == "schedule"
     assert FakeClient.calls[-1][2]["reminder"] == "Call home"
+    assert FakeClient.calls[-1][2]["at"].endswith("18:30")
+    assert "time" not in FakeClient.calls[-1][2]
 
 
 def test_briefing_is_requested_from_cloud():
