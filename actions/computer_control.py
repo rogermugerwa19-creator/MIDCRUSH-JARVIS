@@ -409,8 +409,10 @@ def _focus_window(title: str) -> str:
                     operation="focus_window",
                 )
             return outcome.done(
-                "computer_control", f"Focused and verified window: {actual_title}",
-                operation="focus_window", verification="GetForegroundWindow read-back",
+                "computer_control",
+                operation="focus_window",
+                detail=f"Focused and verified window: {actual_title}",
+                verification="GetForegroundWindow read-back",
             )
         except Exception as e:
             return outcome.failed(
