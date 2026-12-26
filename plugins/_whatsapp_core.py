@@ -124,6 +124,19 @@ class WhatsAppPersonalTransport:
     def _clean(value: str) -> str:
         return " ".join(str(value or "").split()).casefold()
 
+    @classmethod
+    def _matches_recipient(cls, receiver: str, header_text: str) -> bool:
+        target = cls._clean(receiver)
+        lines = [cls._clean(line) for line in str(header_text or "").splitlines()]
+        if target and target in lines:
+            return True
+        # WhatsApp may format a phone number differently in the header. Compare
+        # digits only when the requested recipient contains a plausible number.
+        digits = "".join(ch for ch in target if ch.isdigit())
+        if len(digits) >= 7:
+            return any("".join(ch for ch in line if ch.isdigit()) == digits for line in lines)
+        return False
+
     def send_message_to(self, receiver: str, message: str) -> tuple[bool, str]:
         receiver = str(receiver or "").strip()
         message = str(message or "").strip()
@@ -166,12 +179,14 @@ class WhatsAppPersonalTransport:
                 visible_matches[0].click()
                 page.wait_for_timeout(700)
 
-                header = self._one_visible(("header",))
+                header = self._one_visible((
+                    '[data-testid="conversation-header"]',
+                    "header",
+                ))
                 if header is None:
                     return False, "Could not verify the opened WhatsApp conversation header."
-                header_text = self._clean(header.inner_text())
-                target = self._clean(receiver)
-                if target not in header_text:
+                header_text = header.inner_text()
+                if not self._matches_recipient(receiver, header_text):
                     return False, (
                         "The conversation header did not match the requested recipient. "
                         "Nothing was typed or sent."
