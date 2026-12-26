@@ -1497,6 +1497,22 @@ def _taskbar_score(name: str, window: dict) -> int:
     products = [_name_words(p) for p in str(window.get("product") or "").split(" / ")]
     products = [p for p in products if p]
     joined = "".join(want)
+
+    # Windows taskbar metadata often reports a product name ("Google Chrome")
+    # instead of the executable ("chrome.exe"). Treat these display names as
+    # aliases, otherwise focusing "chrome" can miss a Google Chrome window.
+    browser_aliases = {
+        "chrome": {"chrome", "googlechrome"},
+        "googlechrome": {"chrome", "googlechrome"},
+        "edge": {"edge", "microsoftedge"},
+        "microsoftedge": {"edge", "microsoftedge"},
+        "firefox": {"firefox", "mozillafirefox"},
+        "brave": {"brave", "bravebrowser"},
+    }
+    accepted = browser_aliases.get(joined, {joined})
+    own_names = {"".join(stem)} | {"".join(p) for p in products}
+    if accepted.intersection(own_names):
+        return 3
     if joined == "".join(stem) or any(joined == "".join(p) for p in products):
         return 3
     for own in [stem] + products:
@@ -1639,6 +1655,11 @@ def focus_app(name: str) -> Act:
         # (opera.exe) - matching by process alone missed minimised windows and
         # programs whose file is named differently (beta 2026-10-12).
         if _OS == "windows":
+            # If the requested app is already foreground, do not ask Windows
+            # to focus it again. Verify against the actual foreground window.
+            if _came_forward(name):
+                return Act(ok=True, action="focus_app", target=name,
+                           detail="requested application was already foreground")
             raised = _from_taskbar(name)
             if raised is not None:
                 return raised
