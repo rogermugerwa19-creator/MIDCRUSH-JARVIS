@@ -736,6 +736,32 @@ def _element_label(element) -> str:
 
 
 
+def _desktop_diagnostics() -> str:
+    """Inspect foreground app, accessibility and input prerequisites without acting."""
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=2.5, allow_ocr=False)
+        controls = list(getattr(view, "elements", []) or [])
+        actionable = [el for el in controls if getattr(el, "enabled", False) and getattr(el, "role", "") in screenview.INTERACTABLE]
+        focused = [el for el in controls if getattr(el, "focused", False)]
+        windows = [f"{process}: {str(title)[:90]}" for process, title in (getattr(view, "windows", []) or [])[:15]]
+        try:
+            import pyautogui  # noqa: F401
+            mouse_keyboard = "pyautogui available"
+        except Exception as exc:
+            mouse_keyboard = f"pyautogui unavailable ({type(exc).__name__})"
+        return (f"Desktop/app diagnostics: OS={view.os_name}; foreground={view.app or 'unknown'}; "
+                f"title={view.title or 'unknown'}; pid={view.pid or 0}; "
+                f"screen_reader={view.source}; degraded={view.degraded}; "
+                f"controls={len(controls)}; actionable_controls={len(actionable)}; "
+                f"focused_controls={len(focused)}; input={mouse_keyboard}; "
+                f"screen_reason={view.reason or 'none'}; "
+                f"visible_windows={'; '.join(windows) if windows else 'none reported'}")
+    except Exception as exc:
+        return outcome.failed("computer_control", f"desktop diagnostics failed: {type(exc).__name__}: {exc}", operation="diagnose")
+
+
+
 def _screen_read(target_app: str = "", max_elements: int = 180) -> str:
     """Read the current desktop as structured, untrusted screen data."""
     try:
@@ -1043,6 +1069,9 @@ def computer_control(
         if action == "screenshot":
             return _screenshot(params.get("path"))
 
+        if action == "diagnose":
+            return _desktop_diagnostics()
+
         if action == "screen_read":
             return _screen_read(
                 params.get("target_app", ""), params.get("max_elements", 180)
@@ -1131,7 +1160,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
