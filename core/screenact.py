@@ -442,9 +442,19 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
 
 
 def _move_to(point: Point) -> None:
+    # DPI awareness is thread-local on Windows. Screen inspection may run on a
+    # worker thread while input is delivered on another; establish the same
+    # per-monitor coordinate space on the actual input thread before moving.
+    if _OS == "windows":
+        try:
+            from core import screenview
+            screenview.ensure_per_monitor_dpi()
+        except Exception:
+            pass
     _place(point.x, point.y)
     if HOVER_S:
         time.sleep(HOVER_S)
+
 
 
 # ---------------------------------------------------------------------------
