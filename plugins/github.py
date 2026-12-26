@@ -294,7 +294,7 @@ def _read_file(owner: str, repo: str, branch: str, path: str) -> str:
         content = base64.b64decode(encoded, validate=False).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
         raise ValueError("The requested file is not valid UTF-8 text.") from None
-    if "\\x00" in content:
+    if "\x00" in content:
         raise ValueError("Binary files cannot be displayed in Workspace.")
     return (f"File: {owner}/{repo}/{path} (branch {branch})\\n"
             f"Showing up to 16,000 characters of {len(content)} total characters:\\n"
