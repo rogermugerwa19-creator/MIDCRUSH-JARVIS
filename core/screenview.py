@@ -831,12 +831,22 @@ def _all_windows_windows() -> list[tuple[str, str]]:
     import ctypes
     from ctypes import wintypes
 
-    user32 = ctypes.windll.user32
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
     found: list[tuple[str, str]] = []
     names: dict[int, str] = {}
 
-    callback = ctypes.WINFUNCTYPE(
-        ctypes.c_bool, ctypes.c_int, ctypes.POINTER(ctypes.c_int))
+    # HWND and LPARAM are pointer-sized. c_int truncates HWND on 64-bit Windows.
+    callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.EnumWindows.argtypes = (callback, wintypes.LPARAM)
+    user32.EnumWindows.restype = wintypes.BOOL
 
     def visit(hwnd, _param):
         try:
@@ -864,10 +874,8 @@ def _all_windows_windows() -> list[tuple[str, str]]:
             pass
         return True
 
-    user32.EnumWindows(callback(visit), None)
+    user32.EnumWindows(callback(visit), 0)
     return found
-
-
 def _all_windows_mac() -> list[tuple[str, str]]:
     # Quartz answers this without Accessibility permission, which matters: a
     # machine that has not granted Accessibility can still tell whether the
@@ -917,7 +925,16 @@ def _foreground_windows() -> tuple[str, str, int, Any]:
     import ctypes
     from ctypes import wintypes
 
-    user32 = ctypes.windll.user32
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetForegroundWindow.argtypes = ()
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
     hwnd = user32.GetForegroundWindow()
     if not hwnd:
         return "", "", 0, None
@@ -936,9 +953,8 @@ def _foreground_windows() -> tuple[str, str, int, Any]:
         name = psutil.Process(int(pid.value)).name()
     except Exception:
         pass
-    return name, title, int(pid.value), int(hwnd)
-
-
+    handle = int(hwnd) if isinstance(hwnd, int) else int(hwnd.value or 0)
+    return name, title, int(pid.value), handle
 def _foreground_mac() -> tuple[str, str, int, Any]:
     from AppKit import NSWorkspace
 
