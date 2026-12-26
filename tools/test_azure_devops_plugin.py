@@ -1,0 +1,97 @@
+"""Offline tests for the read-only Azure DevOps connector."""
+import importlib.util
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("azure_devops_tested", ROOT / "plugins" / "azure_devops.py")
+PLUGIN = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PLUGIN)
+
+
+def test_project_and_repository_listing():
+    original = PLUGIN._request
+    calls = []
+    def fake(org, path, params=None, pat=None):
+        calls.append((org, path, params, pat))
+        if path.endswith("/_apis/projects"):
+            return {"count": 2, "value": [
+                {"name": "MIDCRUSH", "id": "p1", "state": "wellFormed"},
+                {"name": "Archive", "id": "p2", "state": "wellFormed"},
+            ]}
+        return {"value": [
+            {"name": "JARVIS", "id": "r1", "defaultBranch": "refs/heads/main"},
+            {"name": "Website", "id": "r2", "defaultBranch": "refs/heads/main"},
+        ]}
+    PLUGIN._request = fake
+    try:
+        projects = PLUGIN._list_projects("team", "mid")
+        repos = PLUGIN._list_repositories("team", "MIDCRUSH", "jar")
+    finally:
+        PLUGIN._request = original
+    assert "MIDCRUSH" in projects and "Archive" not in projects
+    assert "JARVIS" in repos and "Website" not in repos
+    assert calls[1][1].startswith("/MIDCRUSH/")
+
+
+def test_branches_commits_and_pull_requests():
+    original = PLUGIN._request
+    def fake(org, path, params=None, pat=None):
+        if path.endswith("/refs"):
+            return {"value": [{"name": "refs/heads/main", "objectId": "abcdef1234567890"}]}
+        if path.endswith("/commits"):
+            return {"value": [{"commitId": "1234567890abcdef", "comment": "Improve app",
+                               "author": {"date": "2026-12-26"}}]}
+        return {"value": [{"pullRequestId": 9, "title": "Workspace update",
+                           "createdBy": {"displayName": "Contributor"},
+                           "sourceRefName": "refs/heads/feature", "targetRefName": "refs/heads/main"}]}
+    PLUGIN._request = fake
+    try:
+        branches = PLUGIN._list_branches("team", "MIDCRUSH", "JARVIS")
+        commits = PLUGIN._list_commits("team", "MIDCRUSH", "JARVIS", "main")
+        prs = PLUGIN._list_pull_requests("team", "MIDCRUSH", "JARVIS")
+    finally:
+        PLUGIN._request = original
+    assert "main" in branches and "abcdef123456" in branches
+    assert "Improve app" in commits and "1234567890ab" in commits
+    assert "!9 Workspace update" in prs and "feature → main" in prs
+
+
+def test_organization_and_path_validation():
+    for value in ("", "../other", "org/name", "org\nname"):
+        try:
+            PLUGIN._org(value)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid organization {value!r}")
+    for value in ("", "../project", "project/name"):
+        try:
+            PLUGIN._project("org", value)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid project {value!r}")
+    for value in ("", "../repo", "repo/name"):
+        try:
+            PLUGIN._repo("org", "project", value)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted invalid repository {value!r}")
+
+
+def test_connector_is_get_only_and_token_field_is_secure():
+    assert PLUGIN.PLUGIN_SETTINGS["fields"][1]["secure"] is True
+    assert PLUGIN.PLUGIN_SETTINGS["namespace"] == "azure_devops"
+    assert PLUGIN.PLUGIN["parameters"]["properties"]["operation"]["enum"] == [
+        "list_projects", "list_repositories", "list_branches",
+        "list_commits", "list_pull_requests",
+    ]
+    source = (ROOT / "plugins" / "azure_devops.py").read_text(encoding="utf-8")
+    assert "requests.post" not in source and "requests.patch" not in source
+    assert "requests.delete" not in source
+
+
+if __name__ == "__main__":
+    for fn in (test_project_and_repository_listing, test_branches_commits_and_pull_requests,
+               test_organization_and_path_validation, test_connector_is_get_only_and_token_field_is_secure):
+        fn()
+        print("PASS", fn.__name__)
+    print("All Azure DevOps connector tests passed.")
