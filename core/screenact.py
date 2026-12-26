@@ -325,6 +325,9 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
+        if _lands_on_self(target.x, target.y):
+            return None, _fail(action, SELF_POINT, origin=target.origin,
+                               target=target.label, point=(target.x, target.y))
         return target, None
 
     el = target
@@ -353,6 +356,11 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             "that control is outside the visible screen; scroll it into view "
             "first",
             target=el.label, origin="element", point=(cx, cy))
+
+    if _lands_on_self(cx, cy):
+        return None, _fail(
+            action, SELF_POINT, target=el.label, origin="element",
+            point=(cx, cy))
 
     return Point.from_element(el), None
 
