@@ -525,7 +525,7 @@ def computer_control(
       amount        : scroll amount (default: 3)
       seconds       : wait duration
       title         : window title fragment for focus_window
-      description   : natural-language element description for screen_find/click
+      description   : natural-language element description for screen_find/click/type
       type          : data type for random_data
       field         : memory field name for user_data
       clear_first   : bool, clear field before typing (default: true)
@@ -548,8 +548,9 @@ def computer_control(
       wait          — sleep N seconds
       clear_field   — select-all + delete
       focus_window  — bring window to foreground
-      screen_find   — AI element finder (returns x,y)
-      screen_click  — AI element finder + click
+      screen_find   — accessibility-first finder (vision fallback; returns coordinates)
+      screen_click  — find and click one unique visible control
+      screen_type   — type into an OS-identified text field and verify its contents
       random_data   — generate fake form data
       user_data     — pull real data from memory
     """
@@ -699,7 +700,7 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer: type, click, hotkeys, scroll, screenshots, and close_app to close a named application (put its name in 'app_name'). Use open_app to open one."
+        "Controls the computer: type, click, hotkeys, scroll, screen_find, screen_click, screen_type, screenshots, and close_app to close a named application. Use open_app to open one."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -762,7 +763,7 @@ TOOL = {
             },
             "description": {
                 "type": "STRING",
-                "description": "Element description for screen_find/screen_click"
+                "description": "Element description for screen_find/screen_click/screen_type"
             },
             "type": {
                 "type": "STRING",
