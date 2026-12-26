@@ -106,5 +106,22 @@ The bot token is stored using Windows DPAPI and is not written to the repository
 ## Integration status
 
 - Implemented connector code: Google Workspace, GitHub read-only, WhatsApp Personal (QR-linked WhatsApp Web), Telegram Bot API.
-- Not yet implemented: Discord.
+- Implemented connector code: Discord bot (server channels and approved messages).
 - Real sign-in and messaging tests still need to be performed on the target Windows PC. Automated tests do not prove that the user's accounts are linked or that WhatsApp's live interface has not changed.
+
+
+## Connect Discord (bot integration)
+
+This connector uses a bot account, not your personal Discord login.
+
+1. Open https://discord.com/developers/applications and create an application.
+2. Open its **Bot** page and add a bot if one is not already present.
+3. Copy or reset the bot token. Keep it private and never paste it into a public chat or GitHub issue.
+4. Under **OAuth2 → URL Generator**, select the `bot` scope. Grant only the permissions needed in the server and channels where you intend to use it: View Channels, Read Message History, and Send Messages.
+5. Open the generated invite URL and add the bot to your server, if you have permission to do so.
+6. In JARVIS, open **PLUGINS HUB → PLUGIN SETTINGS → Discord bot connection**.
+7. Paste the bot token and select **CONNECT / TEST DISCORD BOT**.
+
+JARVIS can verify the bot, list accessible text channels when given a server ID, and read recent messages from a channel the bot can access. To send a message, JARVIS asks for on-screen confirmation showing the exact channel ID and message. It does not log in as your personal Discord account.
+
+The bot token is encrypted with Windows DPAPI and is not stored in the repository or plaintext plugin settings.
