@@ -304,12 +304,30 @@ def screen_click(description: str) -> str:
             return outcome.ask("screen_click", error, app=view.app)
         return outcome.failed("screen_click", error, app=view.app)
 
+    # Show the dedicated JARVIS pointer marker before input is delivered.
+    try:
+        from core.pointer_feedback import notify as _pointer_notify
+        if isinstance(target, screenview.Element):
+            _x, _y = target.center
+            _pointer_notify("target", x=_x, y=_y, width=target.rect[2], height=target.rect[3], label=target.label)
+        else:
+            _pointer_notify("target", x=target.x, y=target.y, label=description)
+    except Exception:
+        pass
+
     result = screenact.click(target)
     if not result.ok:
         return outcome.failed(
             "screen_click", result.error or str(result),
             target=description, source=source, app=view.app,
         )
+
+    try:
+        from core.pointer_feedback import notify as _pointer_notify
+        _px, _py = target.center if isinstance(target, screenview.Element) else (target.x, target.y)
+        _pointer_notify("click", x=_px, y=_py, label=description)
+    except Exception:
+        pass
 
     after = look()
     if screenview.changed(view, after):
@@ -349,6 +367,13 @@ def screen_type(description: str, text: str, clear_first: bool = True) -> str:
             "screen_type", result.error or str(result),
             target=target.label, app=view.app,
         )
+
+    try:
+        from core.pointer_feedback import notify as _pointer_notify
+        _fx, _fy = target.center
+        _pointer_notify("target", x=_fx, y=_fy, width=target.rect[2], height=target.rect[3], label=target.label)
+    except Exception:
+        pass
 
     actual = screenact.field_text()
     if actual is not None and screenact.text_landed(text, actual):
