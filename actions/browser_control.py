@@ -637,6 +637,7 @@ class _BrowserSession:
         self._pw:      Playwright     | None = None
         self._context: BrowserContext | None = None
         self._page:    Page           | None = None
+        self._init_error: str = ""
         # "real" when the user's own browser profile was opened, "separate"
         # when their browser was already running and a private automation
         # profile had to be used instead. The difference is every sign-in they
@@ -652,12 +653,30 @@ class _BrowserSession:
             name=f"BrowserThread-{self.browser_name}",
         )
         self._thread.start()
-        self._ready.wait(timeout=20)
+        if not self._ready.wait(timeout=20):
+            raise RuntimeError(
+                f"Browser session for '{self.browser_name}' did not finish "
+                "initializing within 20 seconds."
+            )
+        if self._init_error:
+            raise RuntimeError(
+                f"Browser session for '{self.browser_name}' could not initialize: "
+                f"{self._init_error}"
+            )
 
     def _run_loop(self):
         self._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self._loop)
-        self._loop.run_until_complete(self._async_init())
+        try:
+            self._loop.run_until_complete(self._async_init())
+        except Exception as exc:
+            self._init_error = f"{type(exc).__name__}: {exc}"
+            self._ready.set()
+            try:
+                self._loop.close()
+            except Exception:
+                pass
+            return
         self._ready.set()
         self._loop.run_forever()
 
