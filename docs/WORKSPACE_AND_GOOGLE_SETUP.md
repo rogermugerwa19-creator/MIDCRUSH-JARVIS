@@ -4,7 +4,7 @@
 
 1. Start JARVIS on Windows.
 2. Select **WORKSPACE** in the bottom dock.
-3. Choose a scope: Full workspace, PC control, Browser, Files and folders, or Research and planning.
+3. Choose a scope: Full workspace, PC control, Browser, Files and folders, Research and planning, Repositories, Connected apps, or Documents and notes.
 4. Describe the outcome you want, not just a sequence of clicks.
 5. Select **SEND TASK TO JARVIS**.
 
@@ -134,3 +134,25 @@ This connector uses a bot account, not your personal Discord login.
 JARVIS can verify the bot, list accessible text channels when given a server ID, and read recent messages from a channel the bot can access. To send a message, JARVIS asks for on-screen confirmation showing the exact channel ID and message. It does not log in as your personal Discord account.
 
 The bot token is encrypted with Windows DPAPI and is not stored in the repository or plaintext plugin settings.
+
+
+## Connect GitLab and Bitbucket Cloud (read-only)
+
+JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. GitHub remains available through its own connector. The Repository Hub can list and inspect projects/repositories, read repository summaries, list and search issues, list pull/merge requests, and inspect an individual item. It does not create branches, commit or push code, create issues, comment, merge, close or delete repository data.
+
+### GitLab
+1. Open https://gitlab.com/-/user_settings/personal_access_tokens.
+2. Create a personal access token with **read_api** only and a short expiry.
+3. In JARVIS → **PLUGINS HUB → PLUGIN SETTINGS → GitLab and Bitbucket accounts**, paste it into the GitLab token field.
+4. Select **CONNECT / TEST REPOSITORY ACCOUNTS**.
+
+### Bitbucket Cloud
+1. Open your Atlassian account security settings and create an API token with repository read permissions.
+2. In the same JARVIS settings section, enter your Bitbucket account username and API token.
+3. Select **CONNECT / TEST REPOSITORY ACCOUNTS**.
+
+You may connect either provider or both. Tokens are stored with Windows DPAPI and are not written to api_keys.json or the repository. Use the provider field in a repository request: `gitlab` or `bitbucket`. For GitLab, owner is the namespace and repo is the project path or ID. For Bitbucket, owner is the workspace and repo is the repository slug.
+
+## Repository-aware Workspace scopes
+
+Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab and Bitbucket connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
