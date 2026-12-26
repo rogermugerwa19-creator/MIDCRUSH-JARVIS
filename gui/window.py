@@ -3249,7 +3249,8 @@ class MainWindow(QMainWindow):
         )
         stamp = time.strftime("%H:%M")
         self._workspace_history.append(f"[{stamp}] [{mode}] {task[:180]}")
-        self._workspace_history = self._workspace_history[-8:]
+        self._workspace_history = self._workspace_history[-20:]
+        self._save_workspace_history()
         self._log.append_log(f"WORKSPACE: {mode} task submitted — {task[:160]}")
         if not self.on_text_command:
             self._log.append_log("WORKSPACE: JARVIS session is not ready to receive tasks.")
