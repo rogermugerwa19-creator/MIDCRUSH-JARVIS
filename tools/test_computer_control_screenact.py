@@ -125,7 +125,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
     def test_press_uses_shared_keyboard_dispatch(self):
         with patch.object(screenact, "press", return_value=ok("press")) as press:
             computer_control._press("page down")
-        press.assert_called_once_with("page down")
+        press.assert_called_once_with("page down", presses=1)
 
     def test_press_action_exposes_repeat_count(self):
         with patch.object(screenact, "press", return_value=ok("press")) as press:
