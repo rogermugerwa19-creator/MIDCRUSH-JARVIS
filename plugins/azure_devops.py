@@ -50,7 +50,7 @@ PLUGIN_SETTINGS = {
 
 def _org(value):
     value = str(value or "").strip()
-    if not value or len(value) > 100 or any(ch in value for ch in "/\\\\\\r\\n"):
+    if not value or len(value) > 100 or any(ch in value for ch in ("/", "\\", "\r", "\n")):
         raise ValueError("Provide a valid Azure DevOps organization name.")
     return value
 
@@ -110,14 +110,14 @@ PLUGIN_SETTINGS["action"]["run"] = _connect
 
 def _project(org, project):
     project = str(project or "").strip()
-    if not project or len(project) > 200 or any(ch in project for ch in "/\\\\\\r\\n"):
+    if not project or len(project) > 200 or any(ch in project for ch in ("/", "\\", "\r", "\n")):
         raise ValueError("Provide a valid Azure DevOps project name or ID.")
     return urllib.parse.quote(project, safe="")
 
 
 def _repo(org, project, repo):
     repo = str(repo or "").strip()
-    if not repo or len(repo) > 200 or any(ch in repo for ch in "/\\\\\\r\\n"):
+    if not repo or len(repo) > 200 or any(ch in repo for ch in ("/", "\\", "\r", "\n")):
         raise ValueError("Provide a valid Azure DevOps repository name or ID.")
     return urllib.parse.quote(repo, safe="")
 
@@ -165,7 +165,7 @@ def _list_branches(org, project, repo):
 def _list_commits(org, project, repo, branch):
     p, r = _project(org, project), _repo(org, project, repo)
     branch = str(branch or "").strip()
-    if branch and (len(branch) > 255 or any(ch in branch for ch in "\\r\\n\\x00")):
+    if branch and (len(branch) > 255 or any(ch in branch for ch in ("\r", "\n", "\x00"))):
         raise ValueError("Provide a valid branch name.")
     params = {"api-version": "7.1", "$top": 20}
     if branch:
