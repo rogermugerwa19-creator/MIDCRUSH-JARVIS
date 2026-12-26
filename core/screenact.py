@@ -769,10 +769,13 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         try:
             steps = max(4, int(max(0.1, duration) / 0.03))
             for i in range(1, steps + 1):
-                pyautogui.moveTo(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps,
-                                 duration=0)
+                current_x = int(a.x + (b.x - a.x) * i / steps)
+                current_y = int(a.y + (b.y - a.y) * i / steps)
+                pyautogui.moveTo(current_x, current_y, duration=0)
+                _notify_cursor(current_x, current_y)
                 time.sleep(max(0.1, duration) / steps)
             pyautogui.moveTo(b.x, b.y, duration=0)
+            _notify_cursor(b.x, b.y)
             time.sleep(DRAG_HOLD_S)
         finally:
             pyautogui.mouseUp(button="left")
