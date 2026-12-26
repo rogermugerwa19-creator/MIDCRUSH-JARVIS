@@ -1905,6 +1905,21 @@ def browser_control(
         if bridge_result is not None:
             _log(player, bridge_result)
             return bridge_result
+        if action in ("click", "smart_click"):
+            target = str(params.get("description") or params.get("text") or "")
+            if _label_requires_confirmation(target):
+                def run_native_approved():
+                    approved_result = _native_desktop_action(
+                        action, params, browser, response=response, player=player,
+                        session_memory=session_memory)
+                    _log(player, approved_result)
+                    return approved_result
+                return _request_browser_confirmation(
+                    title="Confirm browser action",
+                    detail="JERVIS wants to activate " + repr(target) + " in the browser. This may send, publish, delete, share or submit data.",
+                    run=run_native_approved,
+                    player=player,
+                )
         result = _native_desktop_action(
             action, params, browser, response=response, player=player,
             session_memory=session_memory)
@@ -1912,6 +1927,23 @@ def browser_control(
         return result
 
     # ── Interactive actions in an explicitly existing JERVIS session ─────────
+    if action in ("click", "smart_click"):
+        target = str(params.get("description") or params.get("text") or "")
+        if _label_requires_confirmation(target):
+            def run_playwright_approved():
+                approved_session = _registry.get(browser)
+                if action == "smart_click":
+                    return approved_session.run(approved_session.smart_click(target))
+                return approved_session.run(
+                    approved_session.click(params.get("selector"), params.get("text"))
+                )
+            return _request_browser_confirmation(
+                title="Confirm browser action",
+                detail="JERVIS wants to activate " + repr(target) + " in the browser. This may send, publish, delete, share or submit data.",
+                run=run_playwright_approved,
+                player=player,
+            )
+
     try:
         sess = _registry.get(browser)
     except Exception as e:
