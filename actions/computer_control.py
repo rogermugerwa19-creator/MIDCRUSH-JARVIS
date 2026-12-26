@@ -481,6 +481,15 @@ def _screen_context(target_app: str = ""):
     return view, screenact, screenview, ""
 
 
+def _element_label(element) -> str:
+    """Accessible name/value exposed by screenview.Element."""
+    return str(
+        getattr(element, "name", "")
+        or getattr(element, "value", "")
+        or f"{getattr(element, 'role', 'control')} #{getattr(element, 'eid', '?')}"
+    )
+
+
 def _screen_find(description: str, target_app: str = "") -> str:
     """Find a named control through the active application's accessibility tree."""
     description = str(description or "").strip()
@@ -498,16 +507,16 @@ def _screen_find(description: str, target_app: str = "") -> str:
         if hits:
             el = hits[0]
             return (
-                f"FOUND: {el.label!r}; role={el.role}; app={view.app or 'unknown'}; "
-                f"window={view.title or 'unknown'}; bounds={el.rect}; "
-                f"source={view.source}; element_id={el.eid}. "
+                f"FOUND: {_element_label(el)!r}; role={el.role}; "
+                f"app={view.app or 'unknown'}; window={view.title or 'unknown'}; "
+                f"bounds={el.rect}; source={view.source}; element_id={el.eid}. "
                 "Use screen_click with this description to activate the control."
             )
 
         visible = view.find(description, limit=3)
         if visible:
             labels = ", ".join(
-                f"{el.label!r} ({el.role})" for el in visible if el.label
+                f"{_element_label(el)!r} ({el.role})" for el in visible
             )
             return (
                 f"VISIBLE BUT NOT ACTIONABLE: {labels or description!r}. "
@@ -542,7 +551,7 @@ def _screen_click(description: str, target_app: str = "") -> str:
         if not hits:
             visible = view.find(description, limit=4)
             nearby = ", ".join(
-                f"{el.label!r} ({el.role})" for el in visible if el.label
+                f"{_element_label(el)!r} ({el.role})" for el in visible
             )
             reason = (
                 f"Visible text was found but no clickable control was identified: {nearby}."
@@ -554,10 +563,12 @@ def _screen_click(description: str, target_app: str = "") -> str:
             return outcome.failed("computer_control", reason, target=description)
 
         target = hits[0]
-        target_label = appidentity.fold(target.label)
+        target_name = _element_label(target)
+        target_fold = appidentity.fold(target_name)
         duplicates = [
             el for el in hits
-            if appidentity.fold(el.label) == target_label and el.role == target.role
+            if appidentity.fold(_element_label(el)) == target_fold
+            and el.role == target.role
         ]
         if len(duplicates) > 1:
             choices = ", ".join(
@@ -565,7 +576,7 @@ def _screen_click(description: str, target_app: str = "") -> str:
             )
             return outcome.failed(
                 "computer_control",
-                f"Multiple {target.role} controls are named {target.label!r}; "
+                f"Multiple {target.role} controls are named {target_name!r}; "
                 f"nothing was clicked. Disambiguate the target ({choices}).",
                 target=description,
             )
@@ -574,14 +585,14 @@ def _screen_click(description: str, target_app: str = "") -> str:
         if not delivered.ok:
             return outcome.failed(
                 "computer_control", f"Click refused: {delivered.error}",
-                target=target.label,
+                target=target_name,
             )
 
         # The actuator confirms input delivery, not the application's intention.
         after = screenview.look(budget_s=1.4, allow_ocr=False)
         if screenview.changed(view, after):
             return (
-                f"Click input delivered to {target.label!r} ({target.role}) in "
+                f"Click input delivered to {target_name!r} ({target.role}) in "
                 f"{view.app or 'the foreground app'}. The screen changed afterward; "
                 "inspect the new screen before saying the larger task is complete."
             )
@@ -590,7 +601,7 @@ def _screen_click(description: str, target_app: str = "") -> str:
             "the operating system delivered the click, but no screen change was "
             "confirmed; inspect the target before retrying",
             platform=view.app or "desktop",
-            target=target.label,
+            target=target_name,
         )
     except Exception as exc:
         return outcome.failed(
@@ -598,6 +609,7 @@ def _screen_click(description: str, target_app: str = "") -> str:
             f"screen click failed: {type(exc).__name__}: {exc}",
             target=description,
         )
+
 
 
 def _safe_coordinate_click(x, y, button: str = "left", clicks: int = 1) -> str:
