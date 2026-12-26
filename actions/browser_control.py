@@ -1569,6 +1569,60 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
 
 
 
+
+def _request_browser_confirmation(title: str, detail: str, run, player=None) -> str:
+    """Use the UI-owned confirmation token; never trust a model-supplied confirmed flag."""
+    try:
+        from core import confirm as confirm_gate
+        if confirm_gate.pending_title():
+            return outcome.failed(
+                "browser_control",
+                "Another confirmation is already pending. Wait for the user to resolve it first.",
+            )
+
+        def report(result: str) -> None:
+            try:
+                say = getattr(player, "request_say", None)
+                if callable(say):
+                    say(
+                        "A browser action the user approved has finished. "
+                        f"Result: {result}. Tell the user accurately and briefly; "
+                        "do not claim success if it failed."
+                    )
+            except Exception:
+                pass
+            try:
+                log = getattr(player, "write_log", None)
+                if callable(log):
+                    log("SYS: Browser confirmation result: " + str(result)[:400])
+            except Exception:
+                pass
+
+        return confirm_gate.request(
+            key="browser_control",
+            title=title,
+            detail=detail,
+            run=run,
+            report=report,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "browser_control",
+            f"Could not open the permission gate ({type(exc).__name__}: {exc}). Nothing was done.",
+        )
+
+
+def _label_requires_confirmation(label: str) -> bool:
+    words = {
+        "send", "publish", "delete", "remove", "pay", "purchase", "buy",
+        "transfer", "submit", "share", "upload", "confirm",
+    }
+    normal = " ".join(str(label or "").lower().replace("_", " ").replace("-", " ").split())
+    tokens = set(normal.split())
+    return bool(tokens & words) or normal in {"post", "publish post"}
+
+
+
 def _browser_bridge_action(action: str, params: dict) -> str | None:
     """Use the installed extension against the user's real Chrome tab when connected."""
     requested_browser = str(params.get("browser") or "").strip().lower()
@@ -1604,7 +1658,7 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
         args = {
             "description": str(params.get("description") or params.get("text") or ""),
             "selector": str(params.get("selector") or ""),
-            "confirmed": bool(params.get("confirmed", False)),
+            "confirmed": False,
         }
     elif action in ("smart_type", "type"):
         operation = "type"
@@ -1670,7 +1724,20 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
     if not result.get("ok"):
         reason = str(result.get("error") or f"browser bridge action {operation} failed")
         if result.get("needs_confirmation"):
-            return outcome.ask("browser_control", reason, operation=operation)
+            target = str(params.get("description") or params.get("text") or params.get("key") or action)
+            def run_confirmed():
+                approved_args = dict(args)
+                approved_args["confirmed"] = True
+                approved_result = bridge.request(operation, approved_args)
+                if approved_result.get("ok"):
+                    return f"Completed {action} on {target!r}."
+                return f"Browser action failed after approval: {approved_result.get('error') or 'unknown error'}"
+            return _request_browser_confirmation(
+                title=f"Confirm browser action: {action}",
+                detail=f"JERVIS wants to {action} '{target}'. {reason}",
+                run=run_confirmed,
+                player=player,
+            )
         return outcome.failed("browser_control", reason, operation=operation)
 
     if action == "get_url":
