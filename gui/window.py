@@ -179,7 +179,7 @@ class MainWindow(QMainWindow):
                 "Supabase project inspection are read-only; never claim to commit, push, create issues, comment, merge or delete."
             ),
             "Connected apps": (
-                "Coordinate connected Google Workspace, messaging, notes and repository tools. Check which accounts are "
+                "Coordinate connected Google Workspace, messaging, notes, repository tools and Supabase project inspection. Check which accounts are "
                 "actually connected before relying on them. Prepare drafts or previews first and use existing confirmation "
                 "prompts for sending or changing remote data."
             ),
