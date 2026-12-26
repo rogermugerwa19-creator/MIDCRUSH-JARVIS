@@ -490,6 +490,95 @@ def find_files(name: str = "", extension: str = "",
         return f"Search error: {e}"
 
 
+
+def find_duplicate_files(path: str = "home", max_files: int = 20000) -> str:
+    """Find byte-identical files without changing or deleting anything.
+
+    Files are grouped by size first; SHA-256 is calculated only for groups
+    with more than one candidate. Traversal is bounded and symlinks are skipped
+    so a scan cannot follow loops or run forever across mounted trees.
+    """
+    import hashlib
+
+    try:
+        search_path = _resolve_path(path)
+        if not _is_safe_path(search_path):
+            return f"Access denied: {search_path}"
+        if not search_path.exists() or not search_path.is_dir():
+            return f"Folder not found: {path}"
+
+        by_size: dict[int, list[Path]] = {}
+        scanned = 0
+        skipped = 0
+        max_dirs = 2000
+
+        for item in search_path.rglob("*"):
+            try:
+                if item.is_symlink():
+                    skipped += 1
+                    continue
+                if item.is_dir():
+                    if len(by_size) > max_files:
+                        break
+                    continue
+                if not item.is_file():
+                    continue
+                stat = item.stat()
+                if stat.st_size == 0:
+                    # Empty files are duplicates too; size grouping handles them.
+                    pass
+                by_size.setdefault(stat.st_size, []).append(item)
+                scanned += 1
+                if scanned >= max(1, min(int(max_files), 50000)):
+                    break
+            except (OSError, PermissionError):
+                skipped += 1
+                continue
+
+        duplicate_groups: dict[str, list[Path]] = {}
+        hashed = 0
+        for size, candidates in by_size.items():
+            if len(candidates) < 2:
+                continue
+            for candidate in candidates:
+                try:
+                    digest = hashlib.sha256()
+                    with candidate.open("rb") as stream:
+                        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                            digest.update(chunk)
+                    duplicate_groups.setdefault(f"{size}:{digest.hexdigest()}", []).append(candidate)
+                    hashed += 1
+                except (OSError, PermissionError):
+                    skipped += 1
+
+        groups = [items for items in duplicate_groups.values() if len(items) > 1]
+        if not groups:
+            suffix = " (scan limit reached)" if scanned >= max(1, min(int(max_files), 50000)) else ""
+            return (
+                f"No identical duplicate files found in {search_path}.{suffix} "
+                f"Scanned {scanned} files; skipped {skipped} inaccessible or linked items."
+            )
+
+        lines = [
+            f"Found {len(groups)} duplicate group(s) in {search_path}.",
+            f"Scanned {scanned} files; hashed {hashed} same-size candidates; "
+            f"skipped {skipped} inaccessible or linked items.",
+            "No files were changed or deleted.",
+        ]
+        for index, items in enumerate(groups[:100], 1):
+            size = items[0].stat().st_size
+            lines.append(f"\nGroup {index} — {_format_size(size)} each ({len(items)} copies):")
+            lines.extend(f"  {item}" for item in items[:20])
+            if len(items) > 20:
+                lines.append(f"  ... and {len(items) - 20} more")
+        if len(groups) > 100:
+            lines.append(f"\nShowing 100 of {len(groups)} groups.")
+        return "\n".join(lines)
+    except Exception as exc:
+        return f"Duplicate scan failed: {type(exc).__name__}: {exc}"
+
+
+
 def get_largest_files(path: str = "downloads", count: int = 10) -> str:
     count = min(count, 50)  # maksimum 50
     try:
@@ -699,6 +788,12 @@ def file_controller(
                 max_results=min(int(params.get("max_results", 20)), 50),
             )
 
+        elif action == "duplicates":
+            return find_duplicate_files(
+                path=path,
+                max_files=int(params.get("max_files", 20000)),
+            )
+
         elif action == "largest":
             return get_largest_files(
                 path=path,
@@ -730,7 +825,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "list | create_file | create_folder | delete | move | copy | rename | read | write | find | largest | disk_usage | organize_desktop | info"
+                "description": "list | create_file | create_folder | delete | move | copy | rename | read | write | find | duplicates | largest | disk_usage | organize_desktop | info"
             },
             "path": {
                 "type": "STRING",
@@ -759,6 +854,10 @@ TOOL = {
             "count": {
                 "type": "INTEGER",
                 "description": "Number of results for largest"
+            },
+            "max_files": {
+                "type": "INTEGER",
+                "description": "Maximum files to inspect during duplicate scan (default 20000, capped at 50000)"
             }
         },
         "required": [
