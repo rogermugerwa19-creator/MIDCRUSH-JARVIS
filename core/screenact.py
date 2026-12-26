@@ -934,20 +934,26 @@ HOLDABLE = ("ctrl", "shift", "alt", "cmd", "win")
 def _hold_keys(keys) -> list:
     """Press and keep down the given modifier keys; returns what to release."""
     held = []
-    for raw in keys or ():
-        key = normalise_key(str(raw))
-        name = {"control": "ctrl", "command": "cmd", "option": "alt", "winleft": "win"}.get(key, key)
-        if name not in HOLDABLE:
-            continue
-        # "ctrl" is the platform's selection key: Command on macOS.
-        pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
-                "alt": "option" if _OS == "mac" else "alt",
-                "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
-        pyautogui.keyDown(pkey)
-        held.append(pkey)
-    if held:
-        time.sleep(0.05)
-    return held
+    try:
+        for raw in keys or ():
+            key = normalise_key(str(raw))
+            name = {"control": "ctrl", "command": "cmd", "option": "alt", "winleft": "win"}.get(key, key)
+            if name not in HOLDABLE:
+                continue
+            # "ctrl" is the platform's selection key: Command on macOS.
+            pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
+                    "alt": "option" if _OS == "mac" else "alt",
+                    "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
+            pyautogui.keyDown(pkey)
+            held.append(pkey)
+        if held:
+            time.sleep(0.05)
+        return held
+    except Exception:
+        # keyDown can fail part-way through a multi-modifier chord. Release
+        # everything already held before allowing the click to fail.
+        _release_keys(held)
+        raise
 
 
 def _release_keys(held: list) -> None:
