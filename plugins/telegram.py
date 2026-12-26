@@ -65,17 +65,21 @@ def _token() -> str:
 def _api(method: str, payload: dict | None = None):
     if method not in {"getMe", "getUpdates", "sendMessage"}:
         raise ValueError("Unsupported Telegram API method.")
-    response = requests.post(
-        f"{_API}/bot{_token()}/{method}",
-        json=payload or {},
-        timeout=(8, 25),
-    )
-    response.raise_for_status()
-    data = response.json()
-    if not data.get("ok"):
-        raise RuntimeError(str(data.get("description") or "Telegram API rejected the request."))
-    return data.get("result")
-
+    token = _token()
+    try:
+        response = requests.post(
+            f"{_API}/bot{token}/{method}",
+            json=payload or {},
+            timeout=(8, 25),
+        )
+        response.raise_for_status()
+        data = response.json()
+        if not data.get("ok"):
+            raise RuntimeError(str(data.get("description") or "Telegram API rejected the request."))
+        return data.get("result")
+    except Exception as exc:
+        # Telegram's token is part of the API URL; never echo it into JARVIS logs.
+        raise RuntimeError(str(exc).replace(token, "[redacted]")) from exc
 
 def _connect(settings: dict):
     token = str(settings.get("bot_token") or "").strip()
@@ -97,7 +101,8 @@ def _connect(settings: dict):
         bot = data.get("result") or {}
         return True, f"Connected to Telegram bot @{bot.get('username', 'unknown')}."
     except Exception as exc:
-        return False, f"Telegram connection failed: {exc}"
+        safe_error = str(exc).replace(token, "[redacted]") if token else str(exc)
+        return False, f"Telegram connection failed: {safe_error}"
 
 
 PLUGIN_SETTINGS["action"]["run"] = _connect
