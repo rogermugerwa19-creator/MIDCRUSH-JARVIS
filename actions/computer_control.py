@@ -1205,8 +1205,17 @@ def computer_control(
             )
 
         if action == "hotkey":
-            raw  = params.get("keys", "")
+            raw = params.get("keys", "")
             keys = [k.strip() for k in raw.split("+")] if isinstance(raw, str) else raw
+            if any(str(key).strip().lower() in {"enter", "return"} for key in keys):
+                focused_label = _focused_control_label()
+                if _requires_confirmation(focused_label):
+                    return _request_action_confirmation(
+                        title="Confirm desktop keyboard shortcut",
+                        detail="JERVIS wants to send an Enter shortcut while " + repr(focused_label) + " is focused. This may submit or send data.",
+                        run=lambda: _hotkey(*keys),
+                        player=player,
+                    )
             return _hotkey(*keys)
 
         if action == "press":
