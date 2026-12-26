@@ -345,7 +345,18 @@ def diagnostics(
             if view is not None:
                 lines.extend(_process_details(int(getattr(view, "pid", 0) or 0)))
                 if mode == "browser" or (mode == "full" and _is_browser_view(view)):
-                    lines.extend(_browser_bridge_report())
+                    try:
+                        from actions.browser_control import _detect_foreground_browser
+                        active_browser = _detect_foreground_browser()
+                    except Exception:
+                        active_browser = None
+                    if active_browser and active_browser != "chrome":
+                        lines.append(
+                            "Chrome DevTools bridge not used: the detected foreground browser is "
+                            + active_browser + ". No other browser was inspected."
+                        )
+                    elif mode == "browser" or "chrome" in str(getattr(view, "app", "")).lower():
+                        lines.extend(_browser_bridge_report())
         return "\n".join(lines)
     except Exception as exc:
         return outcome.failed(
