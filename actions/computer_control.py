@@ -1012,6 +1012,80 @@ def _safe_coordinate_click(x, y, button: str = "left", clicks: int = 1) -> str:
 
 
 
+
+def _requires_confirmation(label: str) -> bool:
+    words = {
+        "send", "publish", "delete", "remove", "pay", "purchase", "buy",
+        "transfer", "submit", "share", "upload", "confirm",
+    }
+    normal = " ".join(str(label or "").lower().replace("_", " ").replace("-", " ").split())
+    return bool(set(normal.split()) & words) or normal in {"post", "publish post"}
+
+
+def _request_action_confirmation(title: str, detail: str, run, player=None) -> str:
+    """Use the actual UI confirmation token for consequential desktop actions."""
+    try:
+        from core import confirm as confirm_gate
+        if confirm_gate.pending_title():
+            return outcome.failed(
+                "computer_control",
+                "Another confirmation is already pending. Resolve it before requesting another.",
+            )
+
+        def report(result: str) -> None:
+            say = getattr(player, "request_say", None) if player else None
+            if callable(say):
+                say(
+                    "The user approved a desktop action. It has finished with this result: "
+                    + str(result) + ". Tell the user accurately; do not overstate success."
+                )
+
+        return confirm_gate.request(
+            key="computer_control",
+            title=title,
+            detail=detail,
+            run=run,
+            report=report,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"Could not open the permission gate ({type(exc).__name__}: {exc}). Nothing was done.",
+        )
+
+
+def _coordinate_target_label(x, y) -> str:
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=1.2, allow_ocr=False)
+        px, py = int(x), int(y)
+        for element in getattr(view, "elements", []) or []:
+            rect = getattr(element, "rect", None)
+            if not rect or len(rect) != 4:
+                continue
+            left, top, width, height = (int(value) for value in rect)
+            if left <= px <= left + width and top <= py <= top + height:
+                label = _element_label(element)
+                if _requires_confirmation(label):
+                    return label
+    except Exception:
+        pass
+    return ""
+
+
+def _focused_control_label() -> str:
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=1.0, allow_ocr=False)
+        for element in getattr(view, "elements", []) or []:
+            if getattr(element, "focused", False):
+                return _element_label(element)
+    except Exception:
+        pass
+    return ""
+
+
+
 def computer_control(
     parameters: dict,
     response=None,
