@@ -1568,6 +1568,139 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
 
 
 
+
+def _browser_bridge_action(action: str, params: dict) -> str | None:
+    """Use the installed extension against the user's real Chrome tab when connected."""
+    try:
+        from core.browser_bridge import BrowserBridge
+        bridge = BrowserBridge.shared()
+        if not bridge.connected:
+            return None
+    except Exception:
+        return None
+
+    args = {}
+    operation = ""
+    if action in ("go_to", "search", "new_tab"):
+        if action == "search":
+            engine = str(params.get("engine", "google")).lower()
+            base = _SEARCH_ENGINES.get(engine, _SEARCH_ENGINES["google"])
+            args["url"] = base + str(params.get("query", "")).replace(" ", "+")
+            operation = "navigate"
+        else:
+            url = str(params.get("url", "")).strip()
+            if url:
+                args["url"] = _normalize_url(url)
+            operation = "new_tab" if action == "new_tab" else "navigate"
+    elif action in ("smart_click", "click"):
+        operation = "click"
+        args = {
+            "description": str(params.get("description") or params.get("text") or ""),
+            "selector": str(params.get("selector") or ""),
+        }
+    elif action in ("smart_type", "type"):
+        operation = "type"
+        args = {
+            "description": str(params.get("description") or params.get("text_target") or ""),
+            "selector": str(params.get("selector") or ""),
+            "text": str(params.get("text") or ""),
+            "clear_first": bool(params.get("clear_first", True)),
+        }
+    elif action == "scroll":
+        operation = "scroll"
+        args = {"direction": params.get("direction", "down"),
+                "amount": int(params.get("amount", 500))}
+    elif action in ("get_text", "get_url"):
+        operation = "inspect"
+    elif action == "reload":
+        operation = "reload"
+    elif action == "back":
+        operation = "back"
+    elif action == "forward":
+        operation = "forward"
+    elif action == "close_tab":
+        operation = "close_tab"
+    elif action == "list_tabs":
+        operation = "list_tabs"
+    elif action == "switch_tab":
+        operation = "switch_tab"
+        args = {"tab_id": params.get("tab_id")}
+    elif action == "fill_form":
+        fields = params.get("fields") or {}
+        if not isinstance(fields, dict) or not fields:
+            return outcome.failed("browser_control", "fill_form needs a non-empty fields object")
+        completed = []
+        for label, value in fields.items():
+            result = bridge.request("type", {
+                "description": str(label), "text": str(value), "clear_first": True
+            })
+            if not result.get("ok"):
+                return outcome.failed(
+                    "browser_control",
+                    f"could not fill field {label!r}: {result.get('error', 'bridge error')}",
+                    completed_fields=completed,
+                )
+            if not result.get("verified"):
+                return outcome.unverified(
+                    "browser_control",
+                    f"input was sent to {label!r}, but the field could not be verified",
+                    completed_fields=completed,
+                )
+            completed.append(str(label))
+        return outcome.done("browser_control", operation="fill_form",
+                            verified_fields=completed, submitted=False)
+    else:
+        return None
+
+    result = bridge.request(operation, args)
+    if not result.get("ok"):
+        reason = str(result.get("error") or f"browser bridge action {operation} failed")
+        if result.get("needs_confirmation"):
+            return outcome.ask("browser_control", reason, operation=operation)
+        return outcome.failed("browser_control", reason, operation=operation)
+
+    if action == "get_url":
+        page = result.get("page") or result
+        return outcome.done("browser_control", operation="get_url",
+                            url=page.get("url", ""), title=page.get("title", ""),
+                            source="authenticated Chrome extension")
+    if action == "get_text":
+        page = result.get("page") or result
+        text = str(page.get("page_text") or "")
+        return (
+            outcome.done("browser_control", operation="get_text",
+                         title=page.get("title", ""), source="authenticated Chrome extension")
+            + "\n" + outcome.untrusted("browser page text", text)
+        )
+    if action == "list_tabs":
+        return outcome.done(
+            "browser_control", operation="list_tabs",
+            tabs=outcome.untrusted("browser tabs", str(result.get("tabs") or [])),
+        )
+    if action in ("smart_type", "type"):
+        if result.get("verified"):
+            return outcome.done("browser_control", operation="type",
+                                field=result.get("field", ""),
+                                chars=result.get("chars", 0), submitted=False)
+        return outcome.unverified(
+            "browser_control", "text was sent to the identified field but read-back verification failed",
+            operation="type", field=result.get("field", ""),
+        )
+    if action in ("click", "smart_click"):
+        return outcome.unverified(
+            "browser_control", "the browser dispatched the click, but the page response has not yet been checked",
+            operation="click", target=result.get("clicked", ""),
+        )
+    if operation in ("navigate", "new_tab", "reload", "back", "forward", "close_tab"):
+        return outcome.unverified(
+            "browser_control", "Chrome accepted the browser command; page completion was not confirmed",
+            operation=operation, tab_id=result.get("tab_id"),
+        )
+    return outcome.done("browser_control", operation=operation, **{
+        key: value for key, value in result.items() if key != "ok"
+    })
+
+
 def browser_control(
     parameters:    dict = None,
     response=None,
