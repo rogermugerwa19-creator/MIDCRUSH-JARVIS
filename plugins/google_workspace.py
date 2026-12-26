@@ -51,9 +51,8 @@ PLUGIN = {
             "spreadsheet_id": {"type": "STRING", "description": "Google Sheets spreadsheet ID."},
             "range": {"type": "STRING", "description": "A1 range to read or update, e.g. Sheet1!A1:D20."},
             "values": {
-                "type": "ARRAY",
-                "description": "Two-dimensional array of cell values for a Sheets update. Values are written as literal text/numbers, not formulas.",
-                "items": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "type": "STRING",
+                "description": "JSON-encoded two-dimensional array of cell values for a Sheets update, e.g. [[\"Name\",\"Score\"],[\"Alex\",95]]. Values are written as literal text/numbers, not formulas.",
             },
         },
         "required": ["operation"],
@@ -330,7 +329,11 @@ def _sheets_write(parameters: dict) -> str:
 
     spreadsheet_id = str(parameters.get("spreadsheet_id") or "").strip()
     cell_range = str(parameters.get("range") or "").strip()
-    values = parameters.get("values")
+    raw_values = parameters.get("values")
+    try:
+        values = json.loads(raw_values) if isinstance(raw_values, str) else raw_values
+    except (TypeError, ValueError):
+        return "The Sheets values must be valid JSON containing a two-dimensional array."
     if not spreadsheet_id or not cell_range or not isinstance(values, list) or not values:
         return "Writing Sheets needs a spreadsheet ID, A1 range and a non-empty two-dimensional values array."
     if len(spreadsheet_id) > 200 or len(cell_range) > 200:
