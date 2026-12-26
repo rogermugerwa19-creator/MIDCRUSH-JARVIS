@@ -325,6 +325,43 @@ async function execute(command) {
   const tab = await activeTab();
   if (!tab.id || !/^https?:/i.test(tab.url || ""))
     return {ok: false, error: "This tab does not permit page scripting (browser-internal pages are protected)."};
+  if (operation === "press") {
+    const keyName = String(args.key || "Enter").toLowerCase();
+    const keyMap = {
+      enter: ["Enter", "Enter", 13], tab: ["Tab", "Tab", 9],
+      escape: ["Escape", "Escape", 27], esc: ["Escape", "Escape", 27],
+      backspace: ["Backspace", "Backspace", 8], delete: ["Delete", "Delete", 46],
+      space: [" ", "Space", 32], arrowup: ["ArrowUp", "ArrowUp", 38],
+      arrowdown: ["ArrowDown", "ArrowDown", 40], arrowleft: ["ArrowLeft", "ArrowLeft", 37],
+      arrowright: ["ArrowRight", "ArrowRight", 39], home: ["Home", "Home", 36],
+      end: ["End", "End", 35], pageup: ["PageUp", "PageUp", 33],
+      pagedown: ["PageDown", "PageDown", 34]
+    };
+    const mapped = keyMap[keyName];
+    if (!mapped) return {ok: false, error: "Unsupported key name: " + keyName};
+    if (keyName === "enter") {
+      const info = await chrome.scripting.executeScript({
+        target: {tabId: tab.id}, func: pageOperation, args: ["page_info", {}]
+      });
+      const page = info?.[0]?.result || {};
+      if (page.active_form_method === "post" && !args.confirmed) {
+        return {ok: false, needs_confirmation: true,
+          error: "Enter would submit a POST form. Ask the user before submitting it."};
+      }
+    }
+    await withDebugger(tab.id, async () => {
+      await cdp(tab.id, "Input.dispatchKeyEvent", {
+        type: "keyDown", key: mapped[0], code: mapped[1],
+        windowsVirtualKeyCode: mapped[2]
+      });
+      await cdp(tab.id, "Input.dispatchKeyEvent", {
+        type: "keyUp", key: mapped[0], code: mapped[1],
+        windowsVirtualKeyCode: mapped[2]
+      });
+    });
+    return {ok: true, key: keyName, input_delivered: true};
+  }
+
   if (operation === "debug") {
     debugEvents.set(tab.id, []);
     const inspection = await chrome.scripting.executeScript({
