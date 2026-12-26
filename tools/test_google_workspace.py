@@ -329,6 +329,43 @@ def test_youtube_latest_uploads_reads_uploads_playlist():
     assert "https://www.youtube.com/watch?v=video-123" in result
 
 
+
+class _DriveFiles:
+    def __init__(self):
+        self.list_args = None
+
+    def list(self, **kwargs):
+        self.list_args = kwargs
+        return _Request({"files": [{
+            "id": "file-1", "name": "Project notes",
+            "mimeType": "application/vnd.google-apps.document",
+            "modifiedTime": "2026-12-25T10:00:00Z",
+            "webViewLink": "https://drive.google.com/file/d/file-1",
+        }]})
+
+
+class _Drive:
+    def __init__(self):
+        self.files_api = _DriveFiles()
+
+    def files(self):
+        return self.files_api
+
+
+def test_drive_search_checks_name_and_indexed_content():
+    api = _Drive()
+    original = PLUGIN._service
+    PLUGIN._service = lambda name: api
+    try:
+        result = PLUGIN._drive_search("project notes")
+    finally:
+        PLUGIN._service = original
+    assert "Project notes" in result
+    query = api.files_api.list_args["q"]
+    assert "name contains 'project notes'" in query
+    assert "fullText contains 'project notes'" in query
+
+
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
@@ -343,6 +380,7 @@ if __name__ == "__main__":
         test_google_api_versions_are_correct,
         test_plugin_exposes_connect_button_and_read_only_scopes,
         test_youtube_latest_uploads_reads_uploads_playlist,
+        test_drive_search_checks_name_and_indexed_content,
     ]
     for test_fn in tests:
         test_fn()
