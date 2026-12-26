@@ -22,6 +22,13 @@ class KeyboardDispatchTests(unittest.TestCase):
             method = getattr(self.fake, name)
             method.reset_mock()
             method.side_effect = None
+        # LazyModule caches the real pyautogui module after first use. Patch
+        # that cache as well as sys.modules so this test can never send real
+        # keyboard input to the user's desktop.
+        proxy = screenact.pyautogui
+        previous = object.__getattribute__(proxy, "_module")
+        object.__setattr__(proxy, "_module", self.fake)
+        self.addCleanup(lambda: object.__setattr__(proxy, "_module", previous))
         patcher = patch.dict(sys.modules, {"pyautogui": self.fake})
         patcher.start()
         self.addCleanup(patcher.stop)
