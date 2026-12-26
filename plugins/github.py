@@ -6,6 +6,7 @@ create, edit, merge or delete anything.
 """
 from __future__ import annotations
 
+import base64
 import urllib.parse
 
 PLUGIN = {
@@ -14,7 +15,7 @@ PLUGIN = {
         "Read-only access to the user's GitHub repositories, issues and pull "
         "requests. Supports listing repositories, searching repository names, "
         "listing issues and pull requests, reading an individual issue or pull request, " 
-        "searching issues, and repository summaries. It cannot "
+        "searching issues, listing branches and recent commits, reading bounded repository text files, and repository summaries. It cannot "
         "write, merge, close or delete GitHub resources."
     ),
     "tier": "core",
@@ -23,7 +24,7 @@ PLUGIN = {
         "properties": {
             "operation": {
                 "type": "STRING",
-                "enum": ["list_repositories", "list_issues", "list_pull_requests", "repo_summary", "get_issue", "get_pull_request", "search_issues"],
+                "enum": ["list_repositories", "list_issues", "list_pull_requests", "repo_summary", "get_issue", "get_pull_request", "search_issues", "list_branches", "list_commits", "read_file"],
                 "description": "Read-only GitHub operation.",
             },
             "query": {"type": "STRING", "description": "Optional repository name/description filter."},
@@ -34,6 +35,8 @@ PLUGIN = {
                 "description": "Issue or pull-request state; defaults to open.",
             },
             "number": {"type": "INTEGER", "description": "Issue or pull-request number."},
+            "branch": {"type": "STRING", "description": "Branch name for commit listing or file reads."},
+            "path": {"type": "STRING", "description": "Repository-relative text file path for read_file."},
         },
         "required": ["operation"],
     },
@@ -231,6 +234,73 @@ def _repo_summary(owner: str, repo: str) -> str:
     )
 
 
+
+def _list_branches(owner: str, repo: str) -> str:
+    owner, repo = _repo_name(owner, repo)
+    rows = _request(
+        f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/branches",
+        {"per_page": 30},
+    )
+    if not rows:
+        return f"No branches were returned for {owner}/{repo}."
+    return f"Branches in {owner}/{repo}:\\n" + "\\n".join(
+        f"- {row.get('name')} | commit {(row.get('commit') or {}).get('sha', '')[:12]}"
+        for row in rows[:30]
+    )
+
+
+def _list_commits(owner: str, repo: str, branch: str) -> str:
+    owner, repo = _repo_name(owner, repo)
+    branch = str(branch or "").strip()
+    if not branch or len(branch) > 255 or any(ch in branch for ch in "\\r\\n\\x00"):
+        raise ValueError("Provide a valid branch name.")
+    rows = _request(
+        f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/commits",
+        {"sha": branch, "per_page": 20},
+    )
+    if not rows:
+        return f"No commits were returned for {owner}/{repo} on {branch}."
+    return f"Recent commits in {owner}/{repo} ({branch}):\\n" + "\\n".join(
+        f"- {(row.get('sha') or '')[:12]} | "
+        f"{((row.get('commit') or {}).get('message') or '').splitlines()[0][:180]} | "
+        f"{((row.get('commit') or {}).get('author') or {}).get('date', 'unknown')}"
+        for row in rows[:20]
+    )
+
+
+def _read_file(owner: str, repo: str, branch: str, path: str) -> str:
+    owner, repo = _repo_name(owner, repo)
+    branch = str(branch or "").strip()
+    path = str(path or "").replace("\\\\", "/").strip()
+    parts = path.split("/")
+    if (not branch or len(branch) > 255 or any(ch in branch for ch in "\\r\\n\\x00")
+            or not path or len(path) > 1024 or path.startswith("/")
+            or any(part in {"", ".", ".."} for part in parts)):
+        raise ValueError("Provide a branch and a safe repository-relative file path.")
+    encoded_path = "/".join(urllib.parse.quote(part, safe="") for part in parts)
+    item = _request(
+        f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/contents/{encoded_path}",
+        {"ref": branch},
+    )
+    if item.get("type") != "file":
+        raise ValueError("The requested repository path is not a single file.")
+    size = int(item.get("size") or 0)
+    if size > 128 * 1024:
+        raise ValueError("File is larger than the 128 KB safe inspection limit.")
+    encoded = item.get("content") or ""
+    if item.get("encoding") != "base64" or not encoded:
+        raise ValueError("GitHub did not return a supported text-file response.")
+    try:
+        content = base64.b64decode(encoded, validate=False).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("The requested file is not valid UTF-8 text.") from None
+    if "\\x00" in content:
+        raise ValueError("Binary files cannot be displayed in Workspace.")
+    return (f"File: {owner}/{repo}/{path} (branch {branch})\\n"
+            f"Showing up to 16,000 characters of {len(content)} total characters:\\n"
+            + content[:16000])
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     operation = str(parameters.get("operation") or "").strip()
     state = str(parameters.get("state") or "open").strip().lower()
@@ -252,6 +322,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         if operation == "search_issues":
             return _search_issues(parameters.get("owner"), parameters.get("repo"),
                                   parameters.get("query"), state)
+        if operation == "list_branches":
+            return _list_branches(parameters.get("owner"), parameters.get("repo"))
+        if operation == "list_commits":
+            return _list_commits(parameters.get("owner"), parameters.get("repo"), parameters.get("branch"))
+        if operation == "read_file":
+            return _read_file(parameters.get("owner"), parameters.get("repo"),
+                              parameters.get("branch"), parameters.get("path"))
         return "Unknown GitHub operation."
     except Exception as exc:
         return f"GitHub could not complete {operation}: {exc}"
