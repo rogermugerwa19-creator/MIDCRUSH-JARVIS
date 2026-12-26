@@ -643,6 +643,121 @@ class PluginManagerOverlay(QWidget):
         self._style_toggle(btn, new_val)
 
 
+
+class WorkspaceOverlay(QWidget):
+    """Dedicated task workspace for planning and carrying out multi-step work."""
+
+    def __init__(self, on_run=None, parent=None):
+        super().__init__(parent)
+        self._on_run = on_run
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            WorkspaceOverlay {{
+                background: rgba(0, 6, 10, 248);
+                border: 1px solid {C.BORDER_B};
+                border-radius: 4px;
+            }}
+            QTextEdit {{
+                background: rgba(2, 15, 22, 230);
+                color: {C.TEXT};
+                border: 1px solid {C.BORDER};
+                padding: 10px;
+                selection-background-color: {C.PRI};
+            }}
+            QComboBox {{
+                background: rgba(2, 15, 22, 230);
+                color: {C.TEXT};
+                border: 1px solid {C.BORDER};
+                padding: 7px;
+            }}
+        """)
+        self.setMinimumSize(680, 470)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 18, 22, 18)
+        lay.setSpacing(10)
+
+        title = QLabel("▦  JERVIS WORKSPACE")
+        title.setFont(hud_font(14, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(title)
+
+        intro = QLabel(
+            "Describe an outcome. JERVIS will break it into steps, use the tools "
+            "available to it, report progress, and ask before consequential actions."
+        )
+        intro.setWordWrap(True)
+        intro.setFont(hud_font(9))
+        intro.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        lay.addWidget(intro)
+
+        self._kind = QComboBox()
+        self._kind.addItems([
+            "General workspace task",
+            "Computer and desktop task",
+            "Browser and web task",
+            "Research and comparison",
+            "Files and documents",
+            "Coding and repository task",
+        ])
+        lay.addWidget(self._kind)
+
+        self._task = QTextEdit()
+        self._task.setPlaceholderText(
+            "What should JERVIS accomplish? Include the desired result and any limits..."
+        )
+        self._task.setAcceptRichText(False)
+        lay.addWidget(self._task, 1)
+
+        foot = QHBoxLayout()
+        note = QLabel("You stay in control: confirmations remain required for sensitive changes.")
+        note.setWordWrap(True)
+        note.setFont(hud_font(8))
+        note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        foot.addWidget(note, 1)
+
+        close = QPushButton("CLOSE")
+        close.setFixedHeight(34)
+        close.clicked.connect(self.hide)
+        close.setStyleSheet(
+            f"QPushButton {{ color: {C.TEXT_MED}; background: transparent; "
+            f"border: 1px solid {C.BORDER}; padding: 0 14px; }}"
+        )
+        foot.addWidget(close)
+
+        run = QPushButton("▶  START WORK")
+        run.setFixedHeight(34)
+        run.setDefault(True)
+        run.setStyleSheet(
+            f"QPushButton {{ color: #001014; background: {C.PRI}; "
+            f"border: 1px solid {C.PRI}; padding: 0 18px; font-weight: bold; }}"
+        )
+        run.clicked.connect(self._submit)
+        foot.addWidget(run)
+        lay.addLayout(foot)
+
+    def _submit(self):
+        task = self._task.toPlainText().strip()
+        if not task:
+            self._task.setFocus()
+            return
+        kind = self._kind.currentText()
+        instruction = (
+            "[JERVIS WORKSPACE TASK]\n"
+            f"Task category: {kind}\n"
+            "Work in a structured way: first identify the goal and constraints, "
+            "then make a concise plan, execute available steps with the relevant "
+            "JERVIS tools, verify outcomes, and report anything blocked. Do not "
+            "claim an action succeeded without checking. Ask for confirmation "
+            "before sending messages, deleting or overwriting data, making "
+            "purchases, publishing content, or changing account/security settings.\n"
+            f"User's requested outcome: {task}"
+        )
+        if callable(self._on_run):
+            self._on_run(instruction)
+            self._task.clear()
+            self.hide()
+
+
 class _HudOverlay(QWidget):
     """Base for the floating panels placed by hand over the HUD.
 
