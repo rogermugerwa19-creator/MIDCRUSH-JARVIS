@@ -291,6 +291,44 @@ def test_sheets_write_does_not_stack_confirmations():
         PLUGIN._service = original_service
 
 
+
+class _YouTubeChannels:
+    def list(self, **kwargs):
+        return _Request({"items": [{
+            "snippet": {"title": "Midcrush Movies", "customUrl": "@midcrush"},
+            "contentDetails": {"relatedPlaylists": {"uploads": "uploads-123"}},
+        }]})
+
+
+class _YouTubePlaylistItems:
+    def list(self, **kwargs):
+        assert kwargs["playlistId"] == "uploads-123"
+        return _Request({"items": [{
+            "snippet": {"title": "Latest upload", "publishedAt": "2026-12-25T12:00:00Z"},
+            "contentDetails": {"videoId": "video-123"},
+        }]})
+
+
+class _YouTube:
+    def channels(self):
+        return _YouTubeChannels()
+
+    def playlistItems(self):
+        return _YouTubePlaylistItems()
+
+
+def test_youtube_latest_uploads_reads_uploads_playlist():
+    original = PLUGIN._service
+    PLUGIN._service = lambda name: _YouTube()
+    try:
+        result = PLUGIN._youtube_latest_uploads()
+    finally:
+        PLUGIN._service = original
+    assert "Midcrush Movies" in result
+    assert "Latest upload" in result
+    assert "https://www.youtube.com/watch?v=video-123" in result
+
+
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
@@ -304,6 +342,7 @@ if __name__ == "__main__":
         test_draft_requires_complete_fields,
         test_google_api_versions_are_correct,
         test_plugin_exposes_connect_button_and_read_only_scopes,
+        test_youtube_latest_uploads_reads_uploads_playlist,
     ]
     for test_fn in tests:
         test_fn()
