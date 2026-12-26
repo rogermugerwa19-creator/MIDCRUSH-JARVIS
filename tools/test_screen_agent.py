@@ -72,6 +72,18 @@ class FindElementTests(unittest.TestCase):
         self.assertIsNone(found)
         self.assertIn("Several controls", error)
 
+    def test_weak_single_substring_is_not_selected(self):
+        current = view([element(0, "New")])
+        found, error, _ = screen_agent.find_element("New Post", current)
+        self.assertIsNone(found)
+        self.assertIn("closely enough", error)
+
+    def test_truncated_accessibility_label_is_accepted_when_strong_prefix(self):
+        current = view([element(0, "Docum")])
+        found, error, _ = screen_agent.find_element("Documents", current)
+        self.assertEqual(error, "")
+        self.assertEqual(found.label, "Docum")
+
     def test_disabled_controls_are_not_candidates(self):
         current = view([element(0, "Submit", enabled=False)])
         found, error, _ = screen_agent.find_element("Submit", current)
