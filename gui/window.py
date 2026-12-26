@@ -73,6 +73,7 @@ from gui.widgets import (
 )
 from gui.overlays import (
     AudioDeviceOverlay,
+    CompactAssistantWindow,
     ComputerCursorOverlay,
     ClipboardPanel,
     ConfirmBanner,
@@ -163,6 +164,10 @@ class MainWindow(QMainWindow):
         self.ptt_hold          = None   # callable: (held: bool) -> None — windowed chord
         self.wake_get_state    = None   # callable: () -> dict {enabled, awake, ready}
         self._muted            = False
+        self._compact_window = CompactAssistantWindow(self._assistant_name)
+        self._compact_window.expand_requested.connect(self._leave_compact_mode)
+        self._compact_window.mute_requested.connect(self._toggle_mute)
+        self._compact_window.interrupt_requested.connect(self._do_interrupt)
         self._current_file: str | None = None
         self._remote_overlay: RemoteKeyOverlay | None = None
         self._customize_overlay: CustomizeOverlay | None = None
@@ -2411,6 +2416,9 @@ class MainWindow(QMainWindow):
         b = dock.add_button(DockButton("chip", "MEMORY"))
         b.setToolTip("What the assistant remembers")
         b.clicked.connect(self._open_memory_panel)
+        b = dock.add_button(DockButton("expand", "MINI"))
+        b.setToolTip("Switch to the small desktop control window")
+        b.clicked.connect(self._toggle_compact_mode)
         self._fs_btn = dock.add_button(DockButton("expand", "SCREEN"))
         self._fs_btn.setToolTip("Fullscreen  [F11]")
         self._fs_btn.clicked.connect(self._toggle_fullscreen)
@@ -3218,6 +3226,8 @@ class MainWindow(QMainWindow):
             return
         self._muted = muted
         self.hud.muted = muted
+        if hasattr(self, "_compact_window"):
+            self._compact_window.set_muted(muted)
         self._style_mute_btn()
         if muted:
             self._apply_state("MUTED")
@@ -3246,6 +3256,37 @@ class MainWindow(QMainWindow):
         self.hud.speaking = (state == "SPEAKING")
         if hasattr(self, "_state_chip"):
             self._state_chip.set_state(state)
+        if hasattr(self, "_compact_window"):
+            self._compact_window.set_state(state)
+
+    def _toggle_compact_mode(self) -> None:
+        """Hide the large HUD and leave a small movable control window."""
+        if self._compact_window.isVisible():
+            self._leave_compact_mode()
+            return
+        self._compact_was_fullscreen = self.isFullScreen()
+        self._compact_window.set_state(getattr(self.hud, "state", "READY"))
+        self._compact_window.set_muted(self._muted)
+        screen = QApplication.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            self._compact_window.move(
+                area.right() - self._compact_window.width() - 18,
+                area.top() + 42,
+            )
+        self.hide()
+        self._compact_window.show()
+        self._compact_window.raise_()
+
+    def _leave_compact_mode(self) -> None:
+        """Restore the full HUD from the compact desktop control window."""
+        self._compact_window.hide()
+        if getattr(self, "_compact_was_fullscreen", False):
+            self.showFullScreen()
+        else:
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
 
     def _check_config(self) -> bool:
         d = _read_full_config()

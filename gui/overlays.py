@@ -2209,6 +2209,87 @@ class RemoteKeyOverlay(QWidget):
         self.closed.emit()
 
 
+class CompactAssistantWindow(QWidget):
+    """Small always-on-top control surface that leaves the desktop usable.
+
+    It is deliberately a separate top-level window: the full HUD can be hidden
+    while JARVIS continues running, so its large panels cannot cover the app
+    being controlled. The native title bar keeps the compact window movable.
+    """
+    expand_requested = pyqtSignal()
+    mute_requested = pyqtSignal()
+    interrupt_requested = pyqtSignal()
+
+    def __init__(self, assistant_name: str = "JARVIS"):
+        super().__init__(None, Qt.WindowType.Tool |
+                         Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowTitle(f"{assistant_name} — Compact")
+        self.setObjectName("CompactAssistantWindow")
+        self.setFixedSize(340, 124)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            QWidget#CompactAssistantWindow {{
+                background: #07121b;
+                color: {C.TEXT};
+                border: 1px solid {C.BORDER_B};
+            }}
+            QLabel {{ background: transparent; border: none; }}
+            QPushButton {{
+                color: {C.TEXT}; background: rgba(25, 55, 72, 210);
+                border: 1px solid {C.BORDER_B}; padding: 5px 9px;
+                min-height: 24px;
+            }}
+            QPushButton:hover {{
+                color: {C.PRI}; border-color: {C.PRI};
+            }}
+        """)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 8, 12, 10)
+        layout.setSpacing(7)
+
+        header = QHBoxLayout()
+        self._name = QLabel(f"◈  {assistant_name.upper()}")
+        self._name.setFont(hud_font(10, QFont.Weight.Bold))
+        self._name.setStyleSheet(f"color: {C.PRI};")
+        header.addWidget(self._name)
+        header.addStretch(1)
+        self._expand = QPushButton("EXPAND")
+        self._expand.setFont(hud_font(8, QFont.Weight.Bold))
+        self._expand.clicked.connect(self.expand_requested.emit)
+        header.addWidget(self._expand)
+        layout.addLayout(header)
+
+        self._state = QLabel("READY")
+        self._state.setFont(hud_font(9, QFont.Weight.DemiBold))
+        self._state.setStyleSheet(f"color: {C.TEXT};")
+        layout.addWidget(self._state)
+
+        controls = QHBoxLayout()
+        self._mute = QPushButton("MIC ON")
+        self._mute.setFont(hud_font(8, QFont.Weight.Bold))
+        self._mute.clicked.connect(self.mute_requested.emit)
+        controls.addWidget(self._mute)
+        self._stop = QPushButton("INTERRUPT")
+        self._stop.setFont(hud_font(8, QFont.Weight.Bold))
+        self._stop.clicked.connect(self.interrupt_requested.emit)
+        controls.addWidget(self._stop)
+        layout.addLayout(controls)
+
+    def set_state(self, state: str) -> None:
+        state = str(state or "READY").strip().upper()
+        self._state.setText(state.replace("_", " "))
+
+    def set_muted(self, muted: bool) -> None:
+        self._mute.setText("MIC MUTED" if muted else "MIC ON")
+
+    def closeEvent(self, event) -> None:
+        # Closing the compact surface restores the full HUD instead of exiting
+        # the assistant while its main window is hidden.
+        event.ignore()
+        self.hide()
+        self.expand_requested.emit()
+
+
 class ComputerCursorOverlay(QWidget):
     """Visible, click-through pointer shown while JERVIS operates the desktop.
 

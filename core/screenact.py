@@ -285,9 +285,8 @@ def _on_screen(x: int, y: int) -> bool:
 # the HUD is shown exactly the words it is looking for. So these two checks run
 # before input is delivered, on every platform, and refuse rather than warn.
 # ---------------------------------------------------------------------------
-SELF_POINT = ("that spot is on the assistant's own window, which you cannot click, move or "
-              "minimise; reach what is under it another way (the file manager's folder, or "
-              "focus/open the program you need)")
+SELF_POINT = ("that spot is on the assistant's own window, which you cannot click or "
+              "type into; move the compact window or focus the program you need")
 SELF_FOCUS = ("the assistant's own window has the keyboard, so keys would go to "
               "the assistant; bring the program the task is in to the front "
               "first")
@@ -325,7 +324,10 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
-        if _lands_on_self(target.x, target.y):
+        # Hover only moves the pointer; it does not deliver a click or key.
+        # Allow harmless movement over JARVIS so the real cursor can be
+        # demonstrated while the compact control window remains visible.
+        if _lands_on_self(target.x, target.y) and action != "hover":
             return None, _fail(action, SELF_POINT, origin=target.origin,
                                target=target.label, point=(target.x, target.y))
         return target, None
