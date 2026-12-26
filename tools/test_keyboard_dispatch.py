@@ -26,7 +26,7 @@ class KeyboardDispatchTests(unittest.TestCase):
             self.assertEqual(screenact.normalise_key("return"), "enter")
             self.assertEqual(screenact.normalise_key("escape"), "esc")
             self.assertEqual(screenact.normalise_key("ctrl"), "ctrl")
-            self.assertEqual(screenact.normalise_key("page down"), "page down")
+            self.assertEqual(screenact.normalise_key("pgdn"), "pagedown")
 
     def test_windows_chord_is_not_sent_twice_after_native_delivery(self):
         with patch.object(screenact, "available", return_value=(True, "")), patch.object(
