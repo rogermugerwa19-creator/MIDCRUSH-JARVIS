@@ -87,7 +87,14 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                     "whatsapp_control",
                     "a recipient and a non-empty message are required",
                 )
-            sent, detail = transport.send_message_to(receiver, message, confirmed=bool(params.get('confirmed', False)))
+            if not bool(params.get("confirmed", False)):
+                return outcome.ask(
+                    "whatsapp_send",
+                    f"May I send this exact message to {receiver!r}: {message!r}?",
+                    recipient=receiver,
+                    message=message,
+                )
+            sent, detail = transport.send_message_to(receiver, message, confirmed=True)
             if sent is True:
                 return outcome.done(
                     "whatsapp_control",
