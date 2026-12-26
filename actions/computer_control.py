@@ -898,7 +898,7 @@ TOOL = {
                     "or Notepad. Use when JARVIS itself has focus or the target app "
                     "is behind another window."
                 )
-            }
+            },
             "type": {
                 "type": "STRING",
                 "description": "Data type for random_data"
