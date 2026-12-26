@@ -81,6 +81,7 @@ from gui.overlays import (
     PluginSettingsOverlay,
     RemoteKeyOverlay,
     SetupOverlay,
+    PointerOverlay,
 )
 from gui.providers_panel import (
     ProvidersOverlay,
