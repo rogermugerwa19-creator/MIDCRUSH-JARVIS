@@ -54,13 +54,13 @@ class FindElementTests(unittest.TestCase):
             element(1, "Posts"),
         ])
         found, error, _ = screen_agent.find_element("New Post", current)
-        self.assertIsNone(error)
+        self.assertEqual(error, "")
         self.assertEqual(found.label, "New Post")
 
     def test_unique_partial_match_is_selected(self):
         current = view([element(0, "Search")])
         found, error, _ = screen_agent.find_element("search bar", current)
-        self.assertIsNone(error)
+        self.assertEqual(error, "")
         self.assertEqual(found.label, "Search")
 
     def test_duplicate_exact_matches_are_not_guessed(self):
@@ -86,7 +86,7 @@ class FindElementTests(unittest.TestCase):
         found, error, _ = screen_agent.find_element(
             "Search", current, roles=(screenview.ROLE_EDIT,)
         )
-        self.assertIsNone(error)
+        self.assertEqual(error, "")
         self.assertEqual(found.role, screenview.ROLE_EDIT)
 
     def test_empty_description_is_rejected(self):
