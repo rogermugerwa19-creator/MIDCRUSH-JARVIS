@@ -4,8 +4,13 @@ These tests use synthetic accessibility elements only. They never move the
 mouse, type into a real application, take screenshots, or contact Gemini.
 Run with: python tools/test_screen_agent.py
 """
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from core import screen_agent, screenview
 
