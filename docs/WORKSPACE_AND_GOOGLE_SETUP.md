@@ -51,9 +51,9 @@ JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windo
 
 - Gmail: search messages and create drafts. Sending is available only after JARVIS displays the exact recipient, subject and body on its HUD and the user presses CONFIRM. CANCEL leaves the message unsent.
 - Calendar: read upcoming events.
-- Drive: search files by name and view file metadata.
+- Drive: search file names and indexed file content, and view file metadata.
 - Sheets: read specified ranges and update a bounded cell range only after JARVIS displays the spreadsheet ID, A1 range and exact values on its HUD and the user presses CONFIRM. Updates use RAW input so cell contents are not executed as formulas. CANCEL leaves the sheet unchanged.
-- YouTube: read the signed-in channel's basic statistics.
+- YouTube: read channel title, custom URL, description and statistics, and list the latest uploads from the channel's uploads playlist.
 
 Some Google APIs must be enabled in the Cloud project before their corresponding operation will work. Google's consent screen may also show an unverified-app warning for a personal project; proceed only if you created that OAuth client and recognise the requested permissions.
 
@@ -71,7 +71,7 @@ The token is encrypted with Windows DPAPI for the current Windows account. It is
 
 ## Current integration status
 
-- Google Workspace: Gmail search/drafts, Calendar read, Drive metadata search, Sheets read, and YouTube channel statistics.
+- Google Workspace: Gmail search/drafts/approval-gated sending, Calendar upcoming events, Drive name and indexed-content search, Sheets range read/approval-gated updates, YouTube channel details/statistics/latest uploads.
 - GitHub: read-only repository, issue and pull-request access.
 - WhatsApp Personal: QR-linked WhatsApp Web driver; outgoing messages require the separate send-message confirmation.
 - Telegram: bot identity, bot updates and confirmation-gated bot messages.
@@ -91,7 +91,7 @@ This connector uses WhatsApp Web in a separate JARVIS-controlled browser profile
 
 JARVIS keeps this browser profile separately under `%LOCALAPPDATA%\MIDCRUSH-JARVIS\whatsapp_personal_profile`. Your normal Chrome profile is not modified.
 
-When sending a WhatsApp message, JARVIS must show the exact recipient and message on its confirmation panel first. The driver searches for one exact contact, checks the conversation header, and verifies that the outgoing message appears. If the recipient is ambiguous or the screen cannot be verified, it refuses to send. It does not fall back to blind keyboard typing.
+The dedicated Playwright sender does not depend on optional PyAutoGUI. When sending a WhatsApp message, JARVIS must show the exact recipient and message on its confirmation panel first. The driver searches for one exact contact, checks the conversation header, and verifies that the outgoing message appears. If the recipient is ambiguous or the screen cannot be verified, it refuses to send. It does not fall back to blind keyboard typing.
 
 ## Connect Telegram (bot integration)
 
