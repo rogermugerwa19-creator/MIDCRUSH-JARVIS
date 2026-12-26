@@ -1,0 +1,121 @@
+"""Regression tests for the accessibility-first screen agent.
+
+These tests use synthetic accessibility elements only. They never move the
+mouse, type into a real application, take screenshots, or contact Gemini.
+Run with: python tools/test_screen_agent.py
+"""
+import unittest
+from unittest.mock import patch
+
+from core import screen_agent, screenview
+
+
+def element(eid, name, role=screenview.ROLE_BUTTON, enabled=True, protected=False):
+    return screenview.Element(
+        eid=eid,
+        role=role,
+        name=name,
+        value="",
+        left=20 + eid * 10,
+        top=30,
+        width=120,
+        height=32,
+        enabled=enabled,
+        protected=protected,
+    )
+
+
+def view(elements):
+    return screenview.View(
+        os_name="windows",
+        source="uia",
+        degraded=False,
+        app="test-app",
+        title="Test Window",
+        pid=123,
+        bounds=(0, 0, 1920, 1080),
+        window_rect=(0, 0, 900, 700),
+        elements=elements,
+        windows=[("test-app", "Test Window")],
+        digest="before",
+        stable_digest="stable",
+    )
+
+
+class FindElementTests(unittest.TestCase):
+    def test_unique_exact_match_is_selected(self):
+        current = view([
+            element(0, "New Post"),
+            element(1, "Posts"),
+        ])
+        found, error, _ = screen_agent.find_element("New Post", current)
+        self.assertIsNone(error)
+        self.assertEqual(found.label, "New Post")
+
+    def test_unique_partial_match_is_selected(self):
+        current = view([element(0, "Search")])
+        found, error, _ = screen_agent.find_element("search bar", current)
+        self.assertIsNone(error)
+        self.assertEqual(found.label, "Search")
+
+    def test_duplicate_exact_matches_are_not_guessed(self):
+        current = view([
+            element(0, "New Post"),
+            element(1, "New Post"),
+        ])
+        found, error, _ = screen_agent.find_element("New Post", current)
+        self.assertIsNone(found)
+        self.assertIn("Several controls", error)
+
+    def test_disabled_controls_are_not_candidates(self):
+        current = view([element(0, "Submit", enabled=False)])
+        found, error, _ = screen_agent.find_element("Submit", current)
+        self.assertIsNone(found)
+        self.assertIn("No matching", error)
+
+    def test_role_filter_restricts_to_text_fields(self):
+        current = view([
+            element(0, "Search", role=screenview.ROLE_BUTTON),
+            element(1, "Search", role=screenview.ROLE_EDIT),
+        ])
+        found, error, _ = screen_agent.find_element(
+            "Search", current, roles=(screenview.ROLE_EDIT,)
+        )
+        self.assertIsNone(error)
+        self.assertEqual(found.role, screenview.ROLE_EDIT)
+
+    def test_empty_description_is_rejected(self):
+        current = view([element(0, "Search")])
+        found, error, _ = screen_agent.find_element("  ", current)
+        self.assertIsNone(found)
+        self.assertIn("No element description", error)
+
+
+class ActionSafetyTests(unittest.TestCase):
+    def test_ambiguous_click_asks_instead_of_choosing(self):
+        current = view([
+            element(0, "Delete"),
+            element(1, "Delete"),
+        ])
+        with patch.object(
+            screen_agent, "find_target",
+            return_value=(None, current, "", "Several controls match 'Delete'. Ask which one."),
+        ):
+            result = screen_agent.screen_click("Delete")
+        self.assertIn("status=ask", result)
+        self.assertIn("NOTHING was done", result)
+
+    def test_screen_type_never_uses_vision_fallback(self):
+        current = view([])
+        with patch.object(
+            screen_agent, "find_target",
+            return_value=(None, current, "", "No accessible text field matched."),
+        ) as find:
+            result = screen_agent.screen_type("Password", "example")
+        self.assertFalse(find.call_args.kwargs["allow_vision"])
+        self.assertIn("status=failed", result)
+        self.assertIn("NOT happen", result)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
