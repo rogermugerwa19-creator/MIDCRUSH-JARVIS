@@ -78,6 +78,7 @@ from gui.overlays import (
     CustomizeOverlay,
     MemoryOverlay,
     PluginManagerOverlay,
+    WorkspaceOverlay,
     PluginSettingsOverlay,
     RemoteKeyOverlay,
     SetupOverlay,
@@ -149,6 +150,7 @@ class MainWindow(QMainWindow):
         )
 
         self.on_text_command   = None
+        self._workspace_history = []
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
         self.on_voice_change   = None   # callable: () -> None — rebuild session with new voice
@@ -2404,6 +2406,9 @@ class MainWindow(QMainWindow):
         b = dock.add_button(DockButton("look", "LOOK"))
         b.setToolTip("Appearance — colour, centre, panels, motion")
         b.clicked.connect(self._open_appearance)
+        b = dock.add_button(DockButton("briefcase", "WORKSPACE"))
+        b.setToolTip("Multi-step tasks using PC, browser, files and integrations")
+        b.clicked.connect(self._open_workspace)
         b = dock.add_button(DockButton("plug", "PLUGINS HUB"))
         b.setToolTip("All integrations, installed plugins and settings")
         b.clicked.connect(self._open_plugin_manager)
@@ -3142,6 +3147,34 @@ class MainWindow(QMainWindow):
             resolve(bool(accepted))
         except Exception as e:
             self._log.append_log(f"ERR: Confirmation failed — {e}")
+
+    def _open_workspace(self):
+        ov = WorkspaceOverlay(history=self._workspace_history, parent=self.centralWidget())
+        ov.task_submitted.connect(self._submit_workspace_task)
+        self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
+        self._workspace_overlay = ov
+
+    def _submit_workspace_task(self, mode: str, task: str):
+        prompt = (
+            "WORKSPACE MODE — " + mode + "\n"
+            "Act as my Windows desktop workspace agent. First make a concise plan, "
+            "then carry out the task using available browser, screen, computer, file "
+            "and enabled plugin tools. Work step by step; inspect the actual result "
+            "after each important action; do not claim success without verification. "
+            "If a required tool or integration is missing, say so and offer the next "
+            "safe step. Ask me before sending messages, deleting or overwriting files, "
+            "making purchases, submitting consequential forms, or changing important "
+            "system settings. Never bypass existing approval prompts.\n\n"
+            "USER TASK:\n" + task
+        )
+        stamp = time.strftime("%H:%M")
+        self._workspace_history.append(f"[{stamp}] [{mode}] {task[:180]}")
+        self._workspace_history = self._workspace_history[-8:]
+        self._log.append_log(f"WORKSPACE: {mode} task submitted — {task[:160]}")
+        if not self.on_text_command:
+            self._log.append_log("WORKSPACE: JARVIS session is not ready to receive tasks.")
+            return
+        threading.Thread(target=self.on_text_command, args=(prompt,), daemon=True).start()
 
     def _open_plugin_manager(self):
         plugins = self.get_plugins() if self.get_plugins else []
