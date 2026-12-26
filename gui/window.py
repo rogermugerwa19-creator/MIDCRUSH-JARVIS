@@ -175,11 +175,11 @@ class MainWindow(QMainWindow):
             ),
             "Repositories": (
                 "Work across connected repository hosts. Identify the provider, workspace or namespace, and exact repository. "
-                "Inspect project summaries, issues and pull/merge requests before proposing changes. GitHub, GitLab, Bitbucket, Azure DevOps and "
+                "Inspect project summaries, issues and pull/merge requests before proposing changes. GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo/Gitea and "
                 "Supabase project inspection are read-only; never claim to commit, push, create issues, comment, merge or delete."
             ),
             "Connected apps": (
-                "Coordinate connected Google Workspace, messaging, notes, repository tools, Azure DevOps and Supabase project inspection. Check which accounts are "
+                "Coordinate connected Google Workspace, messaging, notes, repository tools, Azure DevOps, Forgejo/Gitea and Supabase project inspection. Check which accounts are "
                 "actually connected before relying on them. Prepare drafts or previews first and use existing confirmation "
                 "prompts for sending or changing remote data."
             ),
@@ -3239,7 +3239,7 @@ class MainWindow(QMainWindow):
             "fails, stop and explain the blocker rather than repeating blindly. "
             "Keep the user informed of meaningful progress and finish with a concise "
             "completed / not completed / needs user input summary. "
-            "For repository work, identify the host (GitHub, GitLab, Bitbucket or Supabase), owner/workspace and repository " 
+            "For repository work, identify the host (GitHub, GitLab, Bitbucket, Azure DevOps, Forgejo/Gitea or Supabase), owner/workspace and repository " 
             "before reading project data. Current repository connectors are read-only; provide a proposed patch or " 
             "change plan instead of claiming a remote write was performed. "
             "Ask before sending messages, deleting or overwriting files, making "
