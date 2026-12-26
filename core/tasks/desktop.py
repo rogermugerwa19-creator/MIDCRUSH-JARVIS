@@ -134,6 +134,23 @@ def workspace_tasks(limit: int = 10, player=None) -> list[dict]:
             if task.get("origin") == "workspace"]
 
 
+def control_workspace_task(task_id: str, action: str, player=None) -> bool:
+    """Control one explicitly selected Workspace research task by ID."""
+    tid = str(task_id or "").strip()
+    action = str(action or "").strip().lower()
+    if not tid or action not in {"pause", "resume", "cancel"}:
+        return False
+    eng = ensure(player)
+    task = eng.get(tid)
+    if not task or task.get("origin") != "workspace":
+        return False
+    if action == "pause":
+        return bool(eng.pause(tid))
+    if action == "resume":
+        return bool(eng.resume(tid))
+    return bool(eng.cancel(tid))
+
+
 def cancel_latest_workspace_task(player=None) -> str | None:
     """Request cancellation of the newest active Workspace research task."""
     active = {"queued", "scheduled", "running", "waiting_quota"}
