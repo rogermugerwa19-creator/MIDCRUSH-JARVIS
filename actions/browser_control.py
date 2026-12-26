@@ -1606,6 +1606,10 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
             "text": str(params.get("text") or ""),
             "clear_first": bool(params.get("clear_first", True)),
         }
+    elif action == "press":
+        operation = "press"
+        args = {"key": params.get("key", "Enter"),
+                "confirmed": bool(params.get("confirmed", False))}
     elif action == "scroll":
         operation = "scroll"
         args = {"direction": params.get("direction", "down"),
@@ -1991,6 +1995,10 @@ TOOL = {
             "path": {
                 "type": "STRING",
                 "description": "Save path for screenshot"
+            },
+            "confirmed": {
+                "type": "BOOLEAN",
+                "description": "For Enter on a POST form, true only after the user explicitly approved the submission"
             },
             "tab_id": {
                 "type": "INTEGER",
