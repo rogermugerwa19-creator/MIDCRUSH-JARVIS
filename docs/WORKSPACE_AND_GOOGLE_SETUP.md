@@ -155,4 +155,16 @@ You may connect either provider or both. Tokens are stored with Windows DPAPI an
 
 ## Repository-aware Workspace scopes
 
-Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab and Bitbucket connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
+Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab, Bitbucket and Supabase connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
+
+
+## Connect Supabase (read-only project inspection)
+
+The Supabase connector uses the Supabase Management API. It can list accessible projects, inspect basic project metadata, and list database branches. It deliberately does **not** read database rows, execute SQL, retrieve API keys or secrets, inspect billing, deploy functions, or change project settings.
+
+1. Open https://supabase.com/dashboard/account/tokens.
+2. Create a scoped personal access token with **Projects (account-wide) → Read only** for project listing, and **Project settings → Read only** for project metadata. To list database branches, also grant **Development branches → Read only** and/or **Production branches → Read only**, as applicable.
+3. Open JARVIS → **PLUGINS HUB → PLUGIN SETTINGS → Supabase account (read-only)**.
+4. Paste the token and select **CONNECT / TEST SUPABASE**.
+
+The token is protected with Windows DPAPI and is not stored in the repository or plaintext plugin settings. Use `list_projects` to discover project references, `get_project` with a project ref to inspect metadata, and `list_branches` to inspect branch names and statuses. Prefer a scoped token over a legacy full-access token.
