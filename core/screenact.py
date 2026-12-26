@@ -764,8 +764,13 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         try:
             steps = max(4, int(max(0.1, duration) / 0.03))
             for i in range(1, steps + 1):
-                pyautogui.moveTo(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps,
-                                 duration=0)
+                move_x = int(round(a.x + (b.x - a.x) * i / steps))
+                move_y = int(round(a.y + (b.y - a.y) * i / steps))
+                pyautogui.moveTo(move_x, move_y, duration=0)
+                # Keep the overlay following the drag without flooding Qt's
+                # event queue: publish at most about eight intermediate points.
+                if i == steps or i % max(1, steps // 8) == 0:
+                    _pointer_feedback("target", move_x, move_y, b.label or a.label)
                 time.sleep(max(0.1, duration) / steps)
             pyautogui.moveTo(b.x, b.y, duration=0)
             time.sleep(DRAG_HOLD_S)
