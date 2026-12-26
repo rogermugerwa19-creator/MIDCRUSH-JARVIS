@@ -513,6 +513,7 @@ def _focus_window(title: str) -> str:
                 "computer_control",
                 operation="focus_window",
                 target=actual_title,
+                detail=f"Focused and verified window: {actual_title}",
                 verification="GetForegroundWindow read-back",
             )
         except Exception as e:
