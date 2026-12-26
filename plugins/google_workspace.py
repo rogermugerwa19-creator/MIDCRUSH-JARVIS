@@ -21,6 +21,7 @@ _SCOPES = [
     "https://www.googleapis.com/auth/drive.metadata.readonly",
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/tasks",
 ]
 
 PLUGIN = {
@@ -41,6 +42,7 @@ PLUGIN = {
                 "enum": [
                     "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
                     "drive_search", "sheets_read", "sheets_write", "youtube_channel", "youtube_latest_uploads",
+                    "tasks_list", "tasks_create", "tasks_complete",
                 ],
                 "description": "Google Workspace operation to perform.",
             },
@@ -50,6 +52,11 @@ PLUGIN = {
             "body": {"type": "STRING", "description": "Body for a Gmail draft or message."},
             "spreadsheet_id": {"type": "STRING", "description": "Google Sheets spreadsheet ID."},
             "range": {"type": "STRING", "description": "A1 range to read or update, e.g. Sheet1!A1:D20."},
+            "task_id": {"type": "STRING", "description": "Google Tasks task ID to complete."},
+            "task_title": {"type": "STRING", "description": "Title of a task to create."},
+            "task_notes": {"type": "STRING", "description": "Optional notes for a task."},
+            "task_due": {"type": "STRING", "description": "Optional task due date in RFC3339 format."},
+            "task_list_id": {"type": "STRING", "description": "Optional Google Tasks list ID; defaults to the user's default task list."},
             "values": {
                 "type": "STRING",
                 "description": "JSON-encoded two-dimensional array of cell values for a Sheets update, e.g. [[\"Name\",\"Score\"],[\"Alex\",95]]. Values are written as literal text/numbers, not formulas.",
@@ -178,7 +185,7 @@ PLUGIN_SETTINGS["action"]["run"] = _connect
 def _service(name: str):
     from googleapiclient.discovery import build
     versions = {"gmail": "v1", "calendar": "v3", "drive": "v3",
-                "sheets": "v4", "youtube": "v3"}
+                "sheets": "v4", "youtube": "v3", "tasks": "v1"}
     if name not in versions:
         raise ValueError("Unsupported Google API service.")
     return build(name, versions[name], credentials=_load_credentials(), cache_discovery=False)
@@ -451,6 +458,79 @@ def _youtube_latest_uploads() -> str:
     return f"Latest YouTube uploads for {channel.get('snippet', {}).get('title', 'channel')}:\n" + "\n".join(lines)
 
 
+
+
+def _tasks_list(parameters: dict) -> str:
+    api = _service("tasks")
+    list_id = str(parameters.get("task_list_id") or "@default").strip()
+    result = api.tasks().list(
+        tasklist=list_id, maxResults=50, showCompleted=True,
+        showHidden=False,
+    ).execute()
+    tasks = result.get("items", [])
+    if not tasks:
+        return "Google Tasks has no tasks in the selected list."
+    lines = []
+    for task in tasks:
+        status = "completed" if task.get("status") == "completed" else "needs action"
+        due = task.get("due", "")
+        lines.append(
+            f"- [{status}] {task.get('title', '(untitled)')}"
+            f"{' | due ' + due if due else ''}"
+            f"{' | ' + task.get('notes', '')[:180] if task.get('notes') else ''}"
+            f" | task_id={task.get('id', '')}"
+        )
+    return "Google Tasks (up to 50):\n" + "\n".join(lines)
+
+
+def _tasks_create(parameters: dict) -> str:
+    from core import confirm
+    title = str(parameters.get("task_title") or "").strip()
+    notes = str(parameters.get("task_notes") or "").strip()
+    due = str(parameters.get("task_due") or "").strip()
+    list_id = str(parameters.get("task_list_id") or "@default").strip()
+    if not title or len(title) > 500 or len(notes) > 8000:
+        return "A Google Task needs a title of 1–500 characters; notes must be 8,000 characters or fewer."
+    if due and (len(due) < 10 or due[4:5] != "-" or due[7:8] != "-"):
+        return "The due date must use an RFC3339 date/time, for example 2026-12-31T00:00:00.000Z."
+    pending = confirm.pending_title()
+    if pending:
+        return f"Another action is already awaiting confirmation ({pending}). Finish or cancel it first."
+    body = {"title": title}
+    if notes:
+        body["notes"] = notes
+    if due:
+        body["due"] = due
+    def _perform():
+        task = _service("tasks").tasks().insert(tasklist=list_id, body=body).execute()
+        return f"Created Google Task: {task.get('title', title)} (ID: {task.get('id', 'not returned')})."
+    return confirm.request(
+        key="google-tasks-create", title="Create Google Task",
+        detail=f"Task list: {list_id}\nTitle: {title}\nNotes: {notes or '(none)'}\nDue: {due or '(not set)'}\n\nPress CONFIRM to create this task, or CANCEL.",
+        run=_perform,
+    )
+
+
+def _tasks_complete(parameters: dict) -> str:
+    from core import confirm
+    task_id = str(parameters.get("task_id") or "").strip()
+    list_id = str(parameters.get("task_list_id") or "@default").strip()
+    if not task_id or len(task_id) > 512:
+        return "A valid Google Tasks task_id is required. List tasks first to obtain its ID."
+    pending = confirm.pending_title()
+    if pending:
+        return f"Another action is already awaiting confirmation ({pending}). Finish or cancel it first."
+    def _perform():
+        task = _service("tasks").tasks().patch(
+            tasklist=list_id, task=task_id, body={"status": "completed"}
+        ).execute()
+        return f"Marked Google Task '{task.get('title', task_id)}' as completed."
+    return confirm.request(
+        key="google-tasks-complete", title="Complete Google Task",
+        detail=f"Task list: {list_id}\nTask ID: {task_id}\nPress CONFIRM to mark it completed, or CANCEL.",
+        run=_perform,
+    )
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     operation = str(parameters.get("operation") or "").strip()
     try:
@@ -472,6 +552,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _youtube_channel()
         if operation == "youtube_latest_uploads":
             return _youtube_latest_uploads()
+        if operation == "tasks_list":
+            return _tasks_list(parameters)
+        if operation == "tasks_create":
+            return _tasks_create(parameters)
+        if operation == "tasks_complete":
+            return _tasks_complete(parameters)
         return "Unknown Google Workspace operation."
     except Exception as exc:
         return f"Google Workspace could not complete {operation}: {exc}"
