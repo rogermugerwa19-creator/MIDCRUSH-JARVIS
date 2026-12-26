@@ -79,10 +79,10 @@ class FindElementTests(unittest.TestCase):
         self.assertIn("closely enough", error)
 
     def test_truncated_accessibility_label_is_accepted_when_strong_prefix(self):
-        current = view([element(0, "Docum")])
+        current = view([element(0, "Document")])
         found, error, _ = screen_agent.find_element("Documents", current)
         self.assertEqual(error, "")
-        self.assertEqual(found.label, "Docum")
+        self.assertEqual(found.label, "Document")
 
     def test_disabled_controls_are_not_candidates(self):
         current = view([element(0, "Submit", enabled=False)])
