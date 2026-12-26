@@ -89,9 +89,50 @@ def test_connector_is_get_only_and_token_field_is_secure():
     assert "requests.delete" not in source
 
 
+def test_connect_validates_token_before_persisting():
+    import sys
+    import types
+    saved = []
+    requests = types.ModuleType("requests")
+    class Response:
+        status_code = 200
+        def json(self):
+            return {"count": 1, "value": [{"name": "Project"}]}
+        def raise_for_status(self):
+            return None
+    calls = []
+    requests.get = lambda url, **kwargs: (calls.append((url, kwargs)) or Response())
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda _name: None
+    secure.save_secret = lambda name, value: saved.append((name, value))
+    old_requests = sys.modules.get("requests")
+    old_secure = sys.modules.get("plugins._secure_store")
+    sys.modules["requests"] = requests
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        ok, message = PLUGIN._connect({
+            "organization": "midcrush-org", "personal_access_token": "candidate-pat"
+        })
+    finally:
+        if old_requests is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = old_requests
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+    assert ok and "verified" in message.lower()
+    assert calls[0][1]["headers"]["Authorization"].startswith("Basic ")
+    assert saved == [
+        ("azure_devops_organization", "midcrush-org"),
+        ("azure_devops_pat", "candidate-pat"),
+    ]
+
+
 if __name__ == "__main__":
     for fn in (test_project_and_repository_listing, test_branches_commits_and_pull_requests,
-               test_organization_and_path_validation, test_connector_is_get_only_and_token_field_is_secure):
+               test_organization_and_path_validation, test_connector_is_get_only_and_token_field_is_secure,\n               test_connect_validates_token_before_persisting):
         fn()
         print("PASS", fn.__name__)
     print("All Azure DevOps connector tests passed.")
