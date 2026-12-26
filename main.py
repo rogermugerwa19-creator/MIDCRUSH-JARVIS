@@ -698,6 +698,24 @@ class JarvisLive:
             logger=lambda msg: print(f"[Plugins] {msg}"),
             notify=lambda msg: self.ui.write_log(f"SYS: {msg}"),
         )
+
+        # The Chrome extension talks only to this loopback service. It is
+        # optional: JERVIS still works normally when the extension is not yet
+        # installed or Chrome has not granted its permissions.
+        self._browser_bridge_started = False
+        try:
+            from core.browser_bridge import start as _start_browser_bridge
+            _bridge_ok, _bridge_detail = _start_browser_bridge()
+            self._browser_bridge_started = bool(_bridge_ok)
+            print(
+                "[BrowserBridge] " + (
+                    "Ready on 127.0.0.1:8765; waiting for the JERVIS Chrome extension."
+                    if _bridge_ok else
+                    f"Unavailable ({_bridge_detail}); native browser controls remain active."
+                )
+            )
+        except Exception as _bridge_error:
+            print(f"[BrowserBridge] Optional bridge did not start: {_bridge_error}")
         self.ui.get_plugins = self._plugin_registry.list_for_ui
         self.ui.get_plugin_settings = self._plugin_registry.settings_schemas  # ⚙ settings tab
         self.ui.request_say = self.plugin_say   # plugins: mid-task speech channel
@@ -970,6 +988,11 @@ class JarvisLive:
             except Exception as e:
                 print(f"[JARVIS] wrap-up cut short: {e!r}")
         self._stop_engines()
+        try:
+            from core.browser_bridge import BrowserBridge
+            BrowserBridge.shared().stop()
+        except Exception as e:
+            print(f"[BrowserBridge] shutdown: {e}")
 
     # ── Routines (core/routines) ─────────────────────────────────────────────────
     # The engine runs on its own thread and asks through these: can something be
