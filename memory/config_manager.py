@@ -435,6 +435,27 @@ def save_plugin_config(namespace: str, values: dict) -> None:
 
 
 @_locked
+def remove_plugin_config_keys(namespace: str, keys) -> None:
+    """Remove legacy or migrated keys from a plugin's plaintext settings."""
+    ensure_config_dir()
+    data = _read_for_write()
+    pc = data.get("plugin_config")
+    if not isinstance(pc, dict):
+        return
+    cur = pc.get(namespace)
+    if not isinstance(cur, dict):
+        return
+    for key in keys:
+        cur.pop(str(key), None)
+    if cur:
+        pc[namespace] = cur
+    else:
+        pc.pop(namespace, None)
+    data["plugin_config"] = pc
+    _write_config(data)
+
+
+@_locked
 def save_plugin_enabled(plugin_name: str, enabled: bool) -> None:
     ensure_config_dir()
     data = _read_for_write()
