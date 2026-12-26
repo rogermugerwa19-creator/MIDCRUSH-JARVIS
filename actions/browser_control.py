@@ -1969,7 +1969,10 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose | switch. When the JERVIS Chrome extension is connected, page actions use DOM targeting and diagnose also collects Chrome DevTools network/JavaScript errors. Without it, native accessibility controls remain available.",
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose | switch. When the JERVIS Chrome extension is connected, page actions use DOM targeting and diagnose also collects Chrome DevTools network/JavaScript errors. Without it, native accessibility controls remain available."
+            },
+            "browser": {
+                "type": "STRING",
                 "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. Omit to use the currently active browser."
             },
             "url": {
