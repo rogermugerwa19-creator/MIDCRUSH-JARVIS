@@ -44,7 +44,7 @@ def test_relative_up_and_down_uses_current_pointer_and_returns_to_origin(monkeyp
 
 
 def test_relative_movement_clamps_to_virtual_desktop(monkeypatch):
-    mouse = _FakeMouse(position=(500, 20))
+    mouse = _FakeMouse(position=(500, -190))
     moves = []
     monkeypatch.setattr(computer_control, "_require_pyautogui", lambda: None)
     monkeypatch.setattr(computer_control, "pyautogui", mouse)
@@ -61,5 +61,5 @@ def test_relative_movement_clamps_to_virtual_desktop(monkeypatch):
 
     result = computer_control._move_relative("up", 100)
 
-    assert moves == [(500, -80)]
+    assert moves == [(500, -200)]
     assert "status=done" in result
