@@ -416,14 +416,14 @@ TOOL = {
     "description": (
         "Sends a text message via WhatsApp, Telegram, or another messaging "
         "platform. Write 'message_text' in the USER'S OWN LANGUAGE, exactly "
-        "what they asked to be said. "
-        "This tool answers immediately and sends in the background. On "
-        "status=started say only that you are sending it, never that it is "
-        "sent. The result follows separately: status=done means it was "
-        "confirmed delivered to the conversation, status=unverified means the "
-        "keystrokes went out and NOBODY can confirm it arrived - say exactly "
-        "that - and status=failed means it did not go. Never tell the user a "
-        "message was sent unless the result said status=done."
+        "what they asked to be said. Sending an external message requires the "
+        "user to approve the recipient, platform and exact message on the HUD. "
+        "Do not claim it is sending until the confirmation is accepted. After "
+        "approval, the send runs in the background and reports its actual "
+        "result: status=done means it was confirmed delivered, status=unverified "
+        "means delivery could not be confirmed, and status=failed means it did "
+        "not go. Never tell the user a message was sent unless the result said "
+        "status=done."
     ),
     "tier": "core",
     "parameters": {
