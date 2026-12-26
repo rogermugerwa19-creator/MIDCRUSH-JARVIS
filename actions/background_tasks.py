@@ -102,6 +102,18 @@ def background_tasks(parameters: dict, player=None) -> str:
                                 note="not finished yet")
         return (outcome.done("background_tasks", task_id=task["id"], report=task.get("report") or None)
                 + "\n" + outcome.untrusted("task-result", (task.get("result") or "")[:12_000]))
+    if action == "pause":
+        ok = eng.pause(task["id"])
+        return (outcome.done("background_tasks", task_id=task["id"], status="pausing",
+                             note="the current safe step will finish, then the task will pause")
+                if ok else outcome.failed("background_tasks", "that task cannot be paused"))
+
+    if action == "resume":
+        ok = eng.resume(task["id"])
+        return (outcome.started("background_tasks", task_id=task["id"], status="queued",
+                                note="resuming from the last saved checkpoint")
+                if ok else outcome.failed("background_tasks", "that task is not paused"))
+
     if action == "finish":
         ok = eng.cancel(task["id"], finish=True)
         return (outcome.started("background_tasks", task_id=task["id"],
@@ -137,7 +149,8 @@ TOOL = {
         "announced by itself when done. "
         "list = the tasks and their state; status = how one is going; result = a finished task's "
         "result; finish = stop now and write up what was found; cancel = stop without a result; "
-        "steer = add an instruction to a running task (note); agents = the available agents. "
+        "pause = pause at the next safe checkpoint; resume = continue a paused task from its saved checkpoint; "
+        "steer = add an instruction to a running or paused task (note); agents = the available agents. "
         "task_id may be left empty to mean the latest task."),
     "brief": "Hands long work (research, reports) to a background agent: start, list, status, "
              "result, finish, cancel, steer.",
@@ -146,7 +159,7 @@ TOOL = {
         "type": "OBJECT",
         "properties": {
             "action": {"type": "STRING",
-                       "enum": ["start", "list", "status", "result", "finish", "cancel", "steer", "agents"]},
+                       "enum": ["start", "list", "status", "result", "finish", "cancel", "pause", "resume", "steer", "agents"]},
             "task": {"type": "STRING", "description": "for start: the whole task, self-contained"},
             "agent": {"type": "STRING", "description": "for start: researcher | general"},
             "minutes": {"type": "INTEGER", "description": "for start: time budget in minutes"},
