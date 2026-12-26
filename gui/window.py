@@ -3220,6 +3220,9 @@ class MainWindow(QMainWindow):
     def _open_workspace(self):
         ov = WorkspaceOverlay(history=self._workspace_history, parent=self.centralWidget())
         ov.task_submitted.connect(self._submit_workspace_task)
+        ov.background_requested.connect(self._queue_workspace_research)
+        ov.background_status_requested.connect(self._check_workspace_research)
+        ov.background_cancel_requested.connect(self._cancel_workspace_research)
         self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
         self._workspace_overlay = ov
 
@@ -3281,6 +3284,76 @@ class MainWindow(QMainWindow):
                 self._log_sig.emit(f"WORKSPACE: Task submission failed — {exc}")
         threading.Thread(target=_send_workspace_task, daemon=True,
                          name="workspace-task-submit").start()
+
+    def _queue_workspace_research(self, task: str):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import start_workspace_research
+            queued = start_workspace_research(task, player=self, minutes=15)
+            stamp = time.strftime("%H:%M")
+            self._workspace_history.append(
+                f"[{stamp}] [Background research] {task[:180]}"
+            )
+            self._workspace_history = self._workspace_history[-20:]
+            self._save_workspace_history()
+            self._log.append_log(
+                f"WORKSPACE: Background research queued — {queued.get('id')} — {task[:120]}"
+            )
+            message = (
+                f"QUEUED — research task {queued.get('id')}; persistent background run, "
+                "research/file tools only. It has not completed yet."
+            )
+        except Exception as exc:
+            message = f"NOT QUEUED — {str(exc)[:160]}"
+            self._log.append_log(f"WORKSPACE: Background research could not be queued — {exc}")
+        if overlay is not None:
+            overlay.status_updated.emit(message)
+
+    def _check_workspace_research(self):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import workspace_tasks
+            tasks = workspace_tasks(10, player=self)
+            if not tasks:
+                message = "BACKGROUND RESEARCH — no Workspace background tasks found."
+            else:
+                task = tasks[0]
+                events = [
+                    e.get("text", "") for e in (task.get("events") or [])
+                    if e.get("kind") in ("progress", "tool", "state", "note")
+                ][-2:]
+                message = (
+                    f"BACKGROUND {task.get('status', 'unknown').upper()} — "
+                    f"{task.get('id')} — {task.get('title', '')[:70]}"
+                )
+                if events:
+                    message += " — " + " | ".join(events)[:100]
+                if task.get("report"):
+                    message += f" — report saved: {task['report']}"
+                if task.get("error"):
+                    message += f" — {str(task['error'])[:100]}"
+        except Exception as exc:
+            message = f"STATUS UNAVAILABLE — {str(exc)[:140]}"
+        if overlay is not None:
+            overlay.status_updated.emit(message)
+
+    def _cancel_workspace_research(self):
+        overlay = getattr(self, "_workspace_overlay", None)
+        try:
+            from core.tasks.desktop import cancel_latest_workspace_task
+            task_id = cancel_latest_workspace_task(player=self)
+            if task_id:
+                message = (
+                    f"CANCEL REQUESTED — {task_id}. It stops at the next safe round boundary; "
+                    "an already-dispatched request may still finish."
+                )
+                self._log.append_log(f"WORKSPACE: Cancellation requested for background task {task_id}.")
+            else:
+                message = "NOT CANCELLED — no active Workspace background research task."
+        except Exception as exc:
+            message = f"CANCEL FAILED — {str(exc)[:140]}"
+        if overlay is not None:
+            overlay.status_updated.emit(message)
 
     def _open_plugin_manager(self):
         plugins = self.get_plugins() if self.get_plugins else []
