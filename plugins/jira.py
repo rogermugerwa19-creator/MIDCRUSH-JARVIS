@@ -148,6 +148,17 @@ def _list_projects():
     )
 
 
+def _looks_like_jql(value: str) -> bool:
+    """Recognise common JQL field/operator prefixes without mistaking plain text for JQL."""
+    return bool(re.match(
+        r"(?is)^\\s*(?:project|assignee|status|reporter|text|issuetype|labels|sprint|"
+        r"created|updated|priority|resolution|key|parent|duedate|fixversion|component)"
+        r"\\s*(?:=|!=|~|!~|>=|<=|>|<|\\bin\\b|\\bnot\\s+in\\b|"
+        r"\\bis\\b|\\bis\\s+not\\b)\\s*",
+        value,
+    ))
+
+
 def _search_issues(query, project_key):
     text = str(query or "").strip()
     project = str(project_key or "").strip().upper()
@@ -157,11 +168,18 @@ def _search_issues(query, project_key):
         raise ValueError("Jira search text is too long (maximum 500 characters).")
     if project and not re.fullmatch(r"[A-Z][A-Z0-9_]{1,19}", project):
         raise ValueError("Project key contains unsupported characters.")
-    if text.upper().startswith(("PROJECT ", "ASSIGNEE ", "STATUS ", "REPORTER ", "TEXT ")):
+    if _looks_like_jql(text):
         jql = text
+        if project:
+            order = re.search(r"(?i)\\s+ORDER\\s+BY\\s+", jql)
+            clause = f"project = {project}"
+            if order:
+                jql = f"({jql[:order.start()].strip()}) AND {clause}" + jql[order.start():]
+            else:
+                jql = f"({jql}) AND {clause} ORDER BY updated DESC"
     else:
         escaped = text.replace("\\", "\\\\").replace('"', '\\"')
-        clause = f'text ~ "{escaped}"' if escaped else ""
+        clause = f'text ~ "{escaped}"' if text else ""
         jql = " AND ".join(part for part in (
             f"project = {project}" if project else "",
             clause,
