@@ -5,7 +5,9 @@ on:
     branches:
       - main
       - upgrade/screen-control-integration
+      - integration/mainline-reconcile
       - upgrade/task-scheduler-reliability
+      - integration/mainline-reconcile
   pull_request:
     branches:
       - main
