@@ -838,6 +838,10 @@ class WorkspaceOverlay(QWidget):
                 return
         except Exception as exc:
             print(f"[WORKSPACE] Could not {action} task: {exc}")
+        # Move focus out of the row before rebuilding it; otherwise the
+        # refresh guard correctly protects a focused control but leaves the
+        # just-clicked row showing its old state.
+        self._task.setFocus()
         self._refresh_background_tasks()
 
     def _set_workspace_priority(self, task_id: str, priority: str):
