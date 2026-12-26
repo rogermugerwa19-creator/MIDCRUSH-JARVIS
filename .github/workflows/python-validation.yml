@@ -41,7 +41,8 @@ jobs:
             plugins/github_control.py \
             plugins/supabase_control.py \
             tests/test_existing_browser_routing.py \
-            tests/test_chrome_foreground_matching.py
+            tests/test_chrome_foreground_matching.py \
+            tests/test_duplicate_file_scanner.py
 
       - name: Test existing-browser routing
         run: python -m unittest discover -s tests -p "test_*.py"
