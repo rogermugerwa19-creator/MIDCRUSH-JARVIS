@@ -329,15 +329,40 @@ def _scroll(direction: str = "down", amount: int = 3) -> str:
 
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
+    """Move the real pointer and report the actuator's coordinate read-back.
+
+    screenact.hover() calls _place(), which reads pyautogui.position() after
+    moving and raises OffTarget if Windows did not put the pointer at the
+    requested coordinates. A page screenshot is not a valid verification for
+    pointer movement because moving a cursor normally does not change a page.
+    """
     from core import screenact
+
     point = screenact.Point(
         int(x), int(y), origin="vision", label="model-selected mouse position"
     )
-    return _run_actuator(
-        "mouse_move",
-        lambda: screenact.hover(point),
-        verify_change=False,
-    )
+    try:
+        act = screenact.hover(point)
+        if not getattr(act, "ok", False):
+            return outcome.failed(
+                "computer_control",
+                getattr(act, "error", "") or "Windows did not confirm mouse movement",
+                operation="mouse_move",
+                target={"x": int(x), "y": int(y)},
+            )
+        return outcome.done(
+            "computer_control",
+            operation="mouse_move",
+            target={"x": int(x), "y": int(y)},
+            verification="Windows pointer position read-back",
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"mouse_move failed: {type(exc).__name__}: {exc}",
+            operation="mouse_move",
+            target={"x": int(x), "y": int(y)},
+        )
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
