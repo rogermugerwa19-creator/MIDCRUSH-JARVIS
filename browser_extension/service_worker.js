@@ -191,7 +191,7 @@ function pageOperation(operation, args) {
     const delta = direction === "up" ? -amount : direction === "left" ? -amount :
       direction === "right" ? amount : amount;
     if (direction === "left" || direction === "right") window.scrollBy({left: delta, behavior: "auto"});
-    else window.scrollBy({top: delta, behavior: "instant"});
+    else window.scrollBy({top: delta, behavior: "auto"});
     return {ok: true, scroll_x: window.scrollX, scroll_y: window.scrollY};
   }
 
