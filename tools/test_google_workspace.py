@@ -90,7 +90,7 @@ def test_google_api_versions_are_correct():
     original = PLUGIN._load_credentials
     PLUGIN._load_credentials = lambda: object()
     try:
-        for name in ("gmail", "calendar", "drive", "sheets", "youtube"):
+        for name in ("gmail", "calendar", "drive", "sheets", "youtube", "tasks"):
             PLUGIN._service(name)
     finally:
         PLUGIN._load_credentials = original
@@ -104,7 +104,7 @@ def test_google_api_versions_are_correct():
             sys.modules["googleapiclient.discovery"] = old_discovery
     assert calls == [
         ("gmail", "v1"), ("calendar", "v3"), ("drive", "v3"),
-        ("sheets", "v4"), ("youtube", "v3"),
+        ("sheets", "v4"), ("youtube", "v3"), ("tasks", "v1"),
     ]
 
 
@@ -113,6 +113,7 @@ def test_plugin_exposes_connect_button_and_read_only_scopes():
     assert "https://www.googleapis.com/auth/spreadsheets" in PLUGIN._SCOPES
     assert "https://www.googleapis.com/auth/spreadsheets.readonly" not in PLUGIN._SCOPES
     assert "https://www.googleapis.com/auth/gmail.send" in PLUGIN._SCOPES
+    assert "https://www.googleapis.com/auth/tasks" in PLUGIN._SCOPES
 
 
 
@@ -366,6 +367,86 @@ def test_drive_search_checks_name_and_indexed_content():
     assert "fullText contains 'project notes'" in query
 
 
+
+
+class _TasksResource:
+    def __init__(self):
+        self.insert_args = None
+        self.patch_args = None
+
+    def list(self, **kwargs):
+        return _Request({"items": [
+            {"id": "task-1", "title": "Revise project", "status": "needsAction", "notes": "Check sources."}
+        ]})
+
+    def insert(self, **kwargs):
+        self.insert_args = kwargs
+        return _Request({"id": "new-task", "title": kwargs["body"]["title"]})
+
+    def patch(self, **kwargs):
+        self.patch_args = kwargs
+        return _Request({"id": kwargs["task"], "title": "Revise project", "status": "completed"})
+
+
+class _TasksAPI:
+    def __init__(self):
+        self.resource = _TasksResource()
+
+    def tasks(self):
+        return self.resource
+
+
+def test_tasks_list_reads_default_list():
+    api = _TasksAPI()
+    original = PLUGIN._service
+    PLUGIN._service = lambda name: api
+    try:
+        result = PLUGIN._tasks_list({})
+    finally:
+        PLUGIN._service = original
+    assert "Revise project" in result
+    assert "task_id=task-1" in result
+
+
+def test_tasks_create_requires_hud_confirmation():
+    import core.confirm as confirm
+    api = _TasksAPI()
+    old_service, old_request, old_pending = PLUGIN._service, confirm.request, confirm.pending_title
+    captured = {}
+    PLUGIN._service = lambda name: api
+    confirm.request = lambda **kwargs: captured.update(kwargs) or "[CONFIRMATION_PENDING]"
+    confirm.pending_title = lambda: ""
+    try:
+        result = PLUGIN._tasks_create({"task_title": "Finish science notes", "task_notes": "Review chapter 4"})
+        assert result == "[CONFIRMATION_PENDING]"
+        assert api.resource.insert_args is None
+        assert "Finish science notes" in captured["detail"]
+        captured["run"]()
+        assert api.resource.insert_args["tasklist"] == "@default"
+        assert api.resource.insert_args["body"]["notes"] == "Review chapter 4"
+    finally:
+        PLUGIN._service, confirm.request, confirm.pending_title = old_service, old_request, old_pending
+
+
+def test_tasks_complete_requires_confirmation():
+    import core.confirm as confirm
+    api = _TasksAPI()
+    old_service, old_request, old_pending = PLUGIN._service, confirm.request, confirm.pending_title
+    captured = {}
+    PLUGIN._service = lambda name: api
+    confirm.request = lambda **kwargs: captured.update(kwargs) or "[CONFIRMATION_PENDING]"
+    confirm.pending_title = lambda: ""
+    try:
+        result = PLUGIN._tasks_complete({"task_id": "task-1"})
+        assert result == "[CONFIRMATION_PENDING]"
+        assert api.resource.patch_args is None
+        captured["run"]()
+        assert api.resource.patch_args["body"] == {"status": "completed"}
+    finally:
+        PLUGIN._service, confirm.request, confirm.pending_title = old_service, old_request, old_pending
+
+
+
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
@@ -381,6 +462,9 @@ if __name__ == "__main__":
         test_plugin_exposes_connect_button_and_read_only_scopes,
         test_youtube_latest_uploads_reads_uploads_playlist,
         test_drive_search_checks_name_and_indexed_content,
+        test_tasks_list_reads_default_list,
+        test_tasks_create_requires_hud_confirmation,
+        test_tasks_complete_requires_confirmation,
     ]
     for test_fn in tests:
         test_fn()
