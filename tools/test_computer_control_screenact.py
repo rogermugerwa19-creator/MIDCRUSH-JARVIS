@@ -294,7 +294,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
         )
         with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
             result = browser_control_action._browser_bridge_action("get_text", {})
-        self.assertIn("<<<UNTRUSTED source=browser page text>>>", result)
+        self.assertIn("<<<UNTRUSTED source=browserpagetext>>>", result)
         self.assertIn("Example page content", result)
 
     def test_browser_bridge_python_and_extension_sources_compile(self):
