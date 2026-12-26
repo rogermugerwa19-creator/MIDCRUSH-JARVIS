@@ -178,52 +178,56 @@ def _desktop_send(app_name: str, receiver: str, message: str) -> str:
     )
 
 def _send_whatsapp(receiver: str, message: str) -> str:
-    """WhatsApp goes through the verified driver when there is one.
+    """Send only through the verified personal WhatsApp Web transport.
 
-    _desktop_send below is a sequence of keystrokes with sleeps between them:
-    it presses Win, types the app name, presses Ctrl+F, types the contact,
-    presses Enter twice and reports success — without ever reading back which
-    window received any of that. When the machine is a second slower than the
-    sleeps assume, the whole sequence lands somewhere else and the user is
-    still told the message was sent.
-
-    plugins/_whatsapp_core.py already drives WhatsApp properly for the calling
-    plugins: it finds the real window, opens the conversation, checks the
-    conversation is the right person's, types, and confirms the box emptied
-    before it says "sent". Using it here costs nothing and removes the one
-    failure that matters — a message reported as delivered that never left.
-
-    The blind path stays as the fallback for a machine where the driver cannot
-    run at all (the plugin file removed, a missing dependency, no WhatsApp).
-    But once the driver HAS run, its answer stands: falling back after it
-    refused to send is how a message ends up typed into the wrong
-    conversation, which is worse than not sending it.
+    Never fall back to blind keystrokes: a missing driver, login, ambiguous
+    contact or unconfirmed outgoing message must stop without reporting sent.
     """
     try:
         from plugins import _whatsapp_core as wa
-    except Exception as e:
-        print(f"[SendMessage] WhatsApp driver unavailable ({e}) — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
+    except Exception as exc:
+        return outcome.failed(
+            "send_message",
+            f"the personal WhatsApp Web driver is unavailable ({exc}); nothing was sent",
+            platform="WhatsApp", to=receiver,
+        )
 
     try:
         transport, why = wa.get()
-    except Exception as e:
-        print(f"[SendMessage] WhatsApp driver failed to start ({e}) — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
+    except Exception as exc:
+        return outcome.failed(
+            "send_message",
+            f"personal WhatsApp Web could not start ({type(exc).__name__}: {exc}); "
+            "nothing was sent",
+            platform="WhatsApp", to=receiver,
+        )
 
     if transport is None:
-        print(f"[SendMessage] {why} — typing blind.")
-        return _desktop_send("WhatsApp", receiver, message)
+        return outcome.failed(
+            "send_message",
+            f"{why or 'personal WhatsApp Web is unavailable'}; nothing was sent",
+            platform="WhatsApp", to=receiver,
+        )
 
-    sent, failure = transport.send_message_to(receiver, message)
+    try:
+        sent, failure = transport.send_message_to(receiver, message)
+    except Exception as exc:
+        return outcome.failed(
+            "send_message",
+            f"personal WhatsApp Web failed ({type(exc).__name__}: {exc}); "
+            "nothing can be reported as sent",
+            platform="WhatsApp", to=receiver,
+        )
+
     if sent:
-        # The one platform that can say `done`: the driver opened the
-        # conversation, proved it was the right person's, typed, and confirmed
-        # the box emptied.
-        return outcome.done("send_message", platform="WhatsApp",
-                            to=receiver, verified=True)
-    return outcome.failed("send_message", failure,
-                          platform="WhatsApp", to=receiver)
+        return outcome.done(
+            "send_message", platform="WhatsApp", to=receiver, verified=True
+        )
+    return outcome.failed(
+        "send_message", failure or "WhatsApp did not verify the outgoing message",
+        platform="WhatsApp", to=receiver,
+    )
+
 
 def _send_telegram(receiver: str, message: str) -> str:
     return _desktop_send("Telegram", receiver, message)
@@ -331,11 +335,12 @@ def send_message(
     if not message_text:
         return outcome.failed("send_message", "no message text was given",
                               to=receiver)
-    if not _PYAUTOGUI:
+    handler = _resolve_platform(platform)
+    if not _PYAUTOGUI and handler is not _send_whatsapp:
         return outcome.failed(
             "send_message",
-            "PyAutoGUI is not installed, so the desktop cannot be driven - "
-            "run: pip install pyautogui",
+            "PyAutoGUI is not installed, so this desktop messaging method is unavailable - "
+            "run: pip install pyautogui. Personal WhatsApp Web does not require it.",
             to=receiver, platform=platform,
         )
 
