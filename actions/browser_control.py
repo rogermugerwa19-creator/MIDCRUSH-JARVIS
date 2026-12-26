@@ -1598,7 +1598,8 @@ def browser_control(
         return result
 
     if action == "diagnose":
-        result = _browser_diagnostics()
+        from actions.diagnostics import diagnostics
+        result = diagnostics({"mode": "browser"}, player=player)
         _log(player, result)
         return result
 
