@@ -13,7 +13,8 @@ PLUGIN = {
     "description": (
         "Read-only access to the user's GitHub repositories, issues and pull "
         "requests. Supports listing repositories, searching repository names, "
-        "listing issues and pull requests, and repository summaries. It cannot "
+        "listing issues and pull requests, reading an individual issue or pull request, " 
+        "searching issues, and repository summaries. It cannot "
         "write, merge, close or delete GitHub resources."
     ),
     "tier": "core",
@@ -22,7 +23,7 @@ PLUGIN = {
         "properties": {
             "operation": {
                 "type": "STRING",
-                "enum": ["list_repositories", "list_issues", "list_pull_requests", "repo_summary"],
+                "enum": ["list_repositories", "list_issues", "list_pull_requests", "repo_summary", "get_issue", "get_pull_request", "search_issues"],
                 "description": "Read-only GitHub operation.",
             },
             "query": {"type": "STRING", "description": "Optional repository name/description filter."},
@@ -32,6 +33,7 @@ PLUGIN = {
                 "type": "STRING", "enum": ["open", "closed", "all"],
                 "description": "Issue or pull-request state; defaults to open.",
             },
+            "number": {"type": "INTEGER", "description": "Issue or pull-request number."},
         },
         "required": ["operation"],
     },
@@ -151,6 +153,66 @@ def _list_pull_requests(owner: str, repo: str, state: str) -> str:
     )
 
 
+def _item_number(value) -> int:
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError("Provide a valid positive issue or pull-request number.") from None
+    if number < 1:
+        raise ValueError("Issue or pull-request number must be positive.")
+    return number
+
+
+def _get_item(owner: str, repo: str, number, pull: bool) -> str:
+    owner, repo = _repo_name(owner, repo)
+    number = _item_number(number)
+    kind = "pulls" if pull else "issues"
+    item = _request(
+        f"/repos/{urllib.parse.quote(owner, safe='')}/{urllib.parse.quote(repo, safe='')}/{kind}/{number}"
+    )
+    labels = ", ".join(str(x.get("name") or "") for x in item.get("labels") or [])
+    assignees = ", ".join(str(x.get("login") or "") for x in item.get("assignees") or [])
+    lines = [
+        f"{'Pull request' if pull else 'Issue'} #{number}: {item.get('title') or 'Untitled'}",
+        f"State: {item.get('state', 'unknown')}",
+        f"Author: {(item.get('user') or {}).get('login', 'unknown')}",
+        f"Created: {item.get('created_at', 'unknown')} | Updated: {item.get('updated_at', 'unknown')}",
+        f"Labels: {labels or 'none'}",
+        f"Assignees: {assignees or 'none'}",
+    ]
+    if pull:
+        lines.extend([
+            f"Draft: {'yes' if item.get('draft') else 'no'}",
+            f"Base: {(item.get('base') or {}).get('ref', 'unknown')} | Head: {(item.get('head') or {}).get('ref', 'unknown')}",
+            f"Mergeable: {item.get('mergeable') if item.get('mergeable') is not None else 'not reported'}",
+        ])
+    body = str(item.get("body") or "").strip()
+    if body:
+        lines.extend(["", "Description:", body[:5000]])
+    lines.append(f"URL: {item.get('html_url', '')}")
+    return "\\n".join(lines)
+
+
+def _search_issues(owner: str, repo: str, query: str, state: str) -> str:
+    owner, repo = _repo_name(owner, repo)
+    query = str(query or "").strip()
+    if not query:
+        raise ValueError("Provide search words for GitHub issues.")
+    qualifiers = f"repo:{owner}/{repo} {query}"
+    if state != "all":
+        qualifiers += f" is:{state}"
+    data = _request("/search/issues", {"q": qualifiers, "per_page": 20, "sort": "updated"})
+    rows = data.get("items") or []
+    if not rows:
+        return f"No matching {state} issues or pull requests found in {owner}/{repo}."
+    return f"GitHub search results in {owner}/{repo}:\\n" + "\\n".join(
+        f"- #{r.get('number')} {r.get('title')} | "
+        f"{'pull request' if 'pull_request' in r else 'issue'} | "
+        f"{r.get('state')} | {r.get('html_url', '')}"
+        for r in rows[:20]
+    )
+
+
 def _repo_summary(owner: str, repo: str) -> str:
     owner, repo = _repo_name(owner, repo)
     r = _request(
@@ -180,6 +242,13 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _list_pull_requests(parameters.get("owner"), parameters.get("repo"), state)
         if operation == "repo_summary":
             return _repo_summary(parameters.get("owner"), parameters.get("repo"))
+        if operation == "get_issue":
+            return _get_item(parameters.get("owner"), parameters.get("repo"), parameters.get("number"), False)
+        if operation == "get_pull_request":
+            return _get_item(parameters.get("owner"), parameters.get("repo"), parameters.get("number"), True)
+        if operation == "search_issues":
+            return _search_issues(parameters.get("owner"), parameters.get("repo"),
+                                  parameters.get("query"), state)
         return "Unknown GitHub operation."
     except Exception as exc:
         return f"GitHub could not complete {operation}: {exc}"
