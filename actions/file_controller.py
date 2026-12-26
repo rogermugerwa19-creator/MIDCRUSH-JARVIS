@@ -10,6 +10,7 @@ try:
 except ImportError:
     _SEND2TRASH = False
 
+from core import confirm, outcome
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
@@ -670,7 +671,42 @@ def file_controller(
             return create_folder(path, name=name)
 
         elif action == "delete":
-            return delete_file(path, name=name)
+            base = _resolve_path(path)
+            target = (base / name) if name else base
+            if not _is_safe_path(target):
+                return f"Access denied: {target}"
+            if not target.exists():
+                return f"Not found: {target.name}"
+            protected = {
+                _get_desktop(), _get_downloads(), _get_documents(),
+                _get_pictures(), _get_music(), _get_videos(), Path.home()
+            }
+            if target.resolve() in {item.resolve() for item in protected}:
+                return f"Protected directory, cannot delete: {target.name}"
+            if confirm.pending_title():
+                return outcome.ask(
+                    "file_controller",
+                    "another action is already awaiting confirmation; answer it first",
+                    wanted="delete",
+                )
+            resolved = target.resolve()
+            kind = "folder" if target.is_dir() else "file"
+            try:
+                size = _format_size(target.stat().st_size) if target.is_file() else "folder"
+            except OSError:
+                size = "size unavailable"
+            detail = (
+                f"Move this {kind} to the Recycle Bin/Trash?\n"
+                f"Full path: {resolved}\nSize: {size}\n\n"
+                "The target will be checked again before deletion. "
+                "This does not permanently empty the Recycle Bin."
+            )
+            return confirm.request(
+                key="delete_file",
+                title=f"Move {target.name} to Recycle Bin?",
+                detail=detail,
+                run=lambda p=path, n=name: delete_file(p, name=n),
+            )
 
         elif action == "move":
             return move_file(path, name=name, destination=params.get("destination", ""))
