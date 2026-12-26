@@ -574,6 +574,7 @@ def computer_control(
       double_click  — double left click
       right_click   — right click
       move          — move mouse
+      drag          — drag between two screen coordinates
       drag          — click-drag between two points
       hotkey        — key combination
       press         — single key
@@ -631,6 +632,7 @@ def computer_control(
             return _drag(
                 int(params.get("x1", 0)), int(params.get("y1", 0)),
                 int(params.get("x2", 0)), int(params.get("y2", 0)),
+                duration=float(params.get("duration", 0.5)),
             )
 
         if action == "hotkey":
