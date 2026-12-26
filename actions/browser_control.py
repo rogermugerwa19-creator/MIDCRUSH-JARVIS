@@ -1171,6 +1171,13 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
     from core import screenview, screenact
 
     target_app = browser or _detect_default_browser()
+    focused = screenact.focus_app(target_app)
+    if not focused.ok:
+        return outcome.failed(
+            "browser_control",
+            f"Could not focus the user's existing {target_app} window: {focused.error}. "
+            "No new browser profile was opened."
+        )
 
     def run(action_name, **values):
         return desktop(
