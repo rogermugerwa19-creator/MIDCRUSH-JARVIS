@@ -134,6 +134,19 @@ def workspace_tasks(limit: int = 10, player=None) -> list[dict]:
             if task.get("origin") == "workspace"]
 
 
+def set_workspace_task_priority(task_id: str, priority: str, player=None) -> bool:
+    """Change the queue priority of one Workspace research task."""
+    tid = str(task_id or "").strip()
+    value = str(priority or "").strip().lower()
+    if not tid or value not in {"low", "normal", "high"}:
+        return False
+    eng = ensure(player)
+    task = eng.get(tid)
+    if not task or task.get("origin") != "workspace":
+        return False
+    return bool(eng.set_priority(tid, value))
+
+
 def control_workspace_task(task_id: str, action: str, player=None) -> bool:
     """Control one explicitly selected Workspace research task by ID."""
     tid = str(task_id or "").strip()
