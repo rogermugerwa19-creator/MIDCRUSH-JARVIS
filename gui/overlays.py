@@ -511,9 +511,11 @@ class PluginManagerOverlay(QWidget):
         ("Google Drive", "Search file names and metadata"),
         ("Google Sheets", "Read ranges and approval-gated cell edits"),
         ("YouTube", "Read channel statistics"),
-        ("GitHub", "Read repositories, issues and pull requests"),
-        ("WhatsApp Personal", "QR-linked personal WhatsApp Web"),
+        ("GitHub", "Search and inspect repositories, issues and pull requests"),
+        ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
+        ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
         ("Telegram", "Telegram bot account and approved messages"),
+        ("Signal", "Basic desktop message automation; delivery is not verified"),
         ("Discord", "Bot identity, server channels and approved messages"),
     )
 
@@ -572,15 +574,21 @@ class PluginManagerOverlay(QWidget):
             item.setFont(hud_font(7))
             item.setToolTip(detail)
             item.setStyleSheet(f"color: {C.TEXT if is_installed else C.TEXT_DIM}; background: transparent;")
-            state_text = "ON" if is_enabled else ("OFF" if is_installed else "NOT INSTALLED")
+            if name == "Signal":
+                # Signal currently uses the generic desktop sender. It is not a
+                # verified connector and must never be shown as fully connected.
+                state_text, state_color = "BASIC", C.ACC2
+            else:
+                state_text = "ON" if is_enabled else ("OFF" if is_installed else "NOT INSTALLED")
+                state_color = C.GREEN if is_enabled else C.TEXT_DIM
             state = QLabel(state_text)
             state.setFont(hud_font(6, QFont.Weight.Bold))
-            state.setStyleSheet(f"color: {C.GREEN if is_enabled else C.TEXT_DIM}; background: transparent;")
+            state.setStyleSheet(f"color: {state_color}; background: transparent;")
             dl.addWidget(item, index, 0)
             dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
             self._directory_states.append((state, name.lower().replace("_", " ")))
         lay.addWidget(directory)
-        note = QLabel("Only installed connectors can run. Account sign-in and permissions are configured separately.")
+        note = QLabel("ON means enabled, not necessarily signed in. Connect each account in Plugin Settings. Signal is basic desktop automation only; message delivery is not verified. Phone Companion requires a separately deployed JARVIS Cloud server.")
         note.setWordWrap(True)
         note.setFont(hud_font(7))
         note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
