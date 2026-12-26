@@ -151,6 +151,29 @@ class MainWindow(QMainWindow):
 
         self.on_text_command   = None
         self._workspace_history = []
+        self._workspace_mode_guidance = {
+            "Full workspace": (
+                "You may combine Windows desktop, browser, file and connected plugin tools as needed. "
+                "Keep a short plan and verify each important result."
+            ),
+            "PC control": (
+                "Focus on Windows desktop interaction: inspect the foreground window and accessible controls, "
+                "choose unique targets, click or type through the screen tools, then verify the visible result. "
+                "Do not guess coordinates when an accessible target can be used."
+            ),
+            "Browser": (
+                "Focus on the user's active browser and browser-control tools. Confirm the correct tab and "
+                "unique visible target before interacting. Verify navigation and form values after each action."
+            ),
+            "Files and folders": (
+                "Focus on file search and file-management tools. Preview targets and exact paths before changes. "
+                "Never delete or overwrite without the existing explicit approval flow."
+            ),
+            "Research and planning": (
+                "Research and organise findings with sources. Do not change the user's PC, files or accounts "
+                "unless the user explicitly asks for a separate action."
+            ),
+        }
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
         self.on_voice_change   = None   # callable: () -> None — rebuild session with new voice
@@ -3156,15 +3179,23 @@ class MainWindow(QMainWindow):
         self._workspace_overlay = ov
 
     def _submit_workspace_task(self, mode: str, task: str):
+        guidance = self._workspace_mode_guidance.get(
+            mode, self._workspace_mode_guidance["Full workspace"]
+        )
         prompt = (
             "WORKSPACE MODE — " + mode + "\n"
-            "Act as my Windows desktop workspace agent. First make a concise plan, "
-            "then carry out the task using available browser, screen, computer, file "
-            "and enabled plugin tools. Work step by step; inspect the actual result "
-            "after each important action; do not claim success without verification. "
-            "If a required tool or integration is missing, say so and offer the next "
-            "safe step. Ask me before sending messages, deleting or overwriting files, "
-            "making purchases, submitting consequential forms, or changing important "
+            "You are operating as a task-focused Windows workspace agent. "
+            "Start with a short numbered plan, then execute the steps in order "
+            "using only tools that are actually available in this installation. "
+            + guidance + " "
+            "After each important action inspect the actual result; do not report "
+            "success based only on a tool call being issued. If an action fails, "
+            "reassess the screen/state and try a safe alternative once; if it still "
+            "fails, stop and explain the blocker rather than repeating blindly. "
+            "Keep the user informed of meaningful progress and finish with a concise "
+            "completed / not completed / needs user input summary. "
+            "Ask before sending messages, deleting or overwriting files, making "
+            "purchases, submitting consequential forms, or changing important "
             "system settings. Never bypass existing approval prompts.\n\n"
             "USER TASK:\n" + task
         )
