@@ -1155,6 +1155,11 @@ def _deliver_text(text: str) -> tuple[str, str]:
             problem = str(e)
         if problem is None:
             return "unicode input", ""
+        # Windows may report that only part of a Unicode input batch was
+        # accepted. Retrying the entire string through the clipboard would
+        # duplicate the already-delivered prefix, so partial delivery is final.
+        if isinstance(problem, str) and problem.startswith("PARTIAL_INPUT:"):
+            return "", problem
         reasons.append(problem)
 
     problem = _paste(text)
