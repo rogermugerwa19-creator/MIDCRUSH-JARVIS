@@ -124,13 +124,22 @@ def _repo_path(owner, repo):
 
 
 def _list_repositories(query):
-    rows = _request("/user/repos", {"limit": 50, "sort": "updated"})
-    needle = str(query or "").strip().casefold()
+    base, token = _credentials()
+    needle = str(query or "").strip()
+    if token:
+        rows = _request("/user/repos", {"limit": 50, "sort": "updated"},
+                        base=base, token=token)
+    else:
+        if not needle:
+            return "For public Codeberg/Gitea browsing, provide a repository search term; connect an account to list your own repositories."
+        data = _request("/repos/search", {"q": needle, "limit": 50}, base=base)
+        rows = data.get("data") or data.get("items") or []
+    needle = needle.casefold()
     rows = [r for r in rows if not needle or needle in
             (str(r.get("full_name", "")) + " " + str(r.get("description") or "")).casefold()]
     if not rows:
         return "No matching repositories were returned. Connect an account to list private repositories."
-    return "Forgejo/Gitea repositories (up to 25):\\n" + "\\n".join(
+    return "Forgejo/Gitea repositories (up to 25):\n" + "\n".join(
         f"- {r.get('full_name')} | {'private' if r.get('private') else 'public'} | "
         f"default {r.get('default_branch', 'unknown')} | {r.get('html_url', '')}"
         for r in rows[:25]
@@ -139,17 +148,17 @@ def _list_repositories(query):
 
 def _repo_summary(owner, repo):
     r = _request(_repo_path(owner, repo))
-    return (f"{r.get('full_name')}\\nDescription: {r.get('description') or 'none'}\\n"
-            f"Default branch: {r.get('default_branch', 'unknown')}\\n"
-            f"Stars: {r.get('stars_count', 0)} | Forks: {r.get('forks_count', 0)}\\n"
-            f"Open issues: {r.get('open_issues_count', 0)}\\nURL: {r.get('html_url', '')}")
+    return (f"{r.get('full_name')}\nDescription: {r.get('description') or 'none'}\n"
+            f"Default branch: {r.get('default_branch', 'unknown')}\n"
+            f"Stars: {r.get('stars_count', 0)} | Forks: {r.get('forks_count', 0)}\n"
+            f"Open issues: {r.get('open_issues_count', 0)}\nURL: {r.get('html_url', '')}")
 
 
 def _list_branches(owner, repo):
     rows = _request(_repo_path(owner, repo) + "/branches", {"limit": 30})
     if not rows:
         return f"No branches were returned for {owner}/{repo}."
-    return f"Branches in {owner}/{repo}:\\n" + "\\n".join(
+    return f"Branches in {owner}/{repo}:\n" + "\n".join(
         f"- {x.get('name')} | commit {(x.get('commit') or {}).get('id', '')[:12]}"
         for x in rows[:30]
     )
@@ -162,7 +171,7 @@ def _list_commits(owner, repo, branch):
     rows = _request(_repo_path(owner, repo) + "/commits", {"sha": branch, "limit": 20})
     if not rows:
         return f"No commits were returned for {owner}/{repo} on {branch}."
-    return f"Recent commits in {owner}/{repo} ({branch}):\\n" + "\\n".join(
+    return f"Recent commits in {owner}/{repo} ({branch}):\n" + "\n".join(
         f"- {(x.get('sha') or '')[:12]} | {(x.get('commit') or {}).get('message', '').splitlines()[0][:160]} | "
         f"{((x.get('commit') or {}).get('author') or {}).get('date', 'unknown')}"
         for x in rows[:20]
@@ -176,7 +185,7 @@ def _list_items(owner, repo, state, pulls):
     rows = _request(path, {"state": state, "limit": 20, "type": "issues"})
     if not rows:
         return f"No {state} {'pull requests' if pulls else 'issues'} were returned for {owner}/{repo}."
-    return f"{'Pull requests' if pulls else 'Issues'} in {owner}/{repo}:\\n" + "\\n".join(
+    return f"{'Pull requests' if pulls else 'Issues'} in {owner}/{repo}:\n" + "\n".join(
         f"- #{x.get('number')} {x.get('title')} | {x.get('state')} | {x.get('html_url', '')}"
         for x in rows[:20]
     )
@@ -210,7 +219,7 @@ def _read_file(owner, repo, branch, path):
         raise ValueError("Binary or non-UTF-8 files cannot be displayed.") from None
     if "\x00" in content:
         raise ValueError("Binary files cannot be displayed.")
-    return f"File: {owner}/{repo}/{path} ({branch})\\n" + content[:16000]
+    return f"File: {owner}/{repo}/{path} ({branch})\n" + content[:16000]
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
