@@ -88,6 +88,31 @@ def _configure_pyautogui(module: Any) -> None:
 pyautogui = LazyModule("pyautogui", _configure_pyautogui)
 pyperclip = LazyModule("pyperclip")
 
+# The GUI registers a thread-safe Qt signal here. The actuator stays usable
+# without a GUI (tests/headless mode), while a running desktop shows a visual
+# click-through pointer whenever the real pointer is moved.
+_cursor_observer = None
+_cursor_observer_lock = threading.Lock()
+
+
+def set_cursor_observer(callback) -> None:
+    """Register a callback receiving (x, y, active) for visual cursor updates."""
+    global _cursor_observer
+    with _cursor_observer_lock:
+        _cursor_observer = callback
+
+
+def _notify_cursor(x: int, y: int, active: bool = True) -> None:
+    with _cursor_observer_lock:
+        callback = _cursor_observer
+    if callback is not None:
+        try:
+            callback(int(x), int(y), bool(active))
+        except Exception:
+            # Visual feedback must never prevent the real desktop action.
+            pass
+
+
 
 # ---------------------------------------------------------------------------
 # Timing.
@@ -434,7 +459,9 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
     try:
         at_x, at_y = pyautogui.position()
     except Exception:
+        _notify_cursor(x, y)
         return                       # the platform will not say; nothing to check
+    _notify_cursor(at_x, at_y)
     if abs(int(at_x) - int(x)) > LANDING_SLACK_PX or abs(int(at_y) - int(y)) > LANDING_SLACK_PX:
         raise OffTarget(f"the cursor was sent to {x},{y} but landed at {at_x},{at_y}; "
                         f"the screen's scaling or a locked cursor is in the way, so "
