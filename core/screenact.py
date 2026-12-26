@@ -935,7 +935,13 @@ def _hold_keys(keys) -> list:
         pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
                 "alt": "option" if _OS == "mac" else "alt",
                 "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
-        pyautogui.keyDown(pkey)
+        try:
+            pyautogui.keyDown(pkey)
+        except Exception:
+            # If a later modifier fails, release every modifier already held.
+            # Otherwise a failed shortcut can leave Ctrl/Shift stuck globally.
+            _release_keys(held)
+            raise
         held.append(pkey)
     if held:
         time.sleep(0.05)
