@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT))
 from ctypes import wintypes
 from unittest.mock import MagicMock, patch
 
-from core import screenview
+from core import screenact, screenview
 
 
 class WindowsWindowHandleTests(unittest.TestCase):
@@ -36,6 +36,17 @@ class WindowsWindowHandleTests(unittest.TestCase):
 
         api.EnumWindows.side_effect = enumerate_windows
         return api
+
+
+    def test_input_thread_sets_dpi_awareness_before_pointer_move(self):
+        from core.screenact import Point
+        with patch.object(screenact, "_OS", "windows"), \
+             patch.object(screenview, "ensure_per_monitor_dpi") as ensure, \
+             patch.object(screenact, "_place") as place, \
+             patch.object(screenact, "HOVER_S", 0):
+            screenact._move_to(Point(100, 200, origin="element"))
+        ensure.assert_called_once_with()
+        place.assert_called_once_with(100, 200)
 
     def test_foreground_window_preserves_64_bit_handle(self):
         hwnd = 0x123456789ABC
