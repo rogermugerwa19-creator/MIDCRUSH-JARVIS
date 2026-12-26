@@ -563,6 +563,8 @@ class PluginManagerOverlay(QWidget):
         for index, (name, detail) in enumerate(self._INTEGRATIONS):
             key = name.lower().replace("google ", "").replace(" ", "_")
             aliases = {key, name.lower(), name.lower().replace(" ", "_")}
+            if name in {"Gmail", "Google Calendar", "Google Drive", "Google Sheets", "YouTube"}:
+                aliases.add("google_workspace")
             is_installed = any(alias in installed_names or alias.replace("_", " ") in installed_names for alias in aliases)
             is_enabled = any(alias in enabled_names or alias.replace("_", " ") in enabled_names for alias in aliases)
             item = QLabel(f"{name}  ·  {detail}")
