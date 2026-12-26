@@ -1671,7 +1671,7 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
     elif action == "press":
         operation = "press"
         args = {"key": params.get("key", "Enter"),
-                "confirmed": bool(params.get("confirmed", False))}
+                "confirmed": False}
     elif action == "scroll":
         operation = "scroll"
         args = {"direction": params.get("direction", "down"),
@@ -1730,7 +1730,7 @@ def _browser_bridge_action(action: str, params: dict) -> str | None:
                 approved_args["confirmed"] = True
                 approved_result = bridge.request(operation, approved_args)
                 if approved_result.get("ok"):
-                    return f"Completed {action} on {target!r}."
+                    return f"Chrome accepted the approved {action} request for {target!r}: {approved_result}"
                 return f"Browser action failed after approval: {approved_result.get('error') or 'unknown error'}"
             return _request_browser_confirmation(
                 title=f"Confirm browser action: {action}",
