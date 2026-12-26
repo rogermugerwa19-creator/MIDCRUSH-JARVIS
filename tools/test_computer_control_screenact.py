@@ -8,7 +8,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from actions import computer_control
+from actions import computer_control, diagnostics as diagnostics_action
 from core import screenact, screenview
 
 
@@ -242,6 +242,26 @@ class ComputerControlScreenactTests(unittest.TestCase):
         diagnose.assert_called_once()
         self.assertEqual(diagnose.call_args.args[0], {"mode": "screen"})
         self.assertEqual(result, "deep screen report")
+
+
+    def test_browser_diagnostics_identifies_visible_chrome_error(self):
+        from types import SimpleNamespace
+        view = SimpleNamespace(
+            app="chrome.exe", title="Google Chrome", pid=123,
+            source="uia", degraded=False, scan_ms=75.0,
+            window_rect=(0, 0, 1200, 800), bounds=(0, 0, 1200, 800),
+            reason="", windows=[("chrome.exe", "Google Chrome")],
+            elements=[
+                SimpleNamespace(role="text", name="This site can't be reached",
+                                 value="", focused=False, protected=False),
+            ],
+        )
+        with patch("core.screenview.look", return_value=view), \
+             patch.object(diagnostics_action, "_process_details",
+                          return_value=["process details ok"]):
+            result = diagnostics_action.diagnostics({"mode": "browser"})
+        self.assertIn("Visible browser error indicators", result)
+        self.assertIn("err_name_not_resolved", result) if "err_name_not_resolved" in result else self.assertIn("this site can't be reached", result)
 
 
 if __name__ == "__main__":
