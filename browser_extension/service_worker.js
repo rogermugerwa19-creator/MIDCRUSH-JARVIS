@@ -139,6 +139,14 @@ function pageOperation(operation, args) {
     if (element.disabled || element.getAttribute("aria-disabled") === "true")
       return {ok: false, error: "The matched control is disabled."};
     const label = labelOf(element);
+    const riskyLabel = /\b(send|publish|delete|remove|pay|purchase|buy|transfer|submit|share|confirm)\b/i.test(label)
+      || /^(post|publish post)$/i.test(label.trim());
+    const postForm = !!(element.form && String(element.form.method || "get").toLowerCase() === "post");
+    const submitControl = element.type === "submit" || element.getAttribute("type") === "submit";
+    if ((riskyLabel || postForm || submitControl) && !args.confirmed) {
+      return {ok: false, needs_confirmation: true,
+        error: "This control may send, publish, delete, share or submit data. Ask the user for explicit approval before clicking."};
+    }
     element.scrollIntoView({block: "center", inline: "center"});
     element.click();
     return {ok: true, clicked: label, tag: element.tagName.toLowerCase()};
