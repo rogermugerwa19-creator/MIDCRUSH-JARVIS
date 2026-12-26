@@ -335,13 +335,31 @@ def _sheets_write(parameters: dict) -> str:
         return "Writing Sheets needs a spreadsheet ID, A1 range and a non-empty two-dimensional values array."
     if len(spreadsheet_id) > 200 or len(cell_range) > 200:
         return "The spreadsheet ID or A1 range is too long."
-    if "!" not in cell_range or any(ch in cell_range for ch in "\r\n"):
-        return "Use a bounded A1 range including the sheet name, such as Sheet1!A1:B2."
+    import re
+    match = re.fullmatch(
+        r"(?:'((?:[^']|'')+)'|([^!]+))!\$?([A-Z]{1,3})\$?([1-9]\d*)(?::\$?([A-Z]{1,3})\$?([1-9]\d*))?",
+        cell_range,
+    )
+    if not match or any(ch in cell_range for ch in "\r\n"):
+        return "Use a bounded cell A1 range including the sheet name, such as Sheet1!A1:B2."
+    def _column_number(label):
+        number = 0
+        for char in label:
+            number = number * 26 + ord(char) - 64
+        return number
+    start_col, start_row = _column_number(match.group(3)), int(match.group(4))
+    end_col = _column_number(match.group(5) or match.group(3))
+    end_row = int(match.group(6) or match.group(4))
+    if end_col < start_col or end_row < start_row:
+        return "The A1 range end must be after its start."
+    rows_expected, cols_expected = end_row - start_row + 1, end_col - start_col + 1
     if len(values) > 50 or any(not isinstance(row, list) or not row for row in values):
         return "Sheets updates are limited to 50 non-empty rows."
     width = len(values[0])
     if width > 20 or any(len(row) != width for row in values):
         return "Provide a rectangular array with at most 20 columns; every row must have the same number of cells."
+    if len(values) != rows_expected or width != cols_expected:
+        return f"The values contain {len(values)} rows by {width} columns, but the selected A1 range contains {rows_expected} rows by {cols_expected} columns."
     if len(values) * width > 500:
         return "A single Sheets update is limited to 500 cells."
     for row in values:
