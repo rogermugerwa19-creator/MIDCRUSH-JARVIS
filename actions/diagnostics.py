@@ -272,6 +272,25 @@ def _runtime_report(player=None) -> list[str]:
         lines.append(f"Tool registry inspection unavailable: {type(exc).__name__}: {exc}")
 
     try:
+        plugin_rows = player.get_plugins() if player and callable(
+            getattr(player, "get_plugins", None)
+        ) else []
+        valid_plugins = [row for row in plugin_rows if isinstance(row, dict) and row.get("valid")]
+        enabled_plugins = [row for row in valid_plugins if row.get("enabled")]
+        invalid_plugins = [row for row in plugin_rows if isinstance(row, dict) and not row.get("valid")]
+        lines.append(
+            f"Plugins: {len(valid_plugins)} valid; {len(enabled_plugins)} enabled; "
+            f"{len(invalid_plugins)} failed to load"
+        )
+        for row in invalid_plugins[:12]:
+            lines.append(
+                "Plugin load failure: " + str(row.get("name") or row.get("file") or "unknown")
+                + " - " + str(row.get("error") or "no error detail")[:240]
+            )
+    except Exception as exc:
+        lines.append(f"Plugin registry inspection unavailable: {type(exc).__name__}: {exc}")
+
+    try:
         from core.browser_bridge import BrowserBridge
         bridge = BrowserBridge.shared().status()
         state = "connected" if bridge.get("connected") else (
