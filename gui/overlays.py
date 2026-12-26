@@ -582,7 +582,7 @@ class PluginManagerOverlay(QWidget):
 
     def sizeHint(self):
         from PyQt6.QtCore import QSize
-        return QSize(self._OW, 16 + 40 + getattr(self, "_rows_h", 30) + 50 + 16)
+        return QSize(self._OW, 16 + 40 + getattr(self, "_rows_h", 30) + 88 + 16)
 
     def _build_row(self, p: dict) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(6)
