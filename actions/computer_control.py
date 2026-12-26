@@ -626,16 +626,23 @@ def computer_control(
             return _click(params.get("x"), params.get("y"), "right", 1)
 
         if action == "move":
-            return _move(int(params.get("x", 0)), int(params.get("y", 0)))
+            if "x" not in params or "y" not in params:
+                return "Move refused: both x and y coordinates are required."
+            return _move(int(params["x"]), int(params["y"]))
 
         if action == "drag":
+            required = ("x1", "y1", "x2", "y2")
+            missing = [key for key in required if key not in params]
+            if missing:
+                return "Drag refused: missing coordinates " + ", ".join(missing) + "."
+            duration = max(0.1, min(float(params.get("duration", 0.5)), 10.0))
             return _drag(
-                int(params.get("x1", 0)), int(params.get("y1", 0)),
-                int(params.get("x2", 0)), int(params.get("y2", 0)),
-                duration=float(params.get("duration", 0.5)),
+                int(params["x1"]), int(params["y1"]),
+                int(params["x2"]), int(params["y2"]),
+                duration=duration,
             )
 
-        if action == "hotkey":
+                if action == "hotkey":
             raw  = params.get("keys", "")
             keys = [k.strip() for k in raw.split("+")] if isinstance(raw, str) else raw
             return _hotkey(*keys)
