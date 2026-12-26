@@ -268,6 +268,13 @@ def test_sheets_write_refuses_invalid_or_oversized_ranges():
     assert "rectangular array" in ragged
 
 
+def test_sheets_write_requires_exact_range_dimensions():
+    result = PLUGIN._sheets_write({
+        "spreadsheet_id": "id", "range": "Sheet1!A1:B2", "values": [["only one"]]
+    })
+    assert "range contains 2 rows by 2 columns" in result
+
+
 def test_sheets_write_does_not_stack_confirmations():
     import core.confirm as confirm
     original_pending = confirm.pending_title
@@ -290,6 +297,7 @@ if __name__ == "__main__":
         test_sheets_write_waits_for_exact_confirmation_and_uses_raw_values,
         test_sheets_write_refuses_invalid_or_oversized_ranges,
         test_sheets_write_does_not_stack_confirmations,
+        test_sheets_write_requires_exact_range_dimensions,
         test_gmail_send_waits_for_exact_hud_confirmation,
         test_gmail_send_refuses_when_another_confirmation_is_pending,
         test_gmail_send_rejects_multiple_or_malformed_recipients,
