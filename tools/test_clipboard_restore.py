@@ -32,7 +32,8 @@ class ClipboardRestoreTests(unittest.TestCase):
         with patch.object(screenact, "_HAS_PYPERCLIP", True), \
              patch.object(screenact, "pyperclip", clipboard), \
              patch.object(screenact, "pyautogui", keyboard), \
-             patch.object(screenact.time, "sleep"):
+             patch.object(screenact.time, "sleep"), \
+             patch.dict(sys.modules, {"pyperclip": clipboard}):
             result = screenact._paste("hello")
         self.assertIsNone(result)
         clipboard.copy.assert_any_call("")
