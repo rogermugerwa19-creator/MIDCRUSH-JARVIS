@@ -2277,5 +2277,7 @@ class WorkspaceOverlay(QWidget):
         if not task:
             self.task.setFocus()
             return
+        from time import strftime
+        self.history.append(f"[{strftime('%H:%M')}] [{self.mode.currentText()}] {task[:180]}")
         self.task_submitted.emit(self.mode.currentText(), task)
         self.task.clear()
