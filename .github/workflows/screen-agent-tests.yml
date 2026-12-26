@@ -39,6 +39,9 @@ jobs:
         run: python tools/test_clipboard_restore.py
       - name: Run clear-first typing safety tests
         run: python tools/test_clear_first.py
+
+      - name: Run modifier cleanup tests
+        run: python tools/test_modifier_cleanup.py
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
