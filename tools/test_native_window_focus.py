@@ -11,35 +11,37 @@ sys.path.insert(0, str(ROOT))
 from actions import computer_control
 
 
+class _Proc:
+    def __init__(self, fn):
+        self.fn = fn
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        return self.fn(*args)
+
+
 class _Api:
     def __init__(self, title="Chrome - YouTube", foreground=101, allow_focus=True):
         self.title = title
         self.foreground = foreground
         self.allow_focus = allow_focus
+        self.EnumWindows = _Proc(self._enum_windows)
+        self.IsWindowVisible = _Proc(lambda _hwnd: True)
+        self.GetWindowTextLengthW = _Proc(lambda hwnd: len(self.title) if hwnd == 101 else 0)
+        self.GetWindowTextW = _Proc(self._get_window_text)
+        self.ShowWindow = _Proc(lambda _hwnd, _command: True)
+        self.SetForegroundWindow = _Proc(lambda _hwnd: self.allow_focus)
+        self.GetForegroundWindow = _Proc(lambda: self.foreground)
 
-    def EnumWindows(self, callback, _):
+    def _enum_windows(self, callback, _):
         callback(101, 0)
         return True
 
-    def IsWindowVisible(self, _hwnd):
-        return True
-
-    def GetWindowTextLengthW(self, hwnd):
-        return len(self.title) if hwnd == 101 else 0
-
-    def GetWindowTextW(self, hwnd, buffer, _size):
+    def _get_window_text(self, hwnd, buffer, _size):
         value = self.title if hwnd == 101 else "Other window"
         buffer.value = value
         return len(value)
-
-    def ShowWindow(self, _hwnd, _command):
-        return True
-
-    def SetForegroundWindow(self, _hwnd):
-        return self.allow_focus
-
-    def GetForegroundWindow(self):
-        return self.foreground
 
 
 class NativeWindowFocusTests(unittest.TestCase):
