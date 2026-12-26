@@ -1349,14 +1349,6 @@ TOOL = {
                     "works - there is no fixed list. Never leave this empty."
                 )
             },
-            "confirmed": {
-                "type": "BOOLEAN",
-                "description": (
-                    "For close_app: set true only after the tool asked which "
-                    "application was meant AND the user answered. Pass their "
-                    "answer in 'app_name'."
-                )
-            },
             "text": {
                 "type": "STRING",
                 "description": "Text to type or paste"
