@@ -31,6 +31,25 @@ class PointerFeedbackTests(unittest.TestCase):
             "target", {"x": 321, "y": 654, "label": "Browser button"}
         )
 
+    def test_main_window_declares_and_imports_pointer_overlay(self):
+        import ast
+        window_source = (ROOT / "gui" / "window.py").read_text(encoding="utf-8")
+        tree = ast.parse(window_source)
+        imported = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "gui.overlays"
+            and any(alias.name == "PointerOverlay" for alias in node.names)
+            for node in ast.walk(tree)
+        )
+        self.assertTrue(imported, "MainWindow must import PointerOverlay")
+        declared_signal = any(
+            isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "_pointer_feedback_sig"
+                    for target in node.targets)
+            for node in ast.walk(tree)
+        )
+        self.assertTrue(declared_signal, "MainWindow must declare the Qt feedback signal")
+
     def test_notify_is_safe_when_window_is_not_registered(self):
         pointer_feedback.set_dispatcher(None)
         pointer_feedback.notify("clear")
