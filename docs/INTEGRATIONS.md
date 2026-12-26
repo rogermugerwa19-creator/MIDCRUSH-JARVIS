@@ -1,7 +1,7 @@
 # MIDCRUSH JERVIS integrations
 
-This guide covers the Gmail, Google Calendar, and personal WhatsApp features
-included in this repository. The integrations are optional: JERVIS can still
+This guide covers the Gmail, Google Calendar, personal WhatsApp, GitHub, and
+Supabase integrations included in this repository. The integrations are optional: JERVIS can still
 run without connecting any of these accounts.
 
 ## Google Workspace: Gmail and Calendar
@@ -30,31 +30,31 @@ Google documents the setup and refresh-token limit in these official guides:
 
 ### 2. Put the client file in the local config folder
 
-Create the \`config\` folder if it does not exist, then put the downloaded JSON
+Create the `config` folder if it does not exist, then put the downloaded JSON
 file at:
 
-\`\`\`text
+```text
 config/client_secret.json
-\`\`\`
+```
 
 The default path is relative to the JERVIS project folder. You can change it in
 **PLUGINS → Google Workspace settings** by entering another path. Do not commit
-this JSON file or send it to anyone. The repository's \`.gitignore\` already
+this JSON file or send it to anyone. The repository's `.gitignore` already
 excludes OAuth client files and local tokens.
 
-The existing requirements include \`google-api-python-client\` and
-\`google-auth-oauthlib\`. Install the project's requirements in the same Python
+The existing requirements include `google-api-python-client` and
+`google-auth-oauthlib`. Install the project's requirements in the same Python
 environment used to run JERVIS if those packages are missing.
 
 ### 3. Authorize the account
 
 Start JERVIS and open **PLUGINS**. The manager should list:
 
-- \`gmail_control\`
-- \`calendar_control\`
-- \`whatsapp_control\`
-- \`github_control\`
-- \`supabase_control\`
+- `gmail_control`
+- `calendar_control`
+- `whatsapp_control`
+- `github_control`
+- `supabase_control`
 
 Use the Google Workspace settings section's **CHECK GOOGLE CONNECTION**
 button after authorization. Ask JERVIS to authorize Google Workspace; the
@@ -69,7 +69,7 @@ The scopes requested by this integration are:
 
 The refresh token is protected locally using the operating system's secret
 store (DPAPI on Windows) before it is written into the ignored local
-\`config/api_keys.json\` settings file. If the token cannot be protected, the
+`config/api_keys.json` settings file. If the token cannot be protected, the
 integration refuses to save it.
 
 ### 4. Use Gmail and Calendar
@@ -86,7 +86,7 @@ Examples of supported requests:
 - Delete a Calendar event by its event ID after pressing **CONFIRM**.
 
 Calendar date/time arguments use ISO date/time strings. The default time zone
-for new events is \`Africa/Kampala\`; pass an explicit IANA time zone when the
+for new events is `Africa/Kampala`; pass an explicit IANA time zone when the
 event belongs elsewhere.
 
 The confirmation banner is intentional. Sending an email or changing a
@@ -118,9 +118,9 @@ and the
 ## Supabase (read-only)
 
 Open **PLUGINS → Supabase** and enter the Project URL and a **publishable**
-key beginning with \`sb_publishable_\`. Older projects can use the legacy
-\`anon\` JWT key. The plugin rejects \`sb_secret_\` and legacy
-\`service_role\` keys because they bypass Row Level Security. Supabase says
+key beginning with `sb_publishable_`. Older projects can use the legacy
+`anon` JWT key. The plugin rejects `sb_secret_` and legacy
+`service_role` keys because they bypass Row Level Security. Supabase says
 publishable keys are appropriate for desktop/CLI clients, while secret keys
 must remain in server-side components. See
 [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
@@ -129,7 +129,7 @@ and [securing the Data API](https://supabase.com/docs/guides/api/securing-your-a
 The connection test checks the public Auth settings endpoint. It does not use
 the PostgREST OpenAPI root because that endpoint requires an elevated key.
 To preview data, ask JERVIS to select a named table, for example
-\`supabase_control action=select table=movies limit=10\`.
+`supabase_control action=select table=movies limit=10`.
 
 The plugin does not yet sign in through Supabase Auth. It therefore uses the
 publishable/anon role and can see only rows allowed to that role by your table
