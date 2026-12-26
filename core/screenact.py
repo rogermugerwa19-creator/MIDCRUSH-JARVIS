@@ -1397,7 +1397,7 @@ def field_text() -> Optional[str]:
     except Exception:
         got = marker
     finally:
-        if previous:
+        if previous is not None:
             try:
                 pyperclip.copy(previous)
             except Exception:
@@ -1444,7 +1444,7 @@ def _paste(text: str) -> Optional[str]:
         # to also keep somebody else's text on the user's clipboard. An empty
         # reading is not restored, because text is all pyperclip can read: an
         # image on the clipboard reads as "" and writing "" back would erase it.
-        if previous:
+        if previous is not None:
             try:
                 pyperclip.copy(previous)
             except Exception:
