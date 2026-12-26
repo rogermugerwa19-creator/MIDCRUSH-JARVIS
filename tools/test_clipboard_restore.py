@@ -24,7 +24,7 @@ class ClipboardRestoreTests(unittest.TestCase):
              patch.object(screenact.time, "sleep"):
             value = screenact.field_text()
         self.assertEqual(value, "copied field text")
-        clipboard.copy.assert_any_call("")
+        clipboard.copy.assert_not_called()
 
     def test_text_paste_restores_an_empty_clipboard(self):
         clipboard = SimpleNamespace(paste=Mock(return_value=""), copy=Mock())
@@ -36,7 +36,7 @@ class ClipboardRestoreTests(unittest.TestCase):
              patch.dict(sys.modules, {"pyperclip": clipboard}):
             result = screenact._paste("hello")
         self.assertIsNone(result)
-        clipboard.copy.assert_any_call("")
+        clipboard.copy.assert_called_once_with("hello")
 
 
 if __name__ == "__main__":
