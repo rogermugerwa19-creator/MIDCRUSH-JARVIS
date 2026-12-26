@@ -833,7 +833,7 @@ def computer_control(
                 clear_first=params.get("clear_first", True),
             )
 
-        if action in ("click", "left_click"):
+        if action in ("click", "left_click", "mouse_click"):
             return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 1)
 
         if action == "double_click":
@@ -842,10 +842,10 @@ def computer_control(
         if action == "right_click":
             return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
 
-        if action == "move":
+        if action in ("move", "mouse_move", "move_mouse", "cursor_move"):
             return _move(int(params.get("x", 0)), int(params.get("y", 0)))
 
-        if action == "drag":
+        if action in ("drag", "mouse_drag"):
             return _drag(
                 int(params.get("x1", 0)), int(params.get("y1", 0)),
                 int(params.get("x2", 0)), int(params.get("y2", 0)),
@@ -928,7 +928,7 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control: type, click, hotkeys, scroll, move mouse, "
+        "Direct computer control using the real visible mouse pointer and keyboard: move the cursor, click, drag, type, hotkeys, scroll, "
         "screenshots, find and click named controls through the accessibility tree, "
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
@@ -957,7 +957,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data"
+                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
