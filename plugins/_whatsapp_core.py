@@ -14,6 +14,7 @@ class WhatsAppTransport:
         self._session = session
         self._page = None
         self._page_lock = threading.Lock()
+        self._operation_lock = threading.Lock()
 
     async def _ensure_page(self):
         # _get_page launches the existing BrowserSession if it has not started.
@@ -147,16 +148,24 @@ class WhatsAppTransport:
         message = str(message or "")
         if not receiver or not message.strip():
             return False, "A recipient and a non-empty message are required."
-        try:
-            return self._session.run(
-                self._send_async(receiver, message),
-                timeout=90,
-            )
-        except Exception as exc:
-            return False, (
-                f"WhatsApp Web automation failed: {type(exc).__name__}: {exc}. "
-                "Nothing can be reported as sent."
-            )
+        # One operation at a time: overlapping requests could otherwise replace
+        # the search field while another send is selecting a recipient.
+        with self._operation_lock:
+            try:
+                return self._session.run(
+                    self._send_async(receiver, message),
+                    timeout=90,
+                )
+            except TimeoutError:
+                return None, (
+                    "WhatsApp Web automation timed out. The message may or may not "
+                    "have been submitted; check the conversation before retrying."
+                )
+            except Exception as exc:
+                return False, (
+                    f"WhatsApp Web automation failed: {type(exc).__name__}: {exc}. "
+                    "Nothing can be reported as sent."
+                )
 
 
 _INSTANCE = None
