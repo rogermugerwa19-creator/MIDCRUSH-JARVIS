@@ -12,12 +12,17 @@ from core import screenact
 
 
 class KeyboardDispatchTests(unittest.TestCase):
+    fake_pyautogui = types.ModuleType("pyautogui")
+    fake_pyautogui.press = Mock()
+    fake_pyautogui.hotkey = Mock()
+
     def setUp(self):
-        fake = types.ModuleType("pyautogui")
-        fake.press = Mock()
-        fake.hotkey = Mock()
-        self.fake = fake
-        patcher = patch.dict(sys.modules, {"pyautogui": fake})
+        self.fake = type(self).fake_pyautogui
+        for name in ("press", "hotkey"):
+            method = getattr(self.fake, name)
+            method.reset_mock()
+            method.side_effect = None
+        patcher = patch.dict(sys.modules, {"pyautogui": self.fake})
         patcher.start()
         self.addCleanup(patcher.stop)
 
