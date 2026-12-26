@@ -1130,8 +1130,19 @@ def type_text(text: str, *, target: Optional[Target] = None,
                             "the keyboard")
         else:
             cleared = press("ctrl+a")
-            if cleared.ok:
-                press("delete")
+            if not cleared.ok:
+                return _fail(
+                    "type",
+                    f"the field could not be selected for clearing: {cleared.error or str(cleared)}",
+                    target=label, origin=origin,
+                )
+            deleted = press("delete")
+            if not deleted.ok:
+                return _fail(
+                    "type",
+                    f"the selected field contents could not be cleared: {deleted.error or str(deleted)}",
+                    target=label, origin=origin,
+                )
 
     try:
         how, error = _deliver_text(text)
