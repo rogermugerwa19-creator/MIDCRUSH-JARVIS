@@ -240,7 +240,7 @@ def test_sheets_write_waits_for_exact_confirmation_and_uses_raw_values():
     values = [["Name", "Score"], ["Alex", 95]]
     try:
         result = PLUGIN._sheets_write({
-            "spreadsheet_id": "sheet-id-123", "range": "Sheet1!A1:B2", "values": values
+            "spreadsheet_id": "sheet-id-123", "range": "Sheet1!A1:B2", "values": __import__("json").dumps(values)
         })
         assert result == "[CONFIRMATION_PENDING]"
         assert api.spreadsheets_api.values_api.update_args is None
@@ -259,18 +259,18 @@ def test_sheets_write_waits_for_exact_confirmation_and_uses_raw_values():
 
 def test_sheets_write_refuses_invalid_or_oversized_ranges():
     invalid = PLUGIN._sheets_write({
-        "spreadsheet_id": "id", "range": "A1:B2", "values": [["x"]]
+        "spreadsheet_id": "id", "range": "A1:B2", "values": '[["x"]]'
     })
     assert "including the sheet name" in invalid
     ragged = PLUGIN._sheets_write({
-        "spreadsheet_id": "id", "range": "Sheet1!A1:B2", "values": [["a", "b"], ["c"]]
+        "spreadsheet_id": "id", "range": "Sheet1!A1:B2", "values": '[["a","b"],["c"]]'
     })
     assert "rectangular array" in ragged
 
 
 def test_sheets_write_requires_exact_range_dimensions():
     result = PLUGIN._sheets_write({
-        "spreadsheet_id": "id", "range": "Sheet1!A1:B2", "values": [["only one"]]
+        "spreadsheet_id": "id", "range": "Sheet1!A1:B2", "values": '[["only one"]]'
     })
     assert "range contains 2 rows by 2 columns" in result
 
@@ -283,7 +283,7 @@ def test_sheets_write_does_not_stack_confirmations():
     PLUGIN._service = lambda name: (_ for _ in ()).throw(AssertionError("Sheets API must not be called"))
     try:
         result = PLUGIN._sheets_write({
-            "spreadsheet_id": "id", "range": "Sheet1!A1", "values": [["hello"]]
+            "spreadsheet_id": "id", "range": "Sheet1!A1", "values": '[["hello"]]'
         })
         assert "already awaiting confirmation" in result
     finally:
