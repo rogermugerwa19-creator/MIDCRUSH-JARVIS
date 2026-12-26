@@ -989,7 +989,9 @@ def computer_control(
             return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
 
         if action in ("move", "mouse_move", "move_mouse", "cursor_move"):
-            return _move(int(params.get("x", 0)), int(params.get("y", 0)))
+            if params.get("x") is None or params.get("y") is None:
+                return outcome.failed("computer_control", "mouse movement requires both x and y coordinates")
+            return _move(int(params["x"]), int(params["y"]))
 
         if action in ("drag", "mouse_drag"):
             missing = [key for key in ("x1", "y1", "x2", "y2") if params.get(key) is None]
