@@ -1,0 +1,292 @@
+"""Google Workspace connector for JARVIS.
+
+Uses the user's own Google OAuth Desktop application. OAuth refresh tokens are
+stored with Windows DPAPI for the current Windows account; no Google password
+is requested or stored. Gmail actions create drafts only, never send mail.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import time
+from email.message import EmailMessage
+from pathlib import Path
+
+_SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/drive.readonly",
+    "https://www.googleapis.com/auth/spreadsheets.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
+
+PLUGIN = {
+    "name": "google_workspace",
+    "description": (
+        "Use the user's connected Google account for Gmail message search and "
+        "draft creation, upcoming Calendar events, Drive file search, read-only "
+        "Sheets ranges, and YouTube channel statistics. Never send an email; "
+        "create a draft for the user to review. Do not use this tool for WhatsApp."
+    ),
+    "tier": "core",
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {
+            "operation": {
+                "type": "STRING",
+                "enum": [
+                    "gmail_search", "gmail_create_draft", "calendar_upcoming",
+                    "drive_search", "sheets_read", "youtube_channel",
+                ],
+                "description": "Google Workspace operation to perform.",
+            },
+            "query": {"type": "STRING", "description": "Gmail or Drive search query."},
+            "to": {"type": "STRING", "description": "Recipient email for a Gmail draft."},
+            "subject": {"type": "STRING", "description": "Subject for a Gmail draft."},
+            "body": {"type": "STRING", "description": "Body for a Gmail draft."},
+            "spreadsheet_id": {"type": "STRING", "description": "Google Sheets spreadsheet ID."},
+            "range": {"type": "STRING", "description": "A1 range to read, e.g. Sheet1!A1:D20."},
+        },
+        "required": ["operation"],
+    },
+}
+
+PLUGIN_SETTINGS = {
+    "namespace": "google_workspace",
+    "title": "Google Workspace account",
+    "fields": [
+        {
+            "key": "client_id", "label": "Google OAuth Desktop client ID",
+            "type": "text", "placeholder": "....apps.googleusercontent.com",
+        },
+        {
+            "key": "client_secret", "label": "Google OAuth Desktop client secret",
+            "type": "password", "placeholder": "From your Google Cloud OAuth Desktop app",
+        },
+    ],
+    "action": {"label": "CONNECT GOOGLE ACCOUNT", "run": None},
+}
+
+
+def _token_path() -> Path:
+    local = os.environ.get("LOCALAPPDATA")
+    if not local:
+        raise RuntimeError("Google Workspace token storage requires Windows LOCALAPPDATA.")
+    folder = Path(local) / "MIDCRUSH-JERVIS" / "credentials"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "google_workspace.dpapi"
+
+
+def _protect_token(raw: bytes) -> bytes:
+    try:
+        import win32crypt
+    except ImportError as exc:
+        raise RuntimeError("Windows DPAPI support is unavailable; install the project's pywin32 dependency.") from exc
+    return win32crypt.CryptProtectData(
+        raw, "JARVIS Google Workspace OAuth token", None, None, None, 0
+    )[1]
+
+
+def _unprotect_token(encrypted: bytes) -> bytes:
+    try:
+        import win32crypt
+    except ImportError as exc:
+        raise RuntimeError("Windows DPAPI support is unavailable; install the project's pywin32 dependency.") from exc
+    return win32crypt.CryptUnprotectData(encrypted, None, None, None, 0)[1]
+
+
+def _save_credentials(credentials) -> None:
+    raw = credentials.to_json().encode("utf-8")
+    path = _token_path()
+    temp = path.with_suffix(".tmp")
+    temp.write_bytes(_protect_token(raw))
+    os.replace(temp, path)
+
+
+def _load_credentials():
+    from google.auth.transport.requests import Request
+    from google.oauth2.credentials import Credentials
+
+    path = _token_path()
+    if not path.exists():
+        raise RuntimeError("Google account is not connected. Open Plugins Hub → Plugin Settings and connect it.")
+    try:
+        payload = json.loads(_unprotect_token(path.read_bytes()).decode("utf-8"))
+        credentials = Credentials.from_authorized_user_info(payload, _SCOPES)
+    except Exception as exc:
+        raise RuntimeError(f"Could not unlock the saved Google token: {exc}") from exc
+    if credentials.expired and credentials.refresh_token:
+        credentials.refresh(Request())
+        _save_credentials(credentials)
+    if not credentials.valid:
+        raise RuntimeError("Google sign-in has expired. Reconnect the account in Plugin Settings.")
+    return credentials
+
+
+def _connect(settings: dict):
+    client_id = str(settings.get("client_id") or "").strip()
+    client_secret = str(settings.get("client_secret") or "").strip()
+    if not client_id or not client_secret:
+        return False, "Enter the OAuth Desktop client ID and client secret, then save."
+    try:
+        from google_auth_oauthlib.flow import InstalledAppFlow
+        client_config = {
+            "installed": {
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                "token_uri": "https://oauth2.googleapis.com/token",
+                "redirect_uris": ["http://localhost"],
+            }
+        }
+        flow = InstalledAppFlow.from_client_config(client_config, scopes=_SCOPES)
+        credentials = flow.run_local_server(
+            host="127.0.0.1", port=0, open_browser=True,
+            authorization_prompt_message="Complete Google sign-in in your browser.",
+            success_message="Google account connected. You may close this browser tab.",
+            access_type="offline", prompt="consent",
+        )
+        _save_credentials(credentials)
+        return True, "Google account connected. OAuth token protected with Windows DPAPI."
+    except Exception as exc:
+        return False, f"Google connection failed: {exc}"
+
+
+# Plugin Settings calls this function in a worker thread.
+PLUGIN_SETTINGS["action"]["run"] = _connect
+
+
+def _service(name: str):
+    from googleapiclient.discovery import build
+    return build(name, "v3", credentials=_load_credentials(), cache_discovery=False)
+
+
+def _gmail_search(query: str) -> str:
+    api = _service("gmail")
+    result = api.users().messages().list(
+        userId="me", q=query or "in:anywhere", maxResults=10
+    ).execute()
+    messages = result.get("messages", [])
+    if not messages:
+        return "Gmail search found no messages."
+    lines = []
+    for item in messages:
+        msg = api.users().messages().get(
+            userId="me", id=item["id"], format="metadata",
+            metadataHeaders=["From", "Subject", "Date"],
+        ).execute()
+        headers = {h["name"].lower(): h["value"] for h in msg.get("payload", {}).get("headers", [])}
+        lines.append(
+            f"- {headers.get('date', 'Date unknown')} | "
+            f"{headers.get('from', 'Sender unknown')} | "
+            f"{headers.get('subject', '(no subject)')} | {msg.get('snippet', '')[:220]}"
+        )
+    return "Gmail messages (up to 10):\n" + "\n".join(lines)
+
+
+def _gmail_draft(parameters: dict) -> str:
+    to = str(parameters.get("to") or "").strip()
+    subject = str(parameters.get("subject") or "").strip()
+    body = str(parameters.get("body") or "")
+    if not to or "@" not in to or not subject or not body.strip():
+        return "A Gmail draft needs a valid recipient, subject and message body."
+    message = EmailMessage()
+    message["To"] = to
+    message["Subject"] = subject
+    message.set_content(body)
+    encoded = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+    draft = _service("gmail").users().drafts().create(
+        userId="me", body={"message": {"raw": encoded}}
+    ).execute()
+    return f"Created Gmail draft {draft.get('id', '')} for {to}. It has NOT been sent; review it in Gmail."
+
+
+def _calendar_upcoming() -> str:
+    from datetime import datetime, timezone
+    api = _service("calendar")
+    result = api.events().list(
+        calendarId="primary",
+        timeMin=datetime.now(timezone.utc).isoformat(),
+        maxResults=10, singleEvents=True, orderBy="startTime",
+    ).execute()
+    events = result.get("items", [])
+    if not events:
+        return "No upcoming Google Calendar events were found."
+    lines = []
+    for event in events:
+        start = event.get("start", {}).get("dateTime") or event.get("start", {}).get("date", "")
+        lines.append(f"- {start} | {event.get('summary', '(untitled event)')}")
+    return "Upcoming Google Calendar events:\n" + "\n".join(lines)
+
+
+def _drive_search(query: str) -> str:
+    q = "trashed = false"
+    if query.strip():
+        safe = query.replace("\\", "\\\\").replace("'", "\\'")
+        q += f" and name contains '{safe}'"
+    result = _service("drive").files().list(
+        q=q, pageSize=10, orderBy="modifiedTime desc",
+        fields="files(id,name,mimeType,modifiedTime,webViewLink)",
+    ).execute()
+    files = result.get("files", [])
+    if not files:
+        return "Google Drive search found no files."
+    return "Google Drive files:\n" + "\n".join(
+        f"- {f.get('name')} | {f.get('mimeType')} | {f.get('modifiedTime')} | {f.get('webViewLink', '')}"
+        for f in files
+    )
+
+
+def _sheets_read(parameters: dict) -> str:
+    spreadsheet_id = str(parameters.get("spreadsheet_id") or "").strip()
+    cell_range = str(parameters.get("range") or "").strip()
+    if not spreadsheet_id or not cell_range:
+        return "Reading Sheets needs a spreadsheet ID and A1 range."
+    result = _service("sheets").spreadsheets().values().get(
+        spreadsheetId=spreadsheet_id, range=cell_range
+    ).execute()
+    values = result.get("values", [])
+    if not values:
+        return "That Google Sheets range is empty."
+    return "Google Sheets values:\n" + "\n".join(
+        " | ".join(str(cell) for cell in row) for row in values[:50]
+    )
+
+
+def _youtube_channel() -> str:
+    result = _service("youtube").channels().list(
+        part="snippet,statistics,contentDetails", mine=True
+    ).execute()
+    channels = result.get("items", [])
+    if not channels:
+        return "No YouTube channel was returned for this Google account."
+    channel = channels[0]
+    stats = channel.get("statistics", {})
+    return (
+        f"YouTube channel: {channel.get('snippet', {}).get('title', 'Unknown')}\n"
+        f"Subscribers: {stats.get('subscriberCount', 'hidden')}; "
+        f"views: {stats.get('viewCount', 'unknown')}; "
+        f"videos: {stats.get('videoCount', 'unknown')}."
+    )
+
+
+def run(parameters: dict, player=None, session_memory=None) -> str:
+    operation = str(parameters.get("operation") or "").strip()
+    try:
+        if operation == "gmail_search":
+            return _gmail_search(str(parameters.get("query") or ""))
+        if operation == "gmail_create_draft":
+            return _gmail_draft(parameters)
+        if operation == "calendar_upcoming":
+            return _calendar_upcoming()
+        if operation == "drive_search":
+            return _drive_search(str(parameters.get("query") or ""))
+        if operation == "sheets_read":
+            return _sheets_read(parameters)
+        if operation == "youtube_channel":
+            return _youtube_channel()
+        return "Unknown Google Workspace operation."
+    except Exception as exc:
+        return f"Google Workspace could not complete {operation}: {exc}"
