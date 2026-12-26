@@ -3,6 +3,7 @@ import ctypes
 import unittest
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -49,10 +50,14 @@ class WindowsWindowHandleTests(unittest.TestCase):
         def mark_move(*_args, **_kwargs):
             events.append("move")
 
+        fake_mouse = SimpleNamespace(
+            FAILSAFE_POINTS=[],
+            moveTo=MagicMock(side_effect=mark_move),
+            position=MagicMock(return_value=(100, 200)),
+        )
         with patch.object(screenact, "_OS", "windows"), \
+             patch.object(screenact, "pyautogui", fake_mouse), \
              patch.object(screenview, "ensure_per_monitor_dpi", side_effect=mark_dpi) as ensure, \
-             patch.object(screenact.pyautogui, "moveTo", side_effect=mark_move), \
-             patch.object(screenact.pyautogui, "position", return_value=(100, 200)), \
              patch.object(screenact, "_notify_cursor"), \
              patch.object(screenact, "HOVER_S", 0):
             screenact._move_to(Point(100, 200, origin="element"))
