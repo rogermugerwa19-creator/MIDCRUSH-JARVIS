@@ -22,7 +22,7 @@ The Google connector uses the user's own Google OAuth Desktop application. It do
 
 1. Open https://console.cloud.google.com/.
 2. Create or select a project.
-3. Open **APIs & Services → Library** and enable Gmail API, Google Calendar API, Google Drive API, Google Sheets API, and YouTube Data API v3.
+3. Open **APIs & Services → Library** and enable Gmail API, Google Calendar API, Google Drive API, Google Sheets API, Google Tasks API, and YouTube Data API v3.
 
 ### 2. Configure OAuth
 
@@ -43,7 +43,7 @@ Only use OAuth credentials from a Google Cloud project you created or trust. Do 
 4. Select **SAVE**. The client secret is stored separately using Windows DPAPI; it is not written to api_keys.json.
 5. Select **CONNECT GOOGLE ACCOUNT**.
 6. Complete Google's sign-in and consent flow in the browser that opens.
-7. After installing an update that adds Gmail sending or Sheets editing, reconnect Google Workspace and approve the additional Gmail send and Sheets write permissions. Existing tokens do not gain new permissions automatically.
+7. After installing an update that adds Gmail sending, Sheets editing or Google Tasks, reconnect Google Workspace and approve the additional Gmail send, Sheets write and Tasks permissions. Existing tokens do not gain new permissions automatically.
 
 JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windows user under `%LOCALAPPDATA%\MIDCRUSH-JARVIS\credentials`. The token is not committed to GitHub.
 
@@ -54,6 +54,7 @@ JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windo
 - Drive: search file names and indexed file content, and view file metadata.
 - Sheets: read specified ranges and update a bounded cell range only after JARVIS displays the spreadsheet ID, A1 range and exact values on its HUD and the user presses CONFIRM. Updates use RAW input so cell contents are not executed as formulas. CANCEL leaves the sheet unchanged.
 - YouTube: read channel title, custom URL, description and statistics, and list the latest uploads from the channel's uploads playlist.
+- Google Tasks: list tasks in the default task list; create tasks and mark tasks completed only after the exact task details are shown on the JARVIS confirmation HUD and the user presses CONFIRM. The Tasks API must be enabled and Google Workspace must be reconnected to grant the Tasks scope.
 
 Some Google APIs must be enabled in the Cloud project before their corresponding operation will work. Google's consent screen may also show an unverified-app warning for a personal project; proceed only if you created that OAuth client and recognise the requested permissions.
 
@@ -69,9 +70,13 @@ Some Google APIs must be enabled in the Cloud project before their corresponding
 
 The token is encrypted with Windows DPAPI for the current Windows account. It is not stored in the repository or in api_keys.json. JARVIS can list repositories, issues and pull requests, inspect one issue or pull request (including labels, assignees, branch refs, draft/mergeable state and description), search issues/PRs within a repository, and read repository summaries. This connector remains read-only: it cannot create issues, comment, edit, close, merge or delete GitHub resources.
 
+## Local Notes Vault
+
+Notes Vault is available without a cloud account. Ask JARVIS to save a note, list saved notes, search notes, or read a note. Markdown files are stored under `%LOCALAPPDATA%\\MIDCRUSH-JARVIS\\notes` for the current Windows user. The plugin has size and note-count limits and does not delete notes or sync them to another device. Back up this folder separately if you need a copy.
+
 ## Current integration status
 
-- Google Workspace: Gmail search/drafts/approval-gated sending, Calendar upcoming events, Drive name and indexed-content search, Sheets range read/approval-gated updates, YouTube channel details/statistics/latest uploads.
+- Google Workspace: Gmail search/drafts/approval-gated sending, Calendar upcoming events, Drive name and indexed-content search, Sheets range read/approval-gated updates, Google Tasks list/create/complete with confirmation, YouTube channel details/statistics/latest uploads. Notes Vault: local Markdown create/list/search/read.
 - GitHub: read-only repository, issue and pull-request access.
 - WhatsApp Personal: QR-linked WhatsApp Web driver; outgoing messages require the separate send-message confirmation.
 - Telegram: bot identity, bot updates and confirmation-gated bot messages.
