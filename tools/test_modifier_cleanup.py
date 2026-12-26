@@ -12,14 +12,19 @@ from core import screenact
 
 
 class ModifierCleanupTests(unittest.TestCase):
+    # screenact's lazy import proxy caches the module. Reuse one stub across
+    # test cases so each test resets the same cached object.
+    fake_pyautogui = types.ModuleType("pyautogui")
+    fake_pyautogui.keyDown = Mock()
+    fake_pyautogui.keyUp = Mock()
+
     def setUp(self):
-        # screenact intentionally lazy-loads pyautogui. Keep these unit tests
-        # isolated from optional desktop packages on the hosted CI runner.
-        fake = types.ModuleType("pyautogui")
-        fake.keyDown = Mock()
-        fake.keyUp = Mock()
-        self.fake_pyautogui = fake
-        self.modules_patch = patch.dict(sys.modules, {"pyautogui": fake})
+        self.fake_pyautogui = type(self).fake_pyautogui
+        self.fake_pyautogui.keyDown.reset_mock()
+        self.fake_pyautogui.keyUp.reset_mock()
+        self.fake_pyautogui.keyDown.side_effect = None
+        self.fake_pyautogui.keyUp.side_effect = None
+        self.modules_patch = patch.dict(sys.modules, {"pyautogui": self.fake_pyautogui})
         self.modules_patch.start()
         self.addCleanup(self.modules_patch.stop)
 
