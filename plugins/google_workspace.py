@@ -29,7 +29,7 @@ PLUGIN = {
         "Use the user's connected Google account for Gmail message search and "
         "draft creation and confirmation-gated email sending, upcoming Calendar "
         "events, Drive file search, Sheets range reads and confirmation-gated cell updates, and YouTube channel "
-        "statistics. Sending requires the user to press CONFIRM on the HUD. "
+        "details, statistics and latest uploads. Sending requires the user to press CONFIRM on the HUD. "
         "Do not use this tool for WhatsApp."
     ),
     "tier": "core",
