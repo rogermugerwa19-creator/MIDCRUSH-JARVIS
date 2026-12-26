@@ -1,0 +1,32 @@
+"""Tests for the optional, thread-safe GUI pointer-feedback bridge."""
+import unittest
+from unittest.mock import Mock
+
+from core import pointer_feedback
+
+
+class PointerFeedbackTests(unittest.TestCase):
+    def tearDown(self):
+        pointer_feedback.set_dispatcher(None)
+
+    def test_notify_forwards_action_and_details(self):
+        dispatch = Mock()
+        pointer_feedback.set_dispatcher(dispatch)
+        pointer_feedback.notify("target", x=120, y=240, label="Search")
+        dispatch.assert_called_once_with(
+            "target", {"x": 120, "y": 240, "label": "Search"}
+        )
+
+    def test_notify_is_safe_when_window_is_not_registered(self):
+        pointer_feedback.set_dispatcher(None)
+        pointer_feedback.notify("clear")
+
+    def test_notify_does_not_break_actions_when_window_is_closing(self):
+        def closing(*_args):
+            raise RuntimeError("wrapped C++ object has been deleted")
+        pointer_feedback.set_dispatcher(closing)
+        pointer_feedback.notify("click", x=1, y=2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
