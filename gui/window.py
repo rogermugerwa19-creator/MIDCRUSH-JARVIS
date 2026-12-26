@@ -1678,8 +1678,6 @@ class MainWindow(QMainWindow):
         self._mute_btn = IconButton("mic", 38, "MIC ACTIVE", "GREEN")
         self._mute_btn.setToolTip("Mute or unmute the microphone  [F4]")
         self._mute_btn.clicked.connect(self._toggle_mute)
-        if hasattr(self, "_compact_window"):
-            self._compact_window.set_muted(muted)
         self._style_mute_btn()
         row.addWidget(self._mute_btn, 1)
         self._interrupt_btn = IconButton("stop", 38, "INTERRUPT", "MUTED_C")
@@ -3228,6 +3226,8 @@ class MainWindow(QMainWindow):
             return
         self._muted = muted
         self.hud.muted = muted
+        if hasattr(self, "_compact_window"):
+            self._compact_window.set_muted(muted)
         self._style_mute_btn()
         if muted:
             self._apply_state("MUTED")
