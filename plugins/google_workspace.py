@@ -40,7 +40,7 @@ PLUGIN = {
                 "type": "STRING",
                 "enum": [
                     "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
-                    "drive_search", "sheets_read", "sheets_write", "youtube_channel",
+                    "drive_search", "sheets_read", "sheets_write", "youtube_channel", "youtube_latest_uploads",
                 ],
                 "description": "Google Workspace operation to perform.",
             },
@@ -414,10 +414,41 @@ def _youtube_channel() -> str:
     stats = channel.get("statistics", {})
     return (
         f"YouTube channel: {channel.get('snippet', {}).get('title', 'Unknown')}\n"
+        f"Custom URL: {channel.get('snippet', {}).get('customUrl', 'not set')}\n"
+        f"Description: {str(channel.get('snippet', {}).get('description') or 'No description')[:500]}\n"
         f"Subscribers: {stats.get('subscriberCount', 'hidden')}; "
         f"views: {stats.get('viewCount', 'unknown')}; "
         f"videos: {stats.get('videoCount', 'unknown')}."
     )
+
+
+def _youtube_latest_uploads() -> str:
+    api = _service("youtube")
+    channels = api.channels().list(
+        part="contentDetails,snippet", mine=True, maxResults=1
+    ).execute().get("items", [])
+    if not channels:
+        return "No YouTube channel was returned for this Google account."
+    channel = channels[0]
+    uploads_id = ((channel.get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
+    if not uploads_id:
+        return "The YouTube channel did not expose an uploads playlist."
+    items = api.playlistItems().list(
+        part="snippet,contentDetails", playlistId=uploads_id, maxResults=10
+    ).execute().get("items", [])
+    if not items:
+        return f"No recent uploads were returned for {channel.get('snippet', {}).get('title', 'this channel')}."
+    lines = []
+    for item in items:
+        snippet = item.get("snippet") or {}
+        video_id = (item.get("contentDetails") or {}).get("videoId") or ""
+        lines.append(
+            f"- {snippet.get('publishedAt', 'date unknown')} | "
+            f"{snippet.get('title', 'Untitled video')} | "
+            f"https://www.youtube.com/watch?v={video_id}" if video_id else
+            f"- {snippet.get('publishedAt', 'date unknown')} | {snippet.get('title', 'Untitled video')}"
+        )
+    return f"Latest YouTube uploads for {channel.get('snippet', {}).get('title', 'channel')}:\\n" + "\\n".join(lines)
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
@@ -439,6 +470,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _sheets_write(parameters)
         if operation == "youtube_channel":
             return _youtube_channel()
+        if operation == "youtube_latest_uploads":
+            return _youtube_latest_uploads()
         return "Unknown Google Workspace operation."
     except Exception as exc:
         return f"Google Workspace could not complete {operation}: {exc}"
