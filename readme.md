@@ -1,7 +1,8 @@
-# ⚙️ MARK LVIII (58)
-### The Ultimate Cross-Platform Personal AI Assistant — By FatihMakes
+# ⚙️ MIDCRUSH JERVIS
+### Personal AI Desktop Assistant — maintained by MIDCRUSH
 
-> 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/@FatihMakes)**
+> Based on the MARK LVIII project by FatihMakes. Original upstream credit and licensing are preserved.
+> 📺 **[Original setup videos by FatihMakes](https://www.youtube.com/@FatihMakes)**
 
 A real-time voice AI that can hear, see, speak, and control your computer — on any OS. Supports Windows, macOS, and Linux. Built on the Gemini Live API for native audio streaming, delivering zero subscriptions and total digital autonomy.
 
@@ -127,25 +128,30 @@ calm / still), glow, panel glass, parallax, scanlines, the start-up build, and w
 panels show. Applied live and saved as `ui_look`. A new install starts with the Arc
 Core; a choice you already made is kept.
 
-### 🧩 Academy plugins run here unchanged
+### 🧩 Built-in integrations and optional plugins
 
-> 🎓 **The plugins are not in this repository.** WhatsApp, Telegram, Gmail and
-> Calendar control, the screen agent, Face Lock, Gesture Control, Holo Desk, Planet
-> Watch and the rest are given to members of the
-> **[FatihMakes Academy](https://whop.com/fatihmakes/products/fatihmakes-academy/)**.
-> Drop their files into `plugins/` and they run as they are.
+This repository now includes native **Gmail**, **Google Calendar**, and a
+**personal WhatsApp Web** transport alongside the existing plugin framework.
+They appear in the existing **PLUGINS** manager — there is no second plugin hub.
 
-A plugin is written once and given to Academy members; the same file now loads in
-JARVIS. Instead of rewriting the plugins, JARVIS offers the modules they use —
-paths, sentences by key (`locales/`), cameras, input lock, a secret store, the
-installed-apps list, the user's region and language, MET Norway weather and more.
+* **Gmail** can search messages and create drafts. Sending an email waits for
+  the on-screen JERVIS confirmation; a model response alone cannot approve it.
+* **Google Calendar** can list upcoming events. Creating or deleting an event
+  also waits for an on-screen confirmation.
+* **Personal WhatsApp** uses the regular WhatsApp Web site, not WhatsApp Business.
+  It checks the selected contact and the outgoing message before it reports a
+  successful send. It stops rather than falling back to blind keyboard typing.
+* Google OAuth credentials and refresh tokens stay local. The refresh token is
+  protected with the Windows account's DPAPI-backed secret store and is not
+  committed to Git.
 
-* 28 of 29 plugins load; the one that does what JARVIS already does shows
-  **BUILT IN** instead of a failure.
-* A plugin missing a package names the one pip installs — `pip install
-  opencv-python`, not `cv2`.
-* **The weather tool answers with real numbers** (MET Norway, places from
-  OpenStreetMap) instead of opening a Google page.
+See [Google Workspace and WhatsApp setup](docs/INTEGRATIONS.md) before connecting
+an account. Optional Academy plugins can still be added to `plugins/`; the
+loader discovers valid plugin files automatically.
+
+The plugin framework continues to provide shared paths, localization, camera
+access, input-lock support, secret storage, installed-app discovery, region and
+language helpers, MET Norway weather and more.
 
 ### 🔒 Face Lock, the lock screen and your PIN
 
