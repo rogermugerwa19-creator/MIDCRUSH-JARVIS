@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import core
 SPEC = importlib.util.spec_from_file_location(
     "discord_plugin_tested", ROOT / "plugins" / "discord.py"
 )
@@ -20,15 +21,16 @@ def test_send_requires_hud_confirmation():
     fake_confirm.request = lambda **kwargs: (
         captured.update(kwargs) or "confirmation pending"
     )
-    old = sys.modules.get("core.confirm")
-    sys.modules["core.confirm"] = fake_confirm
+    missing = object()
+    old = getattr(core, "confirm", missing)
+    core.confirm = fake_confirm
     try:
         result = DC._send_after_confirmation("1234567890", "Hello server")
     finally:
-        if old is None:
-            sys.modules.pop("core.confirm", None)
+        if old is missing:
+            del core.confirm
         else:
-            sys.modules["core.confirm"] = old
+            core.confirm = old
     assert result == "confirmation pending"
     assert "Hello server" in captured["detail"]
     assert callable(captured["run"])

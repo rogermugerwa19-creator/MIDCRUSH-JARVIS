@@ -24,6 +24,12 @@ class ModifierCleanupTests(unittest.TestCase):
         self.fake_pyautogui.keyUp.reset_mock()
         self.fake_pyautogui.keyDown.side_effect = None
         self.fake_pyautogui.keyUp.side_effect = None
+        # Patch LazyModule's cache too; sys.modules alone cannot replace a
+        # module already resolved by the proxy.
+        proxy = screenact.pyautogui
+        previous = object.__getattribute__(proxy, "_module")
+        object.__setattr__(proxy, "_module", self.fake_pyautogui)
+        self.addCleanup(lambda: object.__setattr__(proxy, "_module", previous))
         self.modules_patch = patch.dict(sys.modules, {"pyautogui": self.fake_pyautogui})
         self.modules_patch.start()
         self.addCleanup(self.modules_patch.stop)

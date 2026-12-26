@@ -6,6 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import core
 SPEC = importlib.util.spec_from_file_location(
     "telegram_plugin_tested", ROOT / "plugins" / "telegram.py"
 )
@@ -34,15 +35,16 @@ def test_send_requires_human_confirmation(monkeypatch=None):
 
     fake_confirm.pending_title = lambda: ""
     fake_confirm.request = request
-    old = sys.modules.get("core.confirm")
-    sys.modules["core.confirm"] = fake_confirm
+    missing = object()
+    old = getattr(core, "confirm", missing)
+    core.confirm = fake_confirm
     try:
         result = TG._send_after_confirmation("12345", "Hello there")
     finally:
-        if old is None:
-            sys.modules.pop("core.confirm", None)
+        if old is missing:
+            del core.confirm
         else:
-            sys.modules["core.confirm"] = old
+            core.confirm = old
     assert result == "confirmation pending"
     assert captured["title"] == "Send Telegram bot message to chat 12345?"
     assert "Hello there" in captured["detail"]
@@ -53,15 +55,16 @@ def test_invalid_message_is_rejected_before_confirmation():
     fake_confirm = types.ModuleType("core.confirm")
     fake_confirm.pending_title = lambda: ""
     fake_confirm.request = lambda **kwargs: (_ for _ in ()).throw(AssertionError("confirmation should not be requested"))
-    old = sys.modules.get("core.confirm")
-    sys.modules["core.confirm"] = fake_confirm
+    missing = object()
+    old = getattr(core, "confirm", missing)
+    core.confirm = fake_confirm
     try:
         result = TG._send_after_confirmation("12345", "")
     finally:
-        if old is None:
-            sys.modules.pop("core.confirm", None)
+        if old is missing:
+            del core.confirm
         else:
-            sys.modules["core.confirm"] = old
+            core.confirm = old
     assert "1 to 4096" in result
 
 
