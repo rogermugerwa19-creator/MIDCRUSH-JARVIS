@@ -42,7 +42,7 @@ PLUGIN = {
                 "enum": [
                     "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
                     "drive_search", "sheets_read", "sheets_write", "youtube_channel", "youtube_latest_uploads",
-                    "tasks_list", "tasks_create", "tasks_complete",
+                    "tasks_list", "tasks_create", "tasks_complete", "calendar_create",
                 ],
                 "description": "Google Workspace operation to perform.",
             },
@@ -52,6 +52,10 @@ PLUGIN = {
             "body": {"type": "STRING", "description": "Body for a Gmail draft or message."},
             "spreadsheet_id": {"type": "STRING", "description": "Google Sheets spreadsheet ID."},
             "range": {"type": "STRING", "description": "A1 range to read or update, e.g. Sheet1!A1:D20."},
+            "event_title": {"type": "STRING", "description": "Title for a Google Calendar event."},
+            "event_start": {"type": "STRING", "description": "RFC3339 event start datetime including timezone offset."},
+            "event_end": {"type": "STRING", "description": "RFC3339 event end datetime including timezone offset."},
+            "event_description": {"type": "STRING", "description": "Optional event description."},
             "task_id": {"type": "STRING", "description": "Google Tasks task ID to complete."},
             "task_title": {"type": "STRING", "description": "Title of a task to create."},
             "task_notes": {"type": "STRING", "description": "Optional notes for a task."},
@@ -531,6 +535,54 @@ def _tasks_complete(parameters: dict) -> str:
         run=_perform,
     )
 
+
+
+def _calendar_create(parameters: dict) -> str:
+    from datetime import datetime
+    from core import confirm
+
+    title = str(parameters.get("event_title") or "").strip()
+    start = str(parameters.get("event_start") or "").strip()
+    end = str(parameters.get("event_end") or "").strip()
+    description = str(parameters.get("event_description") or "").strip()
+    if not title or len(title) > 250 or len(description) > 8000:
+        return "A Calendar event needs a title of 1–250 characters; description must be 8,000 characters or fewer."
+    try:
+        start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
+        end_dt = datetime.fromisoformat(end.replace("Z", "+00:00"))
+        if start_dt.tzinfo is None or end_dt.tzinfo is None:
+            raise ValueError("timezone required")
+        if end_dt <= start_dt:
+            return "The event end must be later than its start."
+    except Exception:
+        return "Event start and end must be valid RFC3339 date-times with timezone offsets."
+    pending = confirm.pending_title()
+    if pending:
+        return f"Another action is already awaiting confirmation ({pending}). Finish or cancel it first."
+    body = {
+        "summary": title,
+        "start": {"dateTime": start},
+        "end": {"dateTime": end},
+    }
+    if description:
+        body["description"] = description
+
+    def _perform():
+        event = _service("calendar").events().insert(
+            calendarId="primary", body=body
+        ).execute()
+        return f"Created Google Calendar event '{event.get('summary', title)}' (ID: {event.get('id', 'not returned')})."
+
+    return confirm.request(
+        key="google-calendar-create", title="Create Google Calendar event",
+        detail=(
+            f"Title: {title}\nStart: {start}\nEnd: {end}\n"
+            f"Description: {description or '(none)'}\n\n"
+            "Press CONFIRM to create this event, or CANCEL."
+        ),
+        run=_perform,
+    )
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     operation = str(parameters.get("operation") or "").strip()
     try:
@@ -542,6 +594,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _gmail_send(parameters)
         if operation == "calendar_upcoming":
             return _calendar_upcoming()
+        if operation == "calendar_create":
+            return _calendar_create(parameters)
         if operation == "drive_search":
             return _drive_search(str(parameters.get("query") or ""))
         if operation == "sheets_read":
