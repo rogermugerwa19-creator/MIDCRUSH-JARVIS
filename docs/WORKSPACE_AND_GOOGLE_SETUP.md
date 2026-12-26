@@ -70,9 +70,12 @@ The token is encrypted with Windows DPAPI for the current Windows account. It is
 
 ## Current integration status
 
-- Google Workspace and GitHub have actual connector code in this branch.
-- WhatsApp Personal still relies on the existing messaging action and has not yet received its dedicated verified driver.
-- Telegram and Discord connectors are not yet implemented. The directory labels them as unavailable rather than connected.
+- Google Workspace: Gmail search/drafts, Calendar read, Drive metadata search, Sheets read, and YouTube channel statistics.
+- GitHub: read-only repository, issue and pull-request access.
+- WhatsApp Personal: QR-linked WhatsApp Web driver; outgoing messages require the separate send-message confirmation.
+- Telegram: bot identity, bot updates and confirmation-gated bot messages.
+- Discord: bot identity, accessible channel listing, recent channel messages and confirmation-gated bot messages.
+- These are separate integrations. Personal Telegram and personal Discord account access are not provided.
 
 
 ## Connect WhatsApp Personal
