@@ -510,30 +510,33 @@ def find_duplicate_files(path: str = "home", max_files: int = 20000) -> str:
         by_size: dict[int, list[Path]] = {}
         scanned = 0
         skipped = 0
-        max_dirs = 2000
+        dir_count = 0
+        limit = max(1, min(int(max_files), 50000))
+        limit_reached = False
 
-        for item in search_path.rglob("*"):
-            try:
-                if item.is_symlink():
-                    skipped += 1
-                    continue
-                if item.is_dir():
-                    if len(by_size) > max_files:
+        for root, dirs, filenames in os.walk(search_path, topdown=True, followlinks=False):
+            dir_count += 1
+            if dir_count > 2000:
+                limit_reached = True
+                break
+            root_path = Path(root)
+            dirs[:] = [name for name in dirs if not (root_path / name).is_symlink()]
+            for filename in filenames:
+                item = root_path / filename
+                try:
+                    if item.is_symlink() or not item.is_file():
+                        skipped += 1
+                        continue
+                    size = item.stat().st_size
+                    by_size.setdefault(size, []).append(item)
+                    scanned += 1
+                    if scanned >= limit:
+                        limit_reached = True
                         break
-                    continue
-                if not item.is_file():
-                    continue
-                stat = item.stat()
-                if stat.st_size == 0:
-                    # Empty files are duplicates too; size grouping handles them.
-                    pass
-                by_size.setdefault(stat.st_size, []).append(item)
-                scanned += 1
-                if scanned >= max(1, min(int(max_files), 50000)):
-                    break
-            except (OSError, PermissionError):
-                skipped += 1
-                continue
+                except (OSError, PermissionError):
+                    skipped += 1
+            if limit_reached:
+                break
 
         duplicate_groups: dict[str, list[Path]] = {}
         hashed = 0
@@ -553,7 +556,7 @@ def find_duplicate_files(path: str = "home", max_files: int = 20000) -> str:
 
         groups = [items for items in duplicate_groups.values() if len(items) > 1]
         if not groups:
-            suffix = " (scan limit reached)" if scanned >= max(1, min(int(max_files), 50000)) else ""
+            suffix = " (scan limit reached)" if limit_reached else ""
             return (
                 f"No identical duplicate files found in {search_path}.{suffix} "
                 f"Scanned {scanned} files; skipped {skipped} inaccessible or linked items."
@@ -573,6 +576,8 @@ def find_duplicate_files(path: str = "home", max_files: int = 20000) -> str:
                 lines.append(f"  ... and {len(items) - 20} more")
         if len(groups) > 100:
             lines.append(f"\nShowing 100 of {len(groups)} groups.")
+        if limit_reached:
+            lines.append("\nScan stopped at its safety limit; run it on a smaller folder for a complete result.")
         return "\n".join(lines)
     except Exception as exc:
         return f"Duplicate scan failed: {type(exc).__name__}: {exc}"
