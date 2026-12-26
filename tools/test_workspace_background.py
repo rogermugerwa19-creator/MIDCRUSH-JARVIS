@@ -75,5 +75,13 @@ def test_cancel_targets_newest_active_workspace_task(monkeypatch):
 
 
 if __name__ == "__main__":
-    test_workspace_research_is_researcher_only_and_bounded
-    print("Workspace background tests are ready for pytest discovery.")
+    tests = (
+        test_workspace_research_is_researcher_only_and_bounded,
+        test_workspace_research_rejects_missing_agent_and_empty_task,
+        test_workspace_task_listing_filters_out_non_workspace_tasks,
+        test_cancel_targets_newest_active_workspace_task,
+    )
+    for fn in tests:
+        fn()
+        print("PASS", fn.__name__)
+    print("All Workspace background tests passed.")
