@@ -903,24 +903,49 @@ class _BrowserSession:
         base = _SEARCH_ENGINES.get(engine.lower(), _SEARCH_ENGINES["google"])
         return await self.go_to(base + query.replace(" ", "+"))
 
+    async def _page_fingerprint(self, page) -> tuple[str, str, str]:
+        """Small read-back snapshot used to avoid claiming an unverified click."""
+        try:
+            url = page.url
+            title = await page.title()
+            body = await page.locator("body").inner_text(timeout=1_500)
+            return str(url), str(title), str(body)[:3_000]
+        except Exception:
+            return str(getattr(page, "url", "")), "", ""
+
     async def click(self, selector: str = None, text: str = None) -> str:
         page = await self._get_page()
         try:
+            before = await self._page_fingerprint(page)
             if text:
                 await page.get_by_text(text, exact=False).first.click(timeout=8_000)
-                return f"Clicked text: '{text}'"
-            if selector:
+            elif selector:
                 await page.click(selector, timeout=8_000)
-                return f"Clicked selector: {selector}"
-            return outcome.failed("browser_control",
-                                  "no element was named to click")
+            else:
+                return outcome.failed("browser_control",
+                                      "no element was named to click")
+            await page.wait_for_timeout(350)
+            after = await self._page_fingerprint(page)
+            if after != before:
+                return outcome.done(
+                    "browser_control", operation="click",
+                    input_delivered=True, effect_verified=True,
+                    url=str(page.url),
+                )
+            return outcome.unverified(
+                "browser_control",
+                "the click input was delivered, but no page change was detected. "
+                "Inspect the page before trying another click.",
+                operation="click", input_delivered=True,
+                effect_verified=False,
+            )
         except PlaywrightTimeout:
             return outcome.failed(
                 "browser_control",
                 "no element matching that appeared on the page in time",
                 selector=selector or text)
         except Exception as e:
-            return f"Click error: {e}"
+            return outcome.failed("browser_control", f"Click error: {e}")
 
     async def type_text(self, selector: str = None, text: str = "",
                         clear_first: bool = True) -> str:
@@ -1009,10 +1034,31 @@ class _BrowserSession:
                     "Please give a more specific description; nothing was clicked."
                 )
             try:
+                before = await self._page_fingerprint(page)
                 await target.click(timeout=5_000)
-                return f"Clicked the unique visible {method} matching '{description}'."
+                await page.wait_for_timeout(350)
+                after = await self._page_fingerprint(page)
+                if after != before:
+                    return outcome.done(
+                        "browser_control", operation="smart_click",
+                        target=description, matched_by=method,
+                        input_delivered=True, effect_verified=True,
+                        url=str(page.url),
+                    )
+                return outcome.unverified(
+                    "browser_control",
+                    "the click input was delivered, but no page change was detected. "
+                    "Inspect the page before trying another click.",
+                    operation="smart_click", target=description,
+                    matched_by=method, input_delivered=True,
+                    effect_verified=False,
+                )
             except Exception as exc:
-                return f"Found '{description}', but the click failed: {exc}"
+                return outcome.failed(
+                    "browser_control",
+                    f"Found '{description}', but the click failed: {exc}",
+                    target=description, matched_by=method,
+                )
         return f"Could not find a visible, enabled control matching '{description}'."
 
     async def smart_type(self, description: str, text: str) -> str:
