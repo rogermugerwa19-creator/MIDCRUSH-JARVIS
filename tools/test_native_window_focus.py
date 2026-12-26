@@ -61,6 +61,8 @@ class NativeWindowFocusTests(unittest.TestCase):
 
     def test_focus_success_requires_foreground_readback(self):
         result = self._run(_Api(foreground=101))
+        self.assertIn("status=done", result)
+        self.assertIn("detail=", result)
         self.assertIn("Focused and verified window", result)
 
     def test_no_matching_window_reports_failure(self):
