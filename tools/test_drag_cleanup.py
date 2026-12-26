@@ -12,12 +12,17 @@ from core import screenact
 
 
 class DragCleanupTests(unittest.TestCase):
+    fake_pyautogui = types.ModuleType("pyautogui")
+    for _name in ("mouseDown", "mouseUp", "moveTo"):
+        setattr(fake_pyautogui, _name, Mock())
+
     def setUp(self):
-        fake = types.ModuleType("pyautogui")
+        self.fake = type(self).fake_pyautogui
         for name in ("mouseDown", "mouseUp", "moveTo"):
-            setattr(fake, name, Mock())
-        self.fake = fake
-        patcher = patch.dict(sys.modules, {"pyautogui": fake})
+            method = getattr(self.fake, name)
+            method.reset_mock()
+            method.side_effect = None
+        patcher = patch.dict(sys.modules, {"pyautogui": self.fake})
         patcher.start()
         self.addCleanup(patcher.stop)
 
