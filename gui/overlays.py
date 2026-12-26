@@ -501,9 +501,10 @@ class CustomizeOverlay(QWidget):
 
 
 class PluginManagerOverlay(QWidget):
-    """Floating overlay — lists discovered plugins with per-plugin ON/OFF toggles."""
+    """Plugin hub — discover, enable and configure installed integrations."""
 
-    _OW = 420
+    settings_requested = pyqtSignal()
+    _OW = 460
 
     def __init__(self, plugins: list[dict], parent=None):
         super().__init__(parent)
@@ -521,7 +522,7 @@ class PluginManagerOverlay(QWidget):
         lay.setContentsMargins(20, 16, 20, 16)
         lay.setSpacing(6)
 
-        hdr = QLabel("🧩  PLUGIN MANAGER")
+        hdr = QLabel("🧩  PLUGINS HUB")
         hdr.setFont(hud_font(12, QFont.Weight.Bold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         lay.addWidget(hdr)
@@ -557,6 +558,13 @@ class PluginManagerOverlay(QWidget):
         lay.addWidget(sc, 1)
 
         lay.addSpacing(4)
+        settings_btn = QPushButton("CONNECTIONS & SETTINGS")
+        settings_btn.setFixedHeight(32)
+        settings_btn.setFont(hud_font(9, QFont.Weight.Bold))
+        settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        settings_btn.clicked.connect(self.settings_requested.emit)
+        lay.addWidget(settings_btn)
+
         close_btn = QPushButton("CLOSE")
         close_btn.setFixedHeight(30)
         close_btn.setFont(hud_font(9))
