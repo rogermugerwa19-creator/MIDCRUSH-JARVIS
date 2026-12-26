@@ -28,16 +28,20 @@ jobs:
           python -m py_compile \
             actions/computer_control.py \
             actions/browser_control.py \
+            plugins/_whatsapp_core.py \
+            plugins/whatsapp_control.py \
             actions/send_message.py \
             gui/overlays.py \
             gui/window.py \
             plugins/_google_core.py \
-            plugins/_whatsapp_core.py \
             plugins/gmail_control.py \
             plugins/calendar_control.py \
-            plugins/whatsapp_control.py \
             plugins/github_control.py \
-            plugins/supabase_control.py
+            plugins/supabase_control.py \
+            tests/test_existing_browser_routing.py
+
+      - name: Test existing-browser routing
+        run: python -m unittest discover -s tests -p "test_*.py"
 
       - name: Validate plugin declarations
         run: |

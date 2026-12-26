@@ -1,228 +1,224 @@
-"""Personal WhatsApp Web transport using JARVIS's persistent browser session.
+"""Personal WhatsApp Web transport through the user's already-open Chrome window.
 
-This is the consumer WhatsApp Web site, not the WhatsApp Business API. It does
-not store a phone number or password. The user links their own account by QR
-code in the JARVIS-controlled browser profile once.
+Never starts Playwright, a JERVIS browser, or a separate browser profile. Uses
+the real Windows mouse/keyboard and accessibility tree against the active Chrome
+profile, preserving the user's WhatsApp login.
 """
 from __future__ import annotations
 
-import threading
+import time
+import unicodedata
+import re
+
+from core import outcome
+
+
+def _fold(value: str) -> str:
+    value = unicodedata.normalize("NFKD", str(value or ""))
+    value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
 
 
 class WhatsAppTransport:
-    def __init__(self, session):
-        self._session = session
-        self._page = None
-        self._page_lock = threading.Lock()
-        self._operation_lock = threading.Lock()
-
-    async def _ensure_page(self):
-        # _get_page launches the existing BrowserSession if it has not started.
-        await self._session._get_page()
-        if self._page is None or self._page.is_closed():
-            self._page = await self._session._context.new_page()
-        return self._page
+    def __init__(self):
+        pass
 
     @staticmethod
-    async def _first_visible(page, selectors):
-        for selector in selectors:
-            try:
-                locator = page.locator(selector).first
-                if await locator.count() and await locator.is_visible():
-                    return locator
-            except Exception:
+    def _modules():
+        from core import screenact, screenview
+        return screenact, screenview
+
+    def _view(self):
+        screenact, screenview = self._modules()
+        focused = screenact.focus_app("chrome")
+        if not focused.ok:
+            return None, focused.error
+        time.sleep(0.25)
+        view = screenview.look(budget_s=2.5, allow_ocr=True)
+        if view.source == "self":
+            return None, "JERVIS is still in front; Chrome could not be brought forward."
+        if "chrome" not in _fold(view.app) and "chrome" not in _fold(view.title):
+            return None, f"The foreground window is {view.app or view.title or 'unknown'}, not Chrome."
+        if not view.elements:
+            return None, (
+                "Chrome is open in the user's own profile, but its WhatsApp page "
+                "does not expose readable controls to Windows accessibility. "
+                "No second browser was opened and nothing was sent."
+            )
+        return view, ""
+
+    @staticmethod
+    def _labels(view):
+        return [
+            (el, str(getattr(el, "label", "") or getattr(el, "name", "") or getattr(el, "value", "")).strip())
+            for el in view.elements
+        ]
+
+    def _unique(self, view, wanted, *, role=None, exact=True):
+        wanted_fold = _fold(wanted)
+        matches = []
+        for el, label in self._labels(view):
+            if not label or (role and el.role != role):
                 continue
-        return None
+            candidate = _fold(label)
+            if (candidate == wanted_fold if exact else wanted_fold in candidate) and el.interactable:
+                matches.append(el)
+        # Deduplicate the same UIA element, not controls that merely share a name.
+        by_id = {getattr(el, "eid", id(el)): el for el in matches}
+        return list(by_id.values())
 
-    async def _send_async(self, receiver: str, message: str):
-        page = await self._ensure_page()
-        if not str(page.url or "").startswith("https://web.whatsapp.com"):
-            await page.goto(
-                "https://web.whatsapp.com/",
-                wait_until="domcontentloaded",
-                timeout=45_000,
-            )
-        await page.wait_for_timeout(1800)
+    def _click_unique(self, view, candidates, *, role=None):
+        screenact, _ = self._modules()
+        for candidate in candidates:
+            hits = self._unique(view, candidate, role=role, exact=True)
+            if len(hits) == 1:
+                act = screenact.click(hits[0], expect_process=view.app)
+                if act.ok:
+                    return hits[0], ""
+                return None, act.error
+            if len(hits) > 1:
+                return None, f"Several controls match {candidate!r}; nothing was clicked."
+        return None, f"Could not find one unambiguous visible control: {', '.join(candidates)}."
 
-        search = await self._first_visible(page, (
-            'div[contenteditable="true"][data-tab="3"]',
-            'div[contenteditable="true"][aria-label*="Search"]',
-            'div[contenteditable="true"][data-testid*="chat-list-search"]',
-        ))
-        if search is None:
-            return (
-                False,
-                "WhatsApp Web is not showing its chat search. Open the JARVIS browser "
-                "window and link your personal WhatsApp account using its QR code, "
-                "then retry. Nothing was sent.",
-            )
-
-        await search.click()
-        await search.fill(receiver)
-        await page.wait_for_timeout(1100)
-
-        # Search results must contain one exact contact-name match. A partial
-        # match or several contacts with the same visible name is not enough.
-        exact = page.get_by_text(receiver, exact=True)
-        count = await exact.count()
-        if count == 0:
-            await page.wait_for_timeout(900)
-            count = await exact.count()
-        if count == 0:
-            return (
-                False,
-                f"No exact WhatsApp contact named {receiver!r} appeared in search. "
-                "Nothing was sent; use the contact's exact saved name or number.",
-            )
-        if count > 1:
-            return (
-                False,
-                f"WhatsApp showed {count} exact matches for {receiver!r}. "
-                "The contact is ambiguous, so nothing was sent. Use a more specific "
-                "contact name or phone number.",
-            )
-
-        await exact.click(timeout=7000)
-        await page.wait_for_timeout(700)
-
-        # The active conversation header is checked before the message box is
-        # touched. Search text alone is never treated as proof of the recipient.
-        headers = await page.locator("header").all_inner_texts()
-        active_header = headers[-1] if headers else ""
-        if receiver.casefold() not in active_header.casefold():
-            return (
-                False,
-                f"The active WhatsApp conversation header did not confirm {receiver!r}. "
-                "Nothing was typed or sent.",
-            )
-
-        composer = await self._first_visible(page, (
-            'footer div[contenteditable="true"][data-tab="10"]',
-            'footer div[contenteditable="true"][aria-label*="Type"]',
-            'footer div[contenteditable="true"][data-testid*="conversation-compose"]',
-        ))
-        if composer is None:
-            return (
-                False,
-                "The confirmed WhatsApp conversation has no visible message box. "
-                "Nothing was sent.",
-            )
-
-        outgoing = page.locator("div.message-out")
-        before_count = await outgoing.count()
-        await composer.fill(message)
-        typed = (await composer.inner_text()).strip()
-        if typed != message.strip():
-            return (
-                False,
-                "WhatsApp did not show the complete message in the composer. "
-                "Nothing was sent.",
-            )
-
-        await composer.press("Enter")
-        await page.wait_for_timeout(900)
-
-        # Only return True when a new outgoing bubble contains this exact text
-        # and the composer has cleared. A click or key press alone is not proof.
-        after_count = await outgoing.count()
-        if after_count <= before_count:
-            return (
-                None,
-                "WhatsApp did not provide enough evidence to confirm whether Enter "
-                "sent the message. Check this conversation before retrying.",
-            )
-        latest = outgoing.last
-        latest_text = (await latest.inner_text()).strip()
-        remaining = (await composer.inner_text()).strip()
-        if message.strip() not in latest_text or remaining:
-            return (
-                None,
-                "The message may have been submitted, but WhatsApp did not show an "
-                "exact matching outgoing message with an empty composer. Check the "
-                "conversation before retrying to avoid a duplicate.",
-            )
-        return True, "The exact message appeared in the confirmed outgoing conversation."
-
-    async def _open_async(self):
-        page = await self._ensure_page()
-        if not str(page.url or "").startswith("https://web.whatsapp.com"):
-            await page.goto(
-                "https://web.whatsapp.com/",
-                wait_until="domcontentloaded",
-                timeout=45_000,
-            )
-        await page.wait_for_timeout(1500)
-        search = await self._first_visible(page, (
-            'div[contenteditable="true"][data-tab="3"]',
-            'div[contenteditable="true"][aria-label*="Search"]',
-            'div[contenteditable="true"][data-testid*="chat-list-search"]',
-        ))
-        if search is not None:
-            return True, (
-                "WhatsApp Web's chat search is visible in the JERVIS browser session."
-            )
-        return None, (
-            "WhatsApp Web opened, but its chat search was not detected. It may be "
-            "waiting for you to link your own account with the QR code, or the page "
-            "layout may have changed. Check the JERVIS browser window."
-        )
+    def _type_into(self, element, text, clear=True):
+        screenact, _ = self._modules()
+        act = screenact.type_text(str(text), target=element, clear_first=clear)
+        return act.ok, act.error or ""
 
     def open_web(self):
-        """Open personal WhatsApp Web and report whether the account is ready."""
-        with self._operation_lock:
-            try:
-                return self._session.run(self._open_async(), timeout=60)
-            except TimeoutError:
-                return None, (
-                    "Opening WhatsApp Web timed out. Check the JERVIS browser window."
-                )
-            except Exception as exc:
-                return False, (
-                    f"WhatsApp Web could not be opened: {type(exc).__name__}: {exc}"
-                )
+        try:
+            from actions.browser_control import _open_native
+            result = _open_native("https://web.whatsapp.com/", "chrome")
+            # Native launch is deliberately not treated as proof that WhatsApp loaded.
+            return None, (
+                "WhatsApp Web was handed to the user's normal Chrome profile. "
+                "Check that the existing Chrome window opened it and that the "
+                "account is linked. No separate JERVIS browser was created. "
+                + str(result)
+            )
+        except Exception as exc:
+            return False, f"Could not open WhatsApp in the user's Chrome profile: {exc}"
 
-    def send_message_to(self, receiver: str, message: str):
+    def status(self):
+        view, error = self._view()
+        if error:
+            return None, error
+        labels = [label for _, label in self._labels(view)]
+        if any("whatsapp" in _fold(label) for label in labels) or "whatsapp" in _fold(view.title):
+            return True, "WhatsApp Web is visible in the user's existing Chrome window."
+        return None, "Chrome is in front, but WhatsApp Web is not the active page. Nothing was changed."
+
+    def send_message_to(self, receiver: str, message: str, confirmed=False):
         receiver = str(receiver or "").strip()
         message = str(message or "")
         if not receiver or not message.strip():
             return False, "A recipient and a non-empty message are required."
-        # One operation at a time: overlapping requests could otherwise replace
-        # the search field while another send is selecting a recipient.
-        with self._operation_lock:
-            try:
-                return self._session.run(
-                    self._send_async(receiver, message),
-                    timeout=90,
-                )
-            except TimeoutError:
-                return None, (
-                    "WhatsApp Web automation timed out. The message may or may not "
-                    "have been submitted; check the conversation before retrying."
-                )
-            except Exception as exc:
-                return False, (
-                    f"WhatsApp Web automation failed: {type(exc).__name__}: {exc}. "
-                    "Nothing can be reported as sent."
-                )
+
+        # Ask before any outbound message is sent. This also prevents an
+        # accidental second send after an uncertain result.
+        if not confirmed:
+            return None, outcome.ask(
+                "whatsapp_send",
+                f"May I send this exact message to {receiver!r}: {message!r}?",
+                recipient=receiver,
+                message=message,
+            )
+
+        screenact, _ = self._modules()
+        view, error = self._view()
+        if error:
+            return False, error
+
+        search, error = self._click_unique(
+            view,
+            ["Search or start a new chat", "Search chats", "Search"],
+            role="edit",
+        )
+        if error:
+            return False, error
+        ok, error = self._type_into(search, receiver, clear=True)
+        if not ok:
+            return False, f"Could not enter the recipient in WhatsApp search: {error}"
+        time.sleep(0.8)
+
+        view, error = self._view()
+        if error:
+            return False, error
+        matches = self._unique(view, receiver, exact=True)
+        if len(matches) != 1:
+            return False, (
+                f"WhatsApp did not expose exactly one result named {receiver!r} "
+                f"(found {len(matches)}). No message was typed or sent."
+            )
+        opened = screenact.click(matches[0], expect_process=view.app)
+        if not opened.ok:
+            return False, f"Could not open the exact WhatsApp chat: {opened.error}"
+        time.sleep(0.5)
+
+        view, error = self._view()
+        if error:
+            return False, error
+        header_matches = self._unique(view, receiver, exact=True)
+        if len(header_matches) != 1:
+            return False, (
+                f"The active chat could not be verified as {receiver!r}. "
+                "No message was typed or sent."
+            )
+
+        composer = None
+        for el, label in self._labels(view):
+            folded = _fold(label)
+            if el.interactable and el.role == "edit" and (
+                "typeamessage" in folded or folded == "message"
+            ):
+                composer = el
+                break
+        if composer is None:
+            return False, "The message box was not identified. Nothing was typed or sent."
+
+        ok, error = self._type_into(composer, message, clear=True)
+        if not ok:
+            return False, f"Could not type the message into the verified chat: {error}"
+
+        # Verify the focused composer contains the exact requested text before
+        # sending. If accessibility cannot read it back, stop rather than guess.
+        view, error = self._view()
+        if error:
+            return False, error
+        visible_message = any(
+            str(getattr(el, "value", "") or getattr(el, "name", "")).strip() == message.strip()
+            for el in view.elements
+        )
+        if not visible_message:
+            return False, (
+                "The message text could not be read back from the composer. "
+                "It was not submitted."
+            )
+
+        sent = screenact.press("enter")
+        if not sent.ok:
+            return False, f"WhatsApp did not accept the send key: {sent.error}"
+        time.sleep(0.8)
+        after, error = self._view()
+        if error:
+            return None, "The send key was delivered, but the result could not be checked. Check the chat before retrying."
+        if any(
+            str(getattr(el, "name", "") or getattr(el, "value", "")).strip() == message.strip()
+            for el in after.elements
+        ):
+            return True, "The exact message is visible in the active WhatsApp conversation."
+        return None, (
+            "The send key was delivered, but the outgoing message could not be "
+            "verified. Check the chat before retrying to avoid a duplicate."
+        )
 
 
 _INSTANCE = None
-_INSTANCE_LOCK = threading.Lock()
 
 
 def get():
-    """Return (transport, reason), matching actions/send_message.py's contract."""
+    """Return the native active-Chrome transport; never creates a browser."""
     global _INSTANCE
-    try:
-        with _INSTANCE_LOCK:
-            if _INSTANCE is None:
-                # Reuse JARVIS's own browser registry and persistent profile.
-                from actions.browser_control import _registry
-                session = _registry.get()
-                _INSTANCE = WhatsAppTransport(session)
-            return _INSTANCE, ""
-    except Exception as exc:
-        return None, (
-            f"Personal WhatsApp Web could not start: {type(exc).__name__}: {exc}. "
-            "Check that Playwright and a supported browser are installed."
-        )
+    if _INSTANCE is None:
+        _INSTANCE = WhatsAppTransport()
+    return _INSTANCE, ""

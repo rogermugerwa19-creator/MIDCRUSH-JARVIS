@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
-import importlib.util
 import os
 import platform
 import shutil
@@ -20,23 +19,10 @@ from core import appidentity, outcome
 # the project after pyautogui, and together the two were 78% of all module
 # import time on the boot path.
 #
-# WHY THIS STILL RAISES WHEN PLAYWRIGHT IS MISSING
-#     The eager import had a second job nobody wrote down: when playwright was
-#     absent this module failed to load, action_loader dropped it, and the model
-#     was never offered a browser tool it could not serve. Deferring the import
-#     without keeping that would declare `browser_control` on a machine that
-#     cannot run it — the model would call it, get an exception, and describe a
-#     page it never opened. Exactly the failure mode this project spent Mark LVI
-#     removing from local engines.
-#
-#     So the check stays at module scope and still stops the module loading; it
-#     just asks find_spec instead of executing the package. 1 ms instead of 198,
-#     same outcome, and a sentence that says what to install.
-if importlib.util.find_spec("playwright") is None:      # pragma: no cover
-    raise ImportError(
-        "browser_control needs playwright, which is not installed. "
-        "Run: pip install playwright  &&  playwright install chromium"
-    )
+# Playwright is optional. The user's existing browser can be controlled
+# through the Windows desktop mouse, keyboard and accessibility tree without
+# Playwright. Only an explicitly JERVIS-owned automation session needs it;
+# _load_playwright() raises a precise installation error if that path is used.
 
 # Annotations only — `from __future__ import annotations` above makes every one
 # of them a string, so these names are never looked up at runtime and cost
@@ -784,35 +770,25 @@ class _BrowserSession:
         # explainable outcome.
         already = appidentity.running(self.browser_name)
         if already:
-            print(f"[Browser] {self.browser_name} is already running "
-                  f"({len(already)} processes) — its profile is locked, so the "
-                  f"separate automation profile will be used.")
-        else:
+            raise RuntimeError(
+                f"{self.browser_name} is already running in the user's own profile. "
+                "JERVIS will not start a second browser or a blank profile. "
+                "Use the native desktop controls to work in the existing window."
+            )
+        if not already:
             try:
                 self._context = await engine_obj.launch_persistent_context(profile, **kwargs)
                 self._page = await self._adopt_page()
                 self.profile_kind = "real"
-                print(f"[Browser] ✅ Launched [{label}] profile={profile}")
+                print(f"[Browser] Launched [{label}] with the user's real profile.")
                 return
-            except Exception as e:
-                print(f"[Browser] ⚠️  Real profile failed for {label}: {e}")
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Could not open the user's real {self.browser_name} profile: {exc}. "
+                    "JERVIS refused to create a separate empty profile. "
+                    "Open the user's browser normally and use native desktop control."
+                ) from exc
 
-        # The real profile could not be opened (browser already open / locked
-        # profile / newer Chrome versions block the real profile under
-        # automation). Fall back to a persistent JARVIS automation profile —
-        # accounts logged in here once stay logged in on later sessions too.
-        jarvis_profile = str(Path.home() / ".jarvis_profiles" / self.browser_name)
-        Path(jarvis_profile).mkdir(parents=True, exist_ok=True)
-        print(f"[Browser] Retrying with JARVIS profile: {jarvis_profile}")
-
-        try:
-            self._context = await engine_obj.launch_persistent_context(jarvis_profile, **kwargs)
-            self._page = await self._adopt_page()
-            self.profile_kind = "separate"
-            print(f"[Browser] ✅ Launched [{label}] with JARVIS profile "
-                  f"(sign-ins persist across sessions)")
-        except Exception as e2:
-            raise RuntimeError(f"Could not launch {self.browser_name}: {e2}") from e2
 
 
     async def _get_page(self) -> Page:
@@ -1181,6 +1157,148 @@ def _unknown_action(action: str) -> str:
         valid_actions=", ".join(_ACTIONS))
 
 
+
+def _native_desktop_action(action: str, params: dict, browser: str | None,
+                           response=None, player=None, session_memory=None) -> str:
+    """Operate the browser window the user already has open.
+
+    This path deliberately uses Windows accessibility and real mouse/keyboard
+    input. It never starts Playwright or a second browser profile. DOM selectors
+    are available only in a JERVIS-owned automation session; the user's normal
+    Chrome session is controlled through visible UI controls instead.
+    """
+    from actions.computer_control import computer_control as desktop
+    from core import screenview, screenact
+
+    target_app = browser or _detect_default_browser()
+    focused = screenact.focus_app(target_app)
+    if not focused.ok:
+        return outcome.failed(
+            "browser_control",
+            f"Could not focus the user's existing {target_app} window: {focused.error}. "
+            "No new browser profile was opened."
+        )
+
+    def run(action_name, **values):
+        return desktop(
+            parameters={"action": action_name, "target_app": target_app, **values},
+            response=response, player=player, session_memory=session_memory,
+        )
+
+    if action in ("smart_click", "click"):
+        description = str(params.get("description") or params.get("text") or "").strip()
+        if not description:
+            return outcome.failed(
+                "browser_control",
+                "the user's open browser is controlled by visible labels; supply "
+                "the exact button, link or field text with smart_click")
+        if action == "click" and params.get("selector"):
+            return outcome.failed(
+                "browser_control",
+                "CSS selectors cannot target the user's ordinary Chrome window. "
+                "Use smart_click with the visible control label instead.")
+        return run("screen_click", description=description)
+
+    if action in ("smart_type", "type"):
+        description = str(params.get("description") or params.get("text_target") or "").strip()
+        value = str(params.get("text") or "")
+        if not description:
+            return outcome.failed(
+                "browser_control",
+                "to type in the user's browser, supply the visible field label "
+                "in description; no typing was attempted")
+        clicked = run("screen_click", description=description)
+        if outcome.is_problem(clicked):
+            return clicked
+        return run("smart_type", text=value, clear_first=bool(params.get("clear_first", True)))
+
+    if action == "press":
+        return run("press", key=params.get("key", "Enter"))
+
+    if action == "scroll":
+        return run("scroll", direction=params.get("direction", "down"),
+                   amount=int(params.get("amount", 3)))
+
+    if action == "screenshot":
+        return run("screenshot", path=params.get("path"))
+
+    if action in ("back", "forward", "reload", "close_tab"):
+        chord = {
+            "back": "alt+left", "forward": "alt+right",
+            "reload": "ctrl+r", "close_tab": "ctrl+w",
+        }[action]
+        return run("hotkey", keys=chord)
+
+    if action == "get_url":
+        old_clip = ""
+        try:
+            import pyperclip
+            old_clip = pyperclip.paste()
+            focused = screenact.focus_app(target_app)
+            if not focused.ok:
+                return outcome.failed("browser_control", focused.error)
+            screenact.press("ctrl+l")
+            screenact.press("ctrl+c")
+            time.sleep(0.12)
+            url = str(pyperclip.paste() or "").strip()
+            pyperclip.copy(old_clip)
+            if url.startswith(("http://", "https://")):
+                return outcome.done("browser_control", url=url, source="active browser")
+            return outcome.unverified(
+                "browser_control", "the active browser address could not be read",
+                browser=target_app)
+        except Exception as exc:
+            try:
+                import pyperclip
+                pyperclip.copy(old_clip)
+            except Exception:
+                pass
+            return outcome.failed(
+                "browser_control", f"could not read the active browser address: {exc}")
+
+    if action == "get_text":
+        focused = screenact.focus_app(target_app)
+        if not focused.ok:
+            return outcome.failed("browser_control", focused.error)
+        view = screenview.look(budget_s=2.5, allow_ocr=True)
+        if view.source == "self" or not view.elements:
+            return outcome.unverified(
+                "browser_control",
+                view.reason or "the active browser did not expose readable page text",
+                browser=target_app, title=view.title)
+        rows = []
+        for el in view.elements[:100]:
+            label = str(getattr(el, "name", "") or getattr(el, "value", "")).strip()
+            if label and label not in rows:
+                rows.append(label)
+        return "\n".join(rows) if rows else outcome.unverified(
+            "browser_control", "no readable page text was exposed by the active browser")
+
+    if action == "fill_form":
+        fields = params.get("fields") or {}
+        if not isinstance(fields, dict) or not fields:
+            return outcome.failed("browser_control", "fill_form needs a non-empty fields object")
+        results = []
+        for label, value in fields.items():
+            clicked = run("screen_click", description=str(label))
+            if outcome.is_problem(clicked):
+                return clicked
+            typed = run("smart_type", text=str(value), clear_first=True)
+            if outcome.is_problem(typed):
+                return typed
+            results.append(str(label))
+        return outcome.unverified(
+            "browser_control",
+            "entered values into the visible fields but did not submit the form",
+            fields=results)
+
+    return outcome.failed(
+        "browser_control",
+        f"{action!r} is not supported in the user's existing browser window. "
+        "No separate browser was opened.")
+
+
+
 def browser_control(
     parameters:    dict = None,
     response=None,
@@ -1194,7 +1312,14 @@ def browser_control(
 
     if action == "switch":
         target = browser or params.get("target", "").lower().strip()
-        result = _registry.switch(target) if target else "Please specify a browser."
+        if not target:
+            result = outcome.failed("browser_control", "Please specify a browser.")
+        else:
+            target = _ALIASES.get(target, target)
+            _registry._active_browser = target
+            result = outcome.done(
+                "browser_control", browser=target,
+                mode="existing desktop window; no separate profile will be launched")
         _log(player, result)
         return result
 
@@ -1271,10 +1396,18 @@ def browser_control(
         _log(player, result)
         return result
 
-    # ── Interactive actions (click/type/read…) ───────────────────────────────
-    # These require a physically controllable browser; the automation window
-    # only opens here, and as soon as it opens it goes to the user's last
-    # navigated page — it doesn't sit on a blank page.
+    # ── Existing user browser: never create a second profile for UI work ────
+    # If no JERVIS-owned session already exists, interact with the foreground
+    # Chrome/Edge window through the real desktop controls and accessibility tree.
+    # This preserves the user's signed-in profile and visible browser session.
+    if not _registry.has(browser):
+        result = _native_desktop_action(
+            action, params, browser, response=response, player=player,
+            session_memory=session_memory)
+        _log(player, result)
+        return result
+
+    # ── Interactive actions in an explicitly existing JERVIS session ─────────
     try:
         sess = _registry.get(browser)
     except Exception as e:
@@ -1354,10 +1487,13 @@ TOOL = {
         "results. 'close' and 'close_all' close only windows THIS tool opened; "
         "to close the user's own browser or its windows, use computer_control "
         "action='close_app'. "
-        "THIS TOOL OPENS THE BROWSER ITSELF. Never call open_app for the "
-        "browser first - doing both launches it twice, the second copy on a "
-        "different profile with none of the user's sign-ins. 'Open Chrome and "
-        "go to YouTube' is ONE call to this tool. "
+        "IMPORTANT: use the user's already-open browser window and its real "
+        "signed-in profile. Navigation opens URLs through the operating system "
+        "so Chrome reuses its existing profile. Click/type/scroll actions use "
+        "the real desktop mouse, keyboard and accessibility tree. Never start "
+        "a second browser or a JERVIS blank profile when Chrome is already open. "
+        "If the browser is not running, opening a URL launches the normal browser "
+        "profile. 'Open Chrome and go to YouTube' is ONE call to this tool. "
         "NEVER INVENT AN ADDRESS. Only pass a url you actually know. Anything "
         "belonging to the user personally - their own channel, profile, "
         "account page, inbox or playlist - has an address you do NOT know, and "
@@ -1386,14 +1522,14 @@ TOOL = {
         "that the page is up. 'failed' means nothing happened."
     ),
     "brief": (
-        "Controls the web browser: open a URL, navigate, click, read the page."
+        "Controls the user's existing browser profile using the real desktop mouse and keyboard; opens URLs, clicks visible controls, types, scrolls and reads accessible page text."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all"
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | switch. Use smart_click with the visible label and smart_type with description=field label plus text. These actions operate in the user's existing browser window, not a new profile."
             },
             "browser": {
                 "type": "STRING",
