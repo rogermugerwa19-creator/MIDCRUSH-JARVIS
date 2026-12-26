@@ -124,39 +124,24 @@ def _request(project_url: str, api_key: str, path: str,
 
 def check_connection(settings: dict | None = None) -> tuple[bool, str]:
     project_url, api_key = _credentials(settings)
-    data, error = _request(project_url, api_key, "/rest/v1/")
+    # PostgREST's OpenAPI root requires an elevated key on current Supabase.
+    # Use the public Auth settings endpoint as a safe connectivity check instead.
+    data, error = _request(project_url, api_key, "/auth/v1/settings")
     if error:
         return False, error
-    paths = data.get("paths", {}) if isinstance(data, dict) else {}
-    table_count = sum(
-        1 for path in paths
-        if path.count("/") == 1 and path.strip("/") and not path.startswith("/rpc/")
+    providers = data.get("external", {}) if isinstance(data, dict) else {}
+    enabled = sorted(
+        str(name) for name, active in providers.items() if active
+    ) if isinstance(providers, dict) else []
+    suffix = (
+        f" Enabled external sign-in providers: {', '.join(enabled[:8])}."
+        if enabled else ""
     )
     return True, (
-        f"Connected to the Supabase Data API. {table_count} table/view route(s) "
-        "are visible to this publishable key. Access is still governed by grants and RLS."
+        "Connected to the Supabase Auth endpoint. Database access has not been "
+        "tested yet; query an explicitly named table to check its grants and RLS."
+        + suffix
     )
-
-
-def _list_tables(project_url: str, api_key: str) -> str:
-    data, error = _request(project_url, api_key, "/rest/v1/")
-    if error:
-        return outcome.failed("supabase_control", error)
-    paths = data.get("paths", {}) if isinstance(data, dict) else {}
-    names = sorted({
-        path.strip("/")
-        for path in paths
-        if isinstance(path, str)
-        and path.count("/") == 1
-        and path.strip("/")
-        and not path.startswith("/rpc/")
-    })
-    if not names:
-        return (
-            "The Data API did not expose any table/view routes to this key. "
-            "Check the Data API settings, schema exposure, table grants, and RLS."
-        )
-    return outcome.untrusted("supabase-table-list", "\n".join(names))
 
 
 def _select(project_url: str, api_key: str, table: str,
@@ -201,19 +186,19 @@ def _select(project_url: str, api_key: str, table: str,
 PLUGIN = {
     "name": "supabase_control",
     "description": (
-        "Read-only Supabase Data API integration. Check the project connection, "
-        "list table/view routes exposed to the configured publishable key, and "
-        "select a small preview from a named table. Uses publishable or legacy "
-        "anon keys only. It refuses secret/service_role keys and never writes, "
-        "updates, or deletes database rows. Table access is restricted by "
-        "Postgres grants and Row Level Security."
+        "Read-only Supabase integration. Check the public Auth endpoint and "
+        "select a small preview from an explicitly named table. Uses publishable "
+        "or legacy anon keys only. It refuses secret/service_role keys and never "
+        "uses the elevated OpenAPI schema endpoint or writes, updates, or deletes "
+        "database rows. Table access is restricted by Postgres grants and Row "
+        "Level Security."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "status | tables | select"
+                "description": "status | select"
             },
             "table": {
                 "type": "STRING",
@@ -271,8 +256,6 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 outcome.done("supabase_control", result="connected", detail=message)
                 if ok else outcome.failed("supabase_control", message)
             )
-        if action == "tables":
-            return _list_tables(project_url, api_key)
         if action == "select":
             return _select(
                 project_url, api_key,
@@ -281,7 +264,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 limit=params.get("limit", 10),
             )
         return outcome.failed(
-            "supabase_control", f"unsupported action {action!r}; use status, tables, or select"
+            "supabase_control", f"unsupported action {action!r}; use status or select"
         )
     except Exception as exc:
         return outcome.failed(
