@@ -12,12 +12,17 @@ from core import screenact
 
 
 class ClickCleanupTests(unittest.TestCase):
+    fake_pyautogui = types.ModuleType("pyautogui")
+    fake_pyautogui.mouseDown = Mock()
+    fake_pyautogui.mouseUp = Mock()
+
     def setUp(self):
-        fake = types.ModuleType("pyautogui")
-        fake.mouseDown = Mock()
-        fake.mouseUp = Mock()
-        self.fake = fake
-        patcher = patch.dict(sys.modules, {"pyautogui": fake})
+        self.fake = type(self).fake_pyautogui
+        for name in ("mouseDown", "mouseUp"):
+            method = getattr(self.fake, name)
+            method.reset_mock()
+            method.side_effect = None
+        patcher = patch.dict(sys.modules, {"pyautogui": self.fake})
         patcher.start()
         self.addCleanup(patcher.stop)
 
