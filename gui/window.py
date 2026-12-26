@@ -3343,12 +3343,19 @@ class MainWindow(QMainWindow):
     def _control_workspace_research(self, action: str, task_id: str):
         overlay = getattr(self, "_workspace_overlay", None)
         try:
-            from core.tasks.desktop import control_workspace_task
-            ok = control_workspace_task(task_id, action, player=self)
+            if action.startswith("priority:"):
+                from core.tasks.desktop import set_workspace_task_priority
+                priority = action.split(":", 1)[1]
+                ok = set_workspace_task_priority(task_id, priority, player=self)
+                label = f"PRIORITY {priority.upper()}"
+            else:
+                from core.tasks.desktop import control_workspace_task
+                ok = control_workspace_task(task_id, action, player=self)
+                label = action.upper()
             if ok:
-                message = f"{action.upper()} REQUESTED — {task_id}. Refresh the list to verify its new state."
+                message = f"{label} REQUESTED — {task_id}. Refresh the list to verify its new state."
                 self._log.append_log(
-                    f"WORKSPACE: {action.title()} requested for selected background task {task_id}."
+                    f"WORKSPACE: {label.title()} requested for selected background task {task_id}."
                 )
             else:
                 message = f"NOT {action.upper()}ED — task is unavailable or no longer supports that action."
