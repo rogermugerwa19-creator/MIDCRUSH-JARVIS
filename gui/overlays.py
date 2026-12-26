@@ -1957,3 +1957,114 @@ def _framed(cls):
 for _cls in (SetupOverlay, CustomizeOverlay, PluginManagerOverlay, ConfirmBanner,
              AudioDeviceOverlay, MemoryOverlay, PluginSettingsOverlay, RemoteKeyOverlay):
     _framed(_cls)
+
+
+class PointerOverlay(QWidget):
+    """A click-through desktop pointer marker for JARVIS computer actions.
+
+    This is visual feedback, not a second input device. Windows still receives
+    input through screenact; this transparent overlay only shows the target.
+    """
+    def __init__(self):
+        super().__init__(None)
+        self._point = QPointF(-1000, -1000)
+        self._rect = QRectF()
+        self._label = ""
+        self._pulse = False
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Tool
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowTransparentForInput
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.hide)
+        self._sync_geometry()
+
+    def _sync_geometry(self):
+        screens = QApplication.screens()
+        if not screens:
+            return
+        area = screens[0].geometry()
+        for screen in screens[1:]:
+            area = area.united(screen.geometry())
+        self.setGeometry(area)
+
+    def show_target(self, x, y, width=0, height=0, label=""):
+        self._sync_geometry()
+        self._point = QPointF(float(x), float(y))
+        self._rect = QRectF(float(x), float(y), max(0.0, float(width)), max(0.0, float(height)))
+        self._label = str(label or "")[:72]
+        self._pulse = False
+        self._timer.start(1800)
+        self.show()
+        self.raise_()
+        self.update()
+
+    def show_click(self, x, y, label=""):
+        self._point = QPointF(float(x), float(y))
+        self._label = str(label or "")[:72]
+        self._pulse = True
+        self._timer.start(650)
+        self.show()
+        self.raise_()
+        self.update()
+
+    def clear_feedback(self):
+        self._timer.stop()
+        self.hide()
+
+    def paintEvent(self, _event):
+        if self._point.x() < -500:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pos = self._point - QPointF(self.x(), self.y())
+        accent = QColor(C.PRI)
+        accent.setAlpha(235)
+        dark = QColor("#001018")
+        dark.setAlpha(230)
+        if self._rect.width() > 0 and self._rect.height() > 0 and not self._pulse:
+            rect = self._rect.translated(-self.x(), -self.y()).adjusted(-5, -5, 5, 5)
+            p.setPen(QPen(dark, 5))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(rect, 7, 7)
+            p.setPen(QPen(accent, 2))
+            p.drawRoundedRect(rect, 7, 7)
+        radius = 15 if self._pulse else 11
+        p.setPen(QPen(dark, 5))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawEllipse(pos, radius + 2, radius + 2)
+        p.setPen(QPen(accent, 2.5))
+        p.drawEllipse(pos, radius, radius)
+        p.setBrush(QBrush(accent))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(pos, 2.8, 2.8)
+        # Small pointer chevron, offset so the target remains visible.
+        tip = pos + QPointF(8, 8)
+        path = QPainterPath(tip)
+        path.lineTo(tip + QPointF(0, 18))
+        path.lineTo(tip + QPointF(5, 13))
+        path.lineTo(tip + QPointF(10, 21))
+        path.lineTo(tip + QPointF(14, 18))
+        path.lineTo(tip + QPointF(9, 11))
+        path.lineTo(tip + QPointF(16, 10))
+        path.closeSubpath()
+        p.setPen(QPen(dark, 3))
+        p.setBrush(QBrush(accent))
+        p.drawPath(path)
+        if self._label:
+            text_rect = QRectF(pos.x() + 21, pos.y() + 15, 260, 28)
+            p.setPen(QPen(dark, 1))
+            p.setBrush(QBrush(QColor(0, 10, 16, 220)))
+            p.drawRoundedRect(text_rect, 4, 4)
+            p.setPen(QPen(accent, 1))
+            p.drawText(text_rect.adjusted(8, 0, -6, 0),
+                       Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                       self._label)
+        p.end()
