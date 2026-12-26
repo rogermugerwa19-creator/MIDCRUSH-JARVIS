@@ -789,32 +789,20 @@ class _BrowserSession:
                 "JERVIS will not start a second browser or a blank profile. "
                 "Use the native desktop controls to work in the existing window."
             )
-        else:
+        if not already:
             try:
                 self._context = await engine_obj.launch_persistent_context(profile, **kwargs)
                 self._page = await self._adopt_page()
                 self.profile_kind = "real"
-                print(f"[Browser] ✅ Launched [{label}] profile={profile}")
+                print(f"[Browser] Launched [{label}] with the user's real profile.")
                 return
-            except Exception as e:
-                print(f"[Browser] ⚠️  Real profile failed for {label}: {e}")
+            except Exception as exc:
+                raise RuntimeError(
+                    f"Could not open the user's real {self.browser_name} profile: {exc}. "
+                    "JERVIS refused to create a separate empty profile. "
+                    "Open the user's browser normally and use native desktop control."
+                ) from exc
 
-        # The real profile could not be opened (browser already open / locked
-        # profile / newer Chrome versions block the real profile under
-        # automation). Fall back to a persistent JARVIS automation profile —
-        # accounts logged in here once stay logged in on later sessions too.
-        jarvis_profile = str(Path.home() / ".jarvis_profiles" / self.browser_name)
-        Path(jarvis_profile).mkdir(parents=True, exist_ok=True)
-        print(f"[Browser] Retrying with JARVIS profile: {jarvis_profile}")
-
-        try:
-            self._context = await engine_obj.launch_persistent_context(jarvis_profile, **kwargs)
-            self._page = await self._adopt_page()
-            self.profile_kind = "separate"
-            print(f"[Browser] ✅ Launched [{label}] with JARVIS profile "
-                  f"(sign-ins persist across sessions)")
-        except Exception as e2:
-            raise RuntimeError(f"Could not launch {self.browser_name}: {e2}") from e2
 
 
     async def _get_page(self) -> Page:
