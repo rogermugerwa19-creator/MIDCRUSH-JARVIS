@@ -192,15 +192,34 @@ def _type(text: str, interval: float = 0.03) -> str:
 
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
-    # Without an OS-identified field, Ctrl+A could select an entire document or
-    # every file in Explorer. Type safely and explain that nothing was cleared.
-    from core import screenact
-    result = screenact.type_text(text, clear_first=False)
+    # Clear only an OS-identified focused edit field. Ctrl+A without one can
+    # select an entire document or every file in Explorer.
+    from core import screenact, screen_agent, screenview
+    target = None
+    try:
+        view = screen_agent.look()
+        focused = [
+            element for element in view.elements
+            if element.focused and element.enabled
+            and element.role in (screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX)
+        ]
+        if len(focused) == 1:
+            target = focused[0]
+        elif len(focused) > 1:
+            return "Smart-type refused: more than one focused text field was reported; choose the field explicitly."
+    except Exception:
+        # A failed accessibility read must not turn into an unsafe select-all.
+        target = None
+
+    result = screenact.type_text(
+        text, target=target,
+        clear_first=bool(clear_first and target is not None),
+    )
     message = _screenact_result(
         result, f"Smart-typed: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
     )
-    if result.ok and clear_first:
-        message += " (existing contents were left intact because no specific field was identified)"
+    if result.ok and clear_first and target is None:
+        message += " (existing contents were left intact because no focused text field could be identified)"
     return message
 
 
