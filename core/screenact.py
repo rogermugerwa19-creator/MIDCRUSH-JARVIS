@@ -760,11 +760,11 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         # has started cannot be taken back halfway.
         if _lands_on_self(b.x, b.y):
             return _fail("drag", SELF_POINT, target=b.label, origin=b.origin)
-        _place(a.x, a.y)
-        _pointer_feedback("target", a.x, a.y, a.label)
+        # Use the shared move path so the input thread establishes Windows
+        # per-monitor DPI awareness and the visible pointer overlay stays in sync.
+        _move_to(a)
         if _lands_on_self(a.x, a.y):
             return _fail("drag", SELF_POINT, target=a.label, origin=a.origin)
-        time.sleep(HOVER_S)
         # Pressed, carried through a few points, held still at the end, then
         # released. pyautogui.dragTo released the moment the cursor arrived,
         # before the program had handled the last move: measured in a text
@@ -848,8 +848,7 @@ def scroll(direction: str = "down", amount: int = 3, *,
         assert point is not None
         label, origin = point.label, point.origin
         try:
-            _place(point.x, point.y)
-            _pointer_feedback("target", point.x, point.y, point.label)
+            _move_to(point)
         except Exception as e:
             return _fail("scroll", f"the cursor could not be moved: {e}")
         if _lands_on_self(point.x, point.y):
