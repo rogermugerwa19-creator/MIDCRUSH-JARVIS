@@ -280,14 +280,12 @@ def _clipboard_get() -> str:
 
 
 def _clipboard_paste(text: str) -> str:
-    if _require_pyperclip():
-        pyperclip.copy(text)
-        time.sleep(0.1)
-        _require_pyautogui()
-        paste_key = "command" if _get_os() == "mac" else "ctrl"
-        pyautogui.hotkey(paste_key, "v")
-        return f"Pasted: {text[:60]}{'…' if len(text) > 60 else ''}"
-    return "pyperclip not available"
+    # Use Unicode-aware input without replacing the user's clipboard.
+    from core import screenact
+    result = screenact.type_text(str(text if text is not None else ""))
+    return _screenact_result(
+        result, f"Pasted: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
+    )
 
 
 def _screenshot(save_path: str | None = None) -> str:
@@ -299,12 +297,22 @@ def _screenshot(save_path: str | None = None) -> str:
 
 
 def _clear_field() -> str:
-    _require_pyautogui()
-    select_key = "command" if _get_os() == "mac" else "ctrl"
-    pyautogui.hotkey(select_key, "a")
-    time.sleep(0.1)
-    pyautogui.press("delete")
-    return "Field cleared"
+    # Never send Ctrl+A/Delete to an unidentified foreground window.
+    from core import screenact, screen_agent, screenview
+    try:
+        view = screen_agent.look()
+        focused = [
+            element for element in view.elements
+            if element.focused and element.enabled
+            and element.role in (screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX)
+        ]
+    except Exception as exc:
+        return f"Field clear refused: the focused field could not be identified ({exc})."
+    if len(focused) != 1:
+        return "Field clear refused: focus one text field first; no contents were changed."
+    result = screenact.type_text("", target=focused[0], clear_first=True)
+    return _screenact_result(result, "Field cleared")
+
 
 def _focus_window(title: str) -> str:
     os_name = _get_os()
@@ -735,7 +743,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | screen_type | random_data | user_data"
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | drag | copy | paste | screenshot | wait | clear_field | focus_window | close_app | screen_find | screen_click | screen_type | random_data | user_data"
             },
             "app_name": {
                 "type": "STRING",
@@ -764,6 +772,26 @@ TOOL = {
             "y": {
                 "type": "INTEGER",
                 "description": "Y coordinate"
+            },
+            "x1": {
+                "type": "INTEGER",
+                "description": "Drag start X coordinate"
+            },
+            "y1": {
+                "type": "INTEGER",
+                "description": "Drag start Y coordinate"
+            },
+            "x2": {
+                "type": "INTEGER",
+                "description": "Drag destination X coordinate"
+            },
+            "y2": {
+                "type": "INTEGER",
+                "description": "Drag destination Y coordinate"
+            },
+            "duration": {
+                "type": "NUMBER",
+                "description": "Drag duration in seconds (default: 0.5)"
             },
             "keys": {
                 "type": "STRING",
