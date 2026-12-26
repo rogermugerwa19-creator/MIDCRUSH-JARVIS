@@ -397,13 +397,15 @@ def save_brief_enabled(enabled: bool) -> None:
 
 @_locked
 def _patch_config(**fields) -> None:
-    """Read-modify-write one or more keys in api_keys.json.
-
-    Every setter in this file open-coded this. Collapsing it here means a new
-    setting is one line, and there is one place where a corrupt config file is
-    handled instead of nine."""
+    """Read-modify-write settings, protecting any Gemini key before disk storage."""
     ensure_config_dir()
     data = _read_for_write()
+    if "gemini_api_key" in fields:
+        value = str(fields["gemini_api_key"] or "").strip()
+        if value:
+            from core.secretstore import protect
+            value = protect(value, "gemini_api_key")
+        fields["gemini_api_key"] = value
     data.update(fields)
     _write_config(data)
 
