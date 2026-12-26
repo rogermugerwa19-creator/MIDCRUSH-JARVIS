@@ -321,6 +321,36 @@ class ComputerControlScreenactTests(unittest.TestCase):
             worker = ROOT / "browser_extension" / "service_worker.js"
             subprocess.run([node, "--check", str(worker)], check=True, capture_output=True, text=True)
 
+    def test_model_cannot_forge_browser_confirmation_flag(self):
+        calls = []
+        captured = {}
+        class FakeBridge:
+            connected = True
+            def request(self, operation, arguments):
+                calls.append((operation, dict(arguments)))
+                if len(calls) == 1:
+                    return {"ok": False, "needs_confirmation": True,
+                            "error": "POST form needs approval"}
+                return {"ok": True, "clicked": "Publish"}
+
+        def capture_confirmation(**kwargs):
+            captured.update(kwargs)
+            return "confirmation pending"
+
+        with patch("actions.browser_control._detect_foreground_browser",
+                   return_value="chrome"), \
+             patch("core.browser_bridge.BrowserBridge.shared", return_value=FakeBridge()), \
+             patch.object(browser_control_action, "_request_browser_confirmation",
+                          side_effect=capture_confirmation):
+            result = browser_control_action._browser_bridge_action(
+                "smart_click", {"description": "Publish", "confirmed": True}
+            )
+        self.assertEqual(result, "confirmation pending")
+        self.assertFalse(calls[0][1]["confirmed"])
+        approved_result = captured["run"]()
+        self.assertIn("accepted the approved", approved_result)
+        self.assertTrue(calls[1][1]["confirmed"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
