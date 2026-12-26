@@ -2380,6 +2380,10 @@ class WorkspaceOverlay(_HudOverlay):
             self.task.setFocus()
             return
         from time import strftime
-        self.history.append(f"[{strftime('%H:%M')}] [{self.mode.currentText()}] {task[:180]}")
-        self.task_submitted.emit(self.mode.currentText(), task)
+        mode = self.mode.currentText()
+        entry = f"[{strftime('%H:%M')}] [{mode}] {task[:180]}"
+        self._history_entries.append(entry)
+        self._history_entries = self._history_entries[-8:]
+        self.history.append(entry)
+        self.task_submitted.emit(mode, task)
         self.task.clear()
