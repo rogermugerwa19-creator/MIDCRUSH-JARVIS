@@ -1,4 +1,10 @@
 """Tests for safe, research-only Workspace background task helpers."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+
 from core.tasks import desktop
 
 
