@@ -516,6 +516,7 @@ class PluginManagerOverlay(QWidget):
         ("GitHub", "Search and inspect repositories, issues and pull requests"),
         ("Repository Hub", "Read-only GitLab and Bitbucket projects, branches, commits and source files"),
         ("Supabase", "Read-only Supabase project metadata and database branch inspection"),
+        ("Azure DevOps", "Read-only projects, Git repositories, branches, commits and pull requests"),
         ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
         ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
         ("Telegram", "Telegram bot account and approved messages"),
@@ -2298,7 +2299,7 @@ class WorkspaceOverlay(_HudOverlay):
                 border: 1px solid {C.BORDER}; padding: 6px; }}
         """)
         entries = list(history or [])[-8:]
-        self.history.setPlainText("\n".join(entries) if entries else "No workspace tasks submitted this session.")
+        self.history.setPlainText("\n".join(entries) if entries else "No recent workspace requests.")
         lay.addWidget(self.history)
 
         note = QLabel(
