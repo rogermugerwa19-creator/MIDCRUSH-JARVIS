@@ -95,16 +95,18 @@ The WhatsApp sender uses the regular consumer WhatsApp Web site:
 [web.whatsapp.com](https://web.whatsapp.com). It is not the WhatsApp Business
 API and does not ask for a Business account.
 
-On first use, JERVIS starts its own persistent browser automation profile.
-That profile is separate when your normal browser is already running, so it
-may show a WhatsApp QR code even though WhatsApp is already open in your usual
-browser. Link only your own account by scanning the QR code from WhatsApp's
-**Linked devices** screen on your phone. WhatsApp documents linked-device
-setup and management in its
+Use `whatsapp_control` with action `open` (or `status`) to launch the
+JERVIS browser session. On first use, JERVIS starts its own persistent browser
+automation profile. That profile is separate when your normal browser is
+already running, so it may show a WhatsApp QR code even though WhatsApp is
+already open in your usual browser. Link only your own account by scanning the
+QR code from WhatsApp's **Linked devices** screen on your phone. WhatsApp
+documents linked-device setup and management in its
 [Linked devices help page](https://faq.whatsapp.com/378279804439436/?cms_platform=web).
 
-The sender searches for an exact contact name, checks the active conversation,
-then checks the new outgoing message. If it cannot verify the contact or the
+The `whatsapp_control` send action (also used by the general messaging tool)
+searches for an exact contact name, checks the active conversation, then checks
+the new outgoing message. If it cannot verify the contact or the
 message, it reports failure and does not fall back to blind keyboard sending.
 Review linked devices on your phone and remove any device you no longer use.
 
