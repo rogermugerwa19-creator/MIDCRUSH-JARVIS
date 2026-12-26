@@ -513,7 +513,7 @@ class PluginManagerOverlay(QWidget):
         ("Google Tasks", "List tasks and create or complete tasks with approval"),
         ("Notes Vault", "Private local Markdown notes: create, search and read"),
         ("YouTube", "Channel details, statistics and latest uploads"),
-        ("GitHub", "Search and inspect repositories, issues and pull requests"),
+        ("GitHub", "Read-only repositories, issues, pull requests, branches, commits and source files"),
         ("Repository Hub", "Read-only GitLab and Bitbucket projects, branches, commits and source files"),
         ("Supabase", "Read-only Supabase project metadata and database branch inspection"),
         ("Azure DevOps", "Read-only projects, Git repositories, branches, commits and pull requests"),
