@@ -2,6 +2,7 @@
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,13 +30,19 @@ class FileDeletionApprovalTests(unittest.TestCase):
             root = Path(temp)
             target = root / "notes.txt"
             target.write_text("keep this", encoding="utf-8")
-            patches = self._patch_paths(root)
-            with (
-                *patches,
-                patch.object(file_controller.confirm, "pending_title", return_value=""),
-                patch.object(file_controller.confirm, "request", return_value="[CONFIRMATION_PENDING]") as request,
-                patch.object(file_controller, "delete_file") as delete,
-            ):
+            with ExitStack() as stack:
+                for manager in self._patch_paths(root):
+                    stack.enter_context(manager)
+                stack.enter_context(patch.object(
+                    file_controller.confirm, "pending_title", return_value=""
+                ))
+                request = stack.enter_context(patch.object(
+                    file_controller.confirm, "request",
+                    return_value="[CONFIRMATION_PENDING]"
+                ))
+                delete = stack.enter_context(patch.object(
+                    file_controller, "delete_file"
+                ))
                 result = file_controller.file_controller({
                     "action": "delete", "path": temp, "name": "notes.txt"
                 })
@@ -54,12 +61,19 @@ class FileDeletionApprovalTests(unittest.TestCase):
             root = Path(temp)
             target = root / "notes.txt"
             target.write_text("keep this", encoding="utf-8")
-            with (
-                *self._patch_paths(root),
-                patch.object(file_controller.confirm, "pending_title", return_value="Send message?"),
-                patch.object(file_controller.confirm, "request") as request,
-                patch.object(file_controller, "delete_file") as delete,
-            ):
+            with ExitStack() as stack:
+                for manager in self._patch_paths(root):
+                    stack.enter_context(manager)
+                stack.enter_context(patch.object(
+                    file_controller.confirm, "pending_title",
+                    return_value="Send message?"
+                ))
+                request = stack.enter_context(patch.object(
+                    file_controller.confirm, "request"
+                ))
+                delete = stack.enter_context(patch.object(
+                    file_controller, "delete_file"
+                ))
                 result = file_controller.file_controller({
                     "action": "delete", "path": temp, "name": "notes.txt"
                 })
@@ -73,17 +87,24 @@ class FileDeletionApprovalTests(unittest.TestCase):
             root = Path(temp)
             protected = root / "Documents"
             protected.mkdir()
-            with (
-                patch.object(file_controller, "_resolve_path", return_value=root),
-                patch.object(file_controller, "_is_safe_path", return_value=True),
-                patch.object(file_controller, "_get_desktop", return_value=root / "Desktop"),
-                patch.object(file_controller, "_get_downloads", return_value=root / "Downloads"),
-                patch.object(file_controller, "_get_documents", return_value=protected),
-                patch.object(file_controller, "_get_pictures", return_value=root / "Pictures"),
-                patch.object(file_controller, "_get_music", return_value=root / "Music"),
-                patch.object(file_controller, "_get_videos", return_value=root / "Videos"),
-                patch.object(file_controller.confirm, "request") as request,
-            ):
+            with ExitStack() as stack:
+                stack.enter_context(patch.object(
+                    file_controller, "_resolve_path", return_value=root
+                ))
+                stack.enter_context(patch.object(
+                    file_controller, "_is_safe_path", return_value=True
+                ))
+                for name in ("_get_desktop", "_get_downloads", "_get_pictures",
+                             "_get_music", "_get_videos"):
+                    stack.enter_context(patch.object(
+                        file_controller, name, return_value=root / name
+                    ))
+                stack.enter_context(patch.object(
+                    file_controller, "_get_documents", return_value=protected
+                ))
+                request = stack.enter_context(patch.object(
+                    file_controller.confirm, "request"
+                ))
                 result = file_controller.file_controller({
                     "action": "delete", "path": temp, "name": "Documents"
                 })
