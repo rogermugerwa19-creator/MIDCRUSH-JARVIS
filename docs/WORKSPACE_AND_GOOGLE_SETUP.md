@@ -172,14 +172,14 @@ The token is protected with Windows DPAPI and is not stored in the repository or
 
 ## Connect Azure DevOps (read-only)
 
-The Azure DevOps connector can list projects and Git repositories, inspect branches, recent commits and active pull requests. It uses GET-only API calls and cannot push code, edit work items, change pipelines, approve or complete pull requests, or delete resources.
+The Azure DevOps connector can list projects and Git repositories, inspect branches, recent commits and active pull requests, and read bounded UTF-8 text files from a selected branch. File reads reject traversal and binary content and are limited to 128 KB input and 16,000 displayed characters. It uses GET-only API calls and cannot push code, edit work items, change pipelines, approve or complete pull requests, or delete resources.
 
 1. In Azure DevOps, open User settings → Personal access tokens.
 2. Create a token with only the required read scopes: Code (Read) and Project and Team (Read). Restrict it to the organization and set an expiry.
 3. Open JARVIS → PLUGINS HUB → PLUGIN SETTINGS → Azure DevOps account (read-only).
 4. Enter the organization name and PAT, then select CONNECT / TEST AZURE DEVOPS.
 
-The PAT is validated against the selected organization before being saved with Windows DPAPI. Do not paste it into chat or source files. The available operations are list_projects, list_repositories, list_branches, list_commits and list_pull_requests.
+The PAT is validated against the selected organization before being saved with Windows DPAPI. Do not paste it into chat or source files. The available operations are list_projects, list_repositories, list_branches, list_commits, list_pull_requests and read_file. For read_file, supply the project, repository, branch and repository-relative path (for example `src/app.py`).
 
 
 ## Connect Forgejo, Gitea or Codeberg (read-only)
