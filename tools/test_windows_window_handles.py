@@ -1,6 +1,11 @@
 """Windows-only regression tests for pointer-sized HWND handling."""
 import ctypes
 import unittest
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from ctypes import wintypes
 from unittest.mock import MagicMock, patch
 
