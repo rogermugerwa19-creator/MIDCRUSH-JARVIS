@@ -2222,6 +2222,9 @@ class WorkspaceOverlay(_HudOverlay):
     """Task workspace that routes scoped multi-step requests through JARVIS."""
 
     task_submitted = pyqtSignal(str, str)
+    background_requested = pyqtSignal(str)
+    background_status_requested = pyqtSignal()
+    background_cancel_requested = pyqtSignal()
     status_updated = pyqtSignal(str)
 
     _OW = 620
@@ -2365,16 +2368,75 @@ class WorkspaceOverlay(_HudOverlay):
         close_btn.clicked.connect(self.hide)
         buttons.addWidget(close_btn)
         lay.addLayout(buttons)
+
+        background_note = QLabel(
+            "BACKGROUND RESEARCH ONLY — uses the persistent research agent for web research "
+            "and task-folder files. It cannot control the PC or operate connected-app plugins."
+        )
+        background_note.setWordWrap(True)
+        background_note.setFont(hud_font(7))
+        background_note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(background_note)
+
+        background_buttons = QHBoxLayout()
+        background_buttons.setSpacing(8)
+        queue_btn = QPushButton("QUEUE RESEARCH")
+        queue_btn.setFixedHeight(32)
+        queue_btn.setFont(hud_font(7, QFont.Weight.Bold))
+        queue_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        queue_btn.setStyleSheet(f"""
+            QPushButton {{ background: rgba(0,45,55,160); color: {C.ACC2};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        """)
+        queue_btn.setToolTip("Queue this request as a persistent research-only background task.")
+        queue_btn.clicked.connect(self._queue_background)
+        background_buttons.addWidget(queue_btn, 1)
+
+        status_btn = QPushButton("CHECK TASK")
+        status_btn.setFixedHeight(32)
+        status_btn.setFont(hud_font(7, QFont.Weight.Bold))
+        status_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        status_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        """)
+        status_btn.clicked.connect(self.background_status_requested.emit)
+        background_buttons.addWidget(status_btn)
+
+        cancel_btn = QPushButton("CANCEL TASK")
+        cancel_btn.setFixedHeight(32)
+        cancel_btn.setFont(hud_font(7, QFont.Weight.Bold))
+        cancel_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.RED}; border-color: {C.RED}; }}
+        """)
+        cancel_btn.setToolTip("Request cancellation of the newest active Workspace research task.")
+        cancel_btn.clicked.connect(self.background_cancel_requested.emit)
+        background_buttons.addWidget(cancel_btn)
+        lay.addLayout(background_buttons)
+
         self._submit_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         self._submit_shortcut.activated.connect(self._submit)
         self.adjustSize()
 
     def sizeHint(self):
-        return QSize(self._OW, 606)
+        return QSize(self._OW, 660)
 
     def _set_status(self, message: str):
         """Display submission state; this is not a claim that the task completed."""
         self.status_label.setText("STATUS: " + str(message or "")[:220])
+
+    def _queue_background(self):
+        task = self.task.toPlainText().strip()
+        if not task:
+            self.task.setFocus()
+            self._set_status("NOT QUEUED — enter a research task first.")
+            return
+        self.background_requested.emit(task)
 
     def _reuse_last(self):
         if not self._history_entries:
