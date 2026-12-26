@@ -170,7 +170,7 @@ def _search_issues(query, project_key):
     if _looks_like_jql(text):
         jql = text
         if project:
-            order = re.search(r"(?i)\\s+ORDER\\s+BY\\s+", jql)
+            order = re.search(r"(?i)\s+ORDER\s+BY\s+", jql)
             clause = f"project = {project}"
             if order:
                 jql = f"({jql[:order.start()].strip()}) AND {clause}" + jql[order.start():]
