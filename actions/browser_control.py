@@ -1949,10 +1949,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | diagnose | switch. Use smart_click with the visible label and smart_type with description=field label plus text. These actions operate in the user's existing browser window, not a new profile."
-            },
-            "browser": {
-                "type": "STRING",
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose | switch. When the JERVIS Chrome extension is connected, page actions use DOM targeting and diagnose also collects Chrome DevTools network/JavaScript errors. Without it, native accessibility controls remain available.",
                 "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. Omit to use the currently active browser."
             },
             "url": {
@@ -1995,7 +1992,7 @@ TOOL = {
                 "type": "STRING",
                 "description": "Save path for screenshot"
             },
-            "incognito": {
+            "tab_id": {\n                "type": "INTEGER",\n                "description": "Tab ID from list_tabs for switch_tab"\n            },\n            "incognito": {
                 "type": "BOOLEAN",
                 "description": "Open in private/incognito mode"
             },
