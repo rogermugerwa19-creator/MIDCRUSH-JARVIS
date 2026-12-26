@@ -48,7 +48,7 @@ JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windo
 
 ### Current Google connector permissions
 
-- Gmail: search messages and create drafts. It does not send email.
+- Gmail: search messages and create drafts. Sending is available only after JARVIS displays the exact recipient, subject and body on its HUD and the user presses CONFIRM. CANCEL leaves the message unsent.
 - Calendar: read upcoming events.
 - Drive: search files by name and view file metadata.
 - Sheets: read a specified spreadsheet range. It does not edit cells.
