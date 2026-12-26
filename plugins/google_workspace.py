@@ -63,7 +63,8 @@ PLUGIN_SETTINGS = {
         },
         {
             "key": "client_secret", "label": "Google OAuth Desktop client secret",
-            "type": "password", "placeholder": "From your Google Cloud OAuth Desktop app",
+            "type": "password", "secure": True,
+            "placeholder": "Enter once; stored encrypted on this Windows account",
         },
     ],
     "action": {"label": "CONNECT GOOGLE ACCOUNT", "run": None},
@@ -128,8 +129,15 @@ def _load_credentials():
 def _connect(settings: dict):
     client_id = str(settings.get("client_id") or "").strip()
     client_secret = str(settings.get("client_secret") or "").strip()
-    if not client_id or not client_secret:
-        return False, "Enter the OAuth Desktop client ID and client secret, then save."
+    try:
+        from plugins._secure_store import load_secret, save_secret
+        if not client_secret:
+            client_secret = load_secret("google_oauth_client_secret") or ""
+        if not client_id or not client_secret:
+            return False, "Enter the OAuth Desktop client ID and client secret."
+        save_secret("google_oauth_client_secret", client_secret)
+    except Exception as exc:
+        return False, f"Secure credential storage is unavailable: {exc}"
     try:
         from google_auth_oauthlib.flow import InstalledAppFlow
         client_config = {
