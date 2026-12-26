@@ -784,9 +784,11 @@ class _BrowserSession:
         # explainable outcome.
         already = appidentity.running(self.browser_name)
         if already:
-            print(f"[Browser] {self.browser_name} is already running "
-                  f"({len(already)} processes) — its profile is locked, so the "
-                  f"separate automation profile will be used.")
+            raise RuntimeError(
+                f"{self.browser_name} is already running in the user's own profile. "
+                "JERVIS will not start a second browser or a blank profile. "
+                "Use the native desktop controls to work in the existing window."
+            )
         else:
             try:
                 self._context = await engine_obj.launch_persistent_context(profile, **kwargs)
@@ -1329,7 +1331,14 @@ def browser_control(
 
     if action == "switch":
         target = browser or params.get("target", "").lower().strip()
-        result = _registry.switch(target) if target else "Please specify a browser."
+        if not target:
+            result = outcome.failed("browser_control", "Please specify a browser.")
+        else:
+            target = _ALIASES.get(target, target)
+            _registry._active_browser = target
+            result = outcome.done(
+                "browser_control", browser=target,
+                mode="existing desktop window; no separate profile will be launched")
         _log(player, result)
         return result
 
@@ -1497,10 +1506,13 @@ TOOL = {
         "results. 'close' and 'close_all' close only windows THIS tool opened; "
         "to close the user's own browser or its windows, use computer_control "
         "action='close_app'. "
-        "THIS TOOL OPENS THE BROWSER ITSELF. Never call open_app for the "
-        "browser first - doing both launches it twice, the second copy on a "
-        "different profile with none of the user's sign-ins. 'Open Chrome and "
-        "go to YouTube' is ONE call to this tool. "
+        "IMPORTANT: use the user's already-open browser window and its real "
+        "signed-in profile. Navigation opens URLs through the operating system "
+        "so Chrome reuses its existing profile. Click/type/scroll actions use "
+        "the real desktop mouse, keyboard and accessibility tree. Never start "
+        "a second browser or a JERVIS blank profile when Chrome is already open. "
+        "If the browser is not running, opening a URL launches the normal browser "
+        "profile. 'Open Chrome and go to YouTube' is ONE call to this tool. "
         "NEVER INVENT AN ADDRESS. Only pass a url you actually know. Anything "
         "belonging to the user personally - their own channel, profile, "
         "account page, inbox or playlist - has an address you do NOT know, and "
@@ -1529,14 +1541,14 @@ TOOL = {
         "that the page is up. 'failed' means nothing happened."
     ),
     "brief": (
-        "Controls the web browser: open a URL, navigate, click, read the page."
+        "Controls the user's existing browser profile using the real desktop mouse and keyboard; opens URLs, clicks visible controls, types, scrolls and reads accessible page text."
     ),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all"
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | switch. Use smart_click with the visible label and smart_type with description=field label plus text. These actions operate in the user's existing browser window, not a new profile."
             },
             "browser": {
                 "type": "STRING",
