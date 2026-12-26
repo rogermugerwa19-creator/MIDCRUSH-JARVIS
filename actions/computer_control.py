@@ -418,6 +418,11 @@ def _clear_field() -> str:
         )
 
 
+def _window_title_matches(actual: str, requested: str) -> bool:
+    """Case-insensitive substring match for a visible top-level window title."""
+    return bool(actual and requested and requested.strip().casefold() in actual.strip().casefold())
+
+
 def _focus_window(title: str) -> str:
     """Focus an existing Windows window through Win32 APIs, not PowerShell.
 
@@ -471,7 +476,7 @@ def _focus_window(title: str) -> str:
                 buffer = ctypes.create_unicode_buffer(length + 1)
                 GetWindowTextW(hwnd, buffer, length + 1)
                 actual = buffer.value.strip()
-                if actual and wanted in actual.casefold():
+                if _window_title_matches(actual, wanted):
                     matches.append((hwnd, actual))
                 return True
 
