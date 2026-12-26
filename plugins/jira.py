@@ -151,10 +151,9 @@ def _list_projects():
 def _looks_like_jql(value: str) -> bool:
     """Recognise common JQL field/operator prefixes without mistaking plain text for JQL."""
     return bool(re.match(
-        r"(?is)^\\s*(?:project|assignee|status|reporter|text|issuetype|labels|sprint|"
+        r"(?is)^\s*(?:project|assignee|status|reporter|text|issuetype|labels|sprint|"
         r"created|updated|priority|resolution|key|parent|duedate|fixversion|component)"
-        r"\\s*(?:=|!=|~|!~|>=|<=|>|<|\\bin\\b|\\bnot\\s+in\\b|"
-        r"\\bis\\b|\\bis\\s+not\\b)\\s*",
+        r"\s*(?:=|!=|~|!~|>=|<=|>|<|\bin\b|\bnot\s+in\b|\bis\b|\bis\s+not\b)\s*",
         value,
     ))
 
