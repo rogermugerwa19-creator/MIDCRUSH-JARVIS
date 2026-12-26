@@ -52,6 +52,10 @@ PLUGIN_SETTINGS = {
 }
 
 
+def _provider_label(provider: str) -> str:
+    return {"gitlab": "GitLab", "bitbucket": "Bitbucket"}.get(provider, str(provider).title())
+
+
 def _secrets():
     from plugins._secure_store import load_secret
     return (
@@ -117,7 +121,7 @@ def _request(provider: str, path: str, params=None):
     else:
         raise ValueError("Provider must be gitlab or bitbucket.")
     if response.status_code in (401, 403):
-        raise RuntimeError(f"{provider.title()} denied access. Check the token and its read permissions.")
+        raise RuntimeError(f"{_provider_label(provider)} denied access. Check the token and its read permissions.")
     response.raise_for_status()
     return response.json()
 
@@ -161,7 +165,7 @@ def _list_repositories(provider, query):
                  f"{(r.get('is_private') and 'private' or 'public')} | "
                  f"updated {r.get('updated_on', 'unknown')} | {(r.get('links') or {}).get('html', {}).get('href', '')}"
                  for r in rows[:20]]
-    return f"{provider.title()} repositories (up to 20):\n" + ("\n".join(lines) if lines else "No matches found.")
+    return f"{_provider_label(provider)} repositories (up to 20):\n" + ("\n".join(lines) if lines else "No matches found.")
 
 
 def _repo_path(provider, owner, repo):
@@ -196,7 +200,7 @@ def _list_branches(provider, owner, repo):
         rows = _rows(data)
         lines = [f"- {r.get('name')} | latest commit {(r.get('target') or {}).get('hash', '')[:12]}"
                  for r in rows[:30]]
-    return f"{provider.title()} branches in {owner}/{repo}:\n" + ("\n".join(lines) if lines else "No branches returned.")
+    return f"{_provider_label(provider)} branches in {owner}/{repo}:\n" + ("\n".join(lines) if lines else "No branches returned.")
 
 
 def _list_commits(provider, owner, repo, branch):
@@ -218,7 +222,7 @@ def _list_commits(provider, owner, repo, branch):
         lines = [f"- {str(r.get('hash', ''))[:12]} | {((r.get('message') or '').splitlines() or [''])[0]} | "
                  f"{(r.get('author') or {}).get('raw', '')}" for r in rows[:25]]
     suffix = f" ({branch})" if branch else ""
-    return f"{provider.title()} commits in {owner}/{repo}{suffix}:\n" + ("\n".join(lines) if lines else "No commits returned.")
+    return f"{_provider_label(provider)} commits in {owner}/{repo}{suffix}:\n" + ("\n".join(lines) if lines else "No commits returned.")
 
 
 def _read_file(provider, owner, repo, branch, path):
@@ -238,7 +242,7 @@ def _read_file(provider, owner, repo, branch, path):
         url = "https://api.bitbucket.org/2.0" + base + "/src/" + urllib.parse.quote(branch, safe="") + "/" + urllib.parse.quote(path, safe="/")
         response = requests.get(url, auth=(bb_user, bb_token), timeout=(8, 20))
     if response.status_code in (401, 403):
-        raise RuntimeError(f"{provider.title()} denied access to this repository file.")
+        raise RuntimeError(f"{_provider_label(provider)} denied access to this repository file.")
     response.raise_for_status()
     file_text = str(response.text or "")
     if len(file_text) > 16000:
@@ -266,7 +270,7 @@ def _list_items(provider, owner, repo, pull, state):
                  f"{str(r.get('state', '')).lower()} | "
                  f"{(r.get('links') or {}).get('html', {}).get('href', '')}" for r in rows[:25]]
     label = "pull/merge requests" if pull else "issues"
-    return f"{provider.title()} {label} in {owner}/{repo}:\n" + ("\n".join(lines) if lines else f"No {state} {label} found.")
+    return f"{_provider_label(provider)} {label} in {owner}/{repo}:\n" + ("\n".join(lines) if lines else f"No {state} {label} found.")
 
 
 def _get_item(provider, owner, repo, number, pull):
@@ -295,7 +299,7 @@ def _get_item(provider, owner, repo, number, pull):
         author = ((data.get("author") or {}).get("display_name") or "unknown")
         body = data.get("description") or ""
         title = data.get("title") or "Untitled"
-    return (f"{provider.title()} {'pull/merge request' if pull else 'issue'} #{iid}: {title}\n"
+    return (f"{_provider_label(provider)} {'pull/merge request' if pull else 'issue'} #{iid}: {title}\n"
             f"State: {state}\nAuthor: {author}\nDescription:\n{str(body)[:4000]}\nURL: {url}")
 
 
@@ -316,7 +320,7 @@ def _search(provider, owner, repo, query, state):
     lines = [f"- #{r.get('iid') or r.get('id')} {r.get('title')} | {r.get('state')} | "
              f"{r.get('web_url') or (r.get('links') or {}).get('html', {}).get('href', '')}"
              for r in rows[:20]]
-    return f"{provider.title()} issue search in {owner}/{repo}:\n" + ("\n".join(lines) if lines else "No matching issues found.")
+    return f"{_provider_label(provider)} issue search in {owner}/{repo}:\n" + ("\n".join(lines) if lines else "No matching issues found.")
 
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
@@ -349,4 +353,4 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                               parameters.get("branch"), parameters.get("path"))
         return "Unknown repository operation."
     except Exception as exc:
-        return f"{provider.title()} could not complete {operation}: {exc}"
+        return f"{_provider_label(provider)} could not complete {operation}: {exc}"
