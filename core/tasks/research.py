@@ -202,6 +202,9 @@ class ResearchRunner:
         if self.flags["cancel"]:
             self.e._finish(self.tid, "cancelled")
             raise _Stop()
+        if self.flags.get("pause"):
+            self.e._park_paused(self.tid)
+            raise _Stop()
 
     def _wrap(self) -> bool:
         return bool(self.flags["finish"] or self._task().get("wrap_up"))

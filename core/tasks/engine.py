@@ -43,7 +43,7 @@ from core.tasks import agents as agent_profiles
 from core.tasks.brain import NoModel
 from core.tasks.store import TaskStore, new_id
 
-ACTIVE = ("queued", "scheduled", "running", "waiting_quota")
+ACTIVE = ("queued", "scheduled", "running", "waiting_quota", "paused")
 MAX_ATTEMPTS = 3
 QUOTA_WAIT = 300                 # seconds a task sleeps when no model answered
 _RESULT_CAP = 40_000
@@ -129,7 +129,9 @@ class TaskEngine:
         self.reports_dir = Path(reports_dir)
         self.agents_dirs = [Path(d) for d in agents_dirs]
         self.notify = notify or (lambda *_a: None)
-        self.max_parallel = max(1, int(max_parallel))
+        # Keep desktop/cloud task concurrency bounded even when a caller passes
+        # an unexpectedly large value. The desktop configuration may lower this.
+        self.max_parallel = max(1, min(4, int(max_parallel)))
         self._tools_factory = tools_factory or self._default_tools
         self._ask = ask_fn
         self._clock = clock
@@ -211,6 +213,7 @@ class TaskEngine:
             "id": tid, "agent": prof.name, "title": _title(title or text), "task": text,
             "origin": origin, "deliver": deliver if deliver in ("voice", "panel", "silent") else "voice",
             "status": "scheduled" if not_before > now else "queued",
+            "priority": "normal",
             "created": now, "started": 0.0, "finished": 0.0, "not_before": not_before,
             "budget": {"minutes": minutes, "rounds": rounds},
             "used": {"rounds": 0, "seconds": 0.0},
@@ -249,6 +252,50 @@ class TaskEngine:
         self._finish(tid, "cancelled")
         return True
 
+    def set_priority(self, tid: str, priority: str) -> bool:
+        """Set queue priority for a task waiting to run or currently paused."""
+        value = str(priority or "").strip().lower()
+        if value not in {"low", "normal", "high"}:
+            return False
+        task = self.store.get(tid)
+        if not task or task.get("status") not in ("queued", "scheduled", "waiting_quota", "paused"):
+            return False
+        self.store.update(tid, priority=value)
+        self._event(tid, "state", f"priority set to {value}")
+        self._wake.set()
+        return True
+
+    def pause(self, tid: str) -> bool:
+        """Pause at the next safe checkpoint; an in-flight tool call may finish."""
+        task = self.store.get(tid)
+        if not task or task.get("status") not in ("queued", "scheduled", "running", "waiting_quota"):
+            return False
+        with self._lock:
+            flags = self._flags.get(tid)
+            if flags is not None:
+                flags["pause"] = True
+                return True
+        self.store.update(tid, status="paused", quota_until=0.0, not_before=0.0)
+        self._event(tid, "state", "paused")
+        self._notify("paused", tid, "Paused by the user.")
+        return True
+
+    def resume(self, tid: str) -> bool:
+        """Resume a checkpointed task without resetting its budget or history."""
+        task = self.store.get(tid)
+        if not task or task.get("status") != "paused":
+            return False
+        self.store.update(tid, status="queued", quota_until=0.0, not_before=0.0)
+        self._event(tid, "state", "queued — resumed")
+        self._notify("resumed", tid, "Resuming from the last saved checkpoint.")
+        self._wake.set()
+        return True
+
+    def _park_paused(self, tid: str) -> None:
+        self.store.update(tid, status="paused", quota_until=0.0)
+        self._event(tid, "state", "paused at a safe checkpoint")
+        self._notify("paused", tid, "Paused at a safe checkpoint.")
+
     def steer(self, tid: str, note: str) -> bool:
         note = " ".join(str(note or "").split())
         t = self.store.get(tid)
@@ -268,11 +315,38 @@ class TaskEngine:
             self._wake.wait(self._tick)
             self._wake.clear()
 
+    @staticmethod
+    def _queue_sort_key(task: dict, now: float) -> tuple:
+        """Order eligible work by priority, with wait-time aging to prevent starvation.
+
+        A queued normal task gains one priority level every five minutes; a low
+        priority task gains one level every five minutes until it reaches high.
+        Scheduled and quota-waiting tasks only start aging when their delay ends.
+        Older eligible work wins ties, so a steady stream of new high-priority
+        requests cannot leave an older low-priority task waiting forever.
+        """
+        base = {"high": 0, "normal": 1, "low": 2}.get(
+            str(task.get("priority", "normal")).lower(), 1
+        )
+        created = float(task.get("created") or 0.0)
+        eligible_since = max(
+            created,
+            float(task.get("not_before") or 0.0),
+            float(task.get("quota_until") or 0.0),
+        )
+        waited_tiers = max(0, int(max(0.0, now - eligible_since) // 300.0))
+        effective = max(0, base - waited_tiers)
+        return (effective, eligible_since, created, str(task.get("id") or ""))
+
     def _dispatch(self) -> None:
         now = self._clock()
         with self._lock:
             self._workers = {k: v for k, v in self._workers.items() if v.is_alive()}
-            for t in self.store.all():
+            queued = sorted(
+                self.store.all(),
+                key=lambda task: self._queue_sort_key(task, now),
+            )
+            for t in queued:
                 if len(self._workers) >= self.max_parallel:
                     return
                 if t["status"] not in ("queued", "scheduled", "waiting_quota") or t["id"] in self._workers:
@@ -358,6 +432,9 @@ class TaskEngine:
                 return                               # shutdown: stays `running`, resumes later
             if flags["cancel"]:
                 self._finish(tid, "cancelled")
+                return
+            if flags.get("pause"):
+                self._park_paused(tid)
                 return
 
             fresh = self.store.get(tid)

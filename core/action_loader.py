@@ -158,12 +158,109 @@ class ActionRegistry:
         rec = self._actions.get(name)
         if rec is None or not rec.valid:
             return f"Action '{name}' is not available."
+        error = validate_arguments(rec.parameters, parameters)
+        if error:
+            return f"Invalid arguments for action '{name}': {error}"
         try:
             return _call_handler(rec.handler, parameters, ctx or {}) or "Done."
         except Exception as e:
             self._logger(f"Action '{name}' crashed during run(): {e}")
             traceback.print_exc()
             return f"Tool '{name}' failed: {e}"
+
+
+def validate_arguments(schema: dict, arguments) -> str:
+    """Validate model-supplied arguments against the declared tool schema.
+
+    This intentionally implements the common JSON-Schema subset used by the
+    bundled tools. Unknown keys remain allowed unless a schema explicitly sets
+    additionalProperties=false, preserving existing tool compatibility.
+    Returns an empty string when valid, otherwise a short path-specific error.
+    """
+    if not isinstance(schema, dict) or schema.get("type") != "OBJECT":
+        return "the tool has an invalid parameter schema"
+    if not isinstance(arguments, dict):
+        return "arguments must be an object"
+
+    def check(value, rule, path):
+        if not isinstance(rule, dict):
+            return None
+
+        expected = rule.get("type")
+        matches = {
+            "OBJECT": lambda v: isinstance(v, dict),
+            "ARRAY": lambda v: isinstance(v, list),
+            "STRING": lambda v: isinstance(v, str),
+            "INTEGER": lambda v: isinstance(v, int) and not isinstance(v, bool),
+            "NUMBER": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+            "BOOLEAN": lambda v: isinstance(v, bool),
+            "NULL": lambda v: v is None,
+        }
+        if expected in matches and not matches[expected](value):
+            return f"{path} must be {expected.lower()}"
+
+        if "enum" in rule and value not in rule["enum"]:
+            choices = ", ".join(repr(v) for v in rule["enum"][:8])
+            return f"{path} must be one of: {choices}"
+
+        if isinstance(value, str):
+            if len(value) < rule.get("minLength", 0):
+                return f"{path} is too short"
+            if "maxLength" in rule and len(value) > rule["maxLength"]:
+                return f"{path} is too long"
+            pattern = rule.get("pattern")
+            if pattern and re.search(pattern, value) is None:
+                return f"{path} has an invalid format"
+
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            if "minimum" in rule and value < rule["minimum"]:
+                return f"{path} must be at least {rule['minimum']}"
+            if "maximum" in rule and value > rule["maximum"]:
+                return f"{path} must be at most {rule['maximum']}"
+
+        if isinstance(value, list):
+            if len(value) < rule.get("minItems", 0):
+                return f"{path} has too few items"
+            if "maxItems" in rule and len(value) > rule["maxItems"]:
+                return f"{path} has too many items"
+            item_rule = rule.get("items")
+            if isinstance(item_rule, dict):
+                for index, item in enumerate(value):
+                    error = check(item, item_rule, f"{path}[{index}]")
+                    if error:
+                        return error
+
+        if isinstance(value, dict):
+            properties = rule.get("properties") or {}
+            required = rule.get("required") or []
+            if isinstance(required, list):
+                for key in required:
+                    if key not in value:
+                        return f"{path}.{key} is required"
+            if rule.get("additionalProperties") is False:
+                extra = next((key for key in value if key not in properties), None)
+                if extra is not None:
+                    return f"{path}.{extra} is not an allowed argument"
+            if isinstance(properties, dict):
+                for key, item in value.items():
+                    child_rule = properties.get(key)
+                    if child_rule is not None:
+                        error = check(item, child_rule, f"{path}.{key}")
+                        if error:
+                            return error
+
+        for keyword in ("anyOf", "oneOf"):
+            alternatives = rule.get(keyword)
+            if isinstance(alternatives, list) and alternatives:
+                valid = [check(value, option, path) is None
+                         for option in alternatives]
+                if (keyword == "anyOf" and not any(valid)
+                        or keyword == "oneOf" and sum(valid) != 1):
+                    return f"{path} does not match {keyword}"
+
+        return None
+
+    return check(arguments, schema, "arguments") or ""
 
 
 def _call_handler(fn: Callable, parameters: dict, ctx: dict) -> str:

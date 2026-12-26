@@ -1,0 +1,171 @@
+"""Public computer_control actions are checked against the shared screen layer."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from actions import computer_control
+from core import screenact
+
+
+def ok(action="test"):
+    return SimpleNamespace(ok=True, action=action, warnings=[], error="")
+
+
+class ComputerControlScreenactTests(unittest.TestCase):
+    def test_type_uses_unicode_screenact_typing_only_after_field_identification(self):
+        with patch.object(computer_control, "_focused_editable", return_value=(None, "")), patch.object(
+            computer_control, "_screen_state", return_value=None
+        ), patch.object(computer_control, "_actuator_report", return_value="unverified"), patch.object(
+            screenact, "type_text", return_value=ok("type")
+        ) as send:
+            result = computer_control._type("Hello 世界")
+        send.assert_called_once_with("Hello 世界", target=None)
+        self.assertEqual(result, "unverified")
+
+    def test_smart_type_does_not_clear_when_no_editable_field_is_identified(self):
+        with patch.object(computer_control, "_focused_editable", return_value=(None, "no field")) as identify, patch.object(
+            screenact, "type_text"
+        ) as send:
+            result = computer_control._smart_type("replace me", clear_first=True)
+        identify.assert_called_once()
+        send.assert_not_called()
+        self.assertIn("no field", result)
+
+    def test_smart_type_clears_only_the_identified_focused_field(self):
+        field = object()
+        with patch.object(computer_control, "_focused_editable", return_value=(field, "")), patch.object(
+            computer_control, "_screen_state", return_value=None
+        ), patch.object(computer_control, "_actuator_report", return_value="unverified"), patch.object(
+            screenact, "type_text", return_value=ok("type")
+        ) as send:
+            result = computer_control._smart_type("replacement", clear_first=True)
+        send.assert_called_once_with("replacement", target=field, clear_first=True)
+        self.assertEqual(result, "unverified")
+
+    def test_clipboard_paste_uses_the_safe_type_path(self):
+        with patch.object(computer_control, "_type", return_value="pasted") as send:
+            result = computer_control._clipboard_paste("Luganda – café 世界")
+        send.assert_called_once_with("Luganda – café 世界")
+        self.assertEqual(result, "pasted")
+
+    def test_clear_field_refuses_when_no_text_field_is_focused(self):
+        with patch.object(computer_control, "_focused_editable", return_value=(None, "no field")), patch.object(
+            screenact, "type_text"
+        ) as send:
+            result = computer_control._clear_field()
+        send.assert_not_called()
+        self.assertIn("no field", result)
+
+    def test_clear_field_targets_only_the_identified_focused_edit_field(self):
+        field = object()
+        with patch.object(computer_control, "_focused_editable", return_value=(field, "")), patch.object(
+            computer_control, "_screen_state", return_value=None
+        ), patch.object(computer_control, "_actuator_report", return_value="unverified"), patch.object(
+            screenact, "type_text", return_value=ok("type")
+        ) as send:
+            result = computer_control._clear_field()
+        send.assert_called_once_with("", target=field, clear_first=True)
+        self.assertEqual(result, "unverified")
+
+    def test_tool_schema_declares_drag_coordinates_duration_and_repeat_count(self):
+        properties = computer_control.TOOL["parameters"]["properties"]
+        for key in ("x1", "y1", "x2", "y2", "duration", "presses"):
+            self.assertIn(key, properties)
+
+    def test_drag_refuses_missing_coordinates_instead_of_using_origin(self):
+        with patch.object(computer_control, "_drag") as drag:
+            result = computer_control.computer_control({
+                "action": "drag", "x1": 1, "y1": 2, "x2": 30,
+            })
+        drag.assert_not_called()
+        self.assertIn("y2", result)
+
+    def test_drag_dispatch_passes_requested_duration(self):
+        with patch.object(computer_control, "_drag", return_value="dragged") as drag:
+            result = computer_control.computer_control({
+                "action": "drag", "x1": 1, "y1": 2, "x2": 30, "y2": 40,
+                "duration": 0.8,
+            })
+        self.assertEqual(result, "dragged")
+        self.assertEqual(drag.call_args.args, (1, 2, 30, 40))
+        self.assertEqual(drag.call_args.kwargs, {"duration": 0.8})
+
+    def test_drag_duration_is_capped_before_actuation(self):
+        with patch.object(screenact, "drag", return_value=ok("drag")) as drag, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            computer_control._drag(1, 2, 30, 40, duration=1000)
+        self.assertEqual(drag.call_args.kwargs, {"duration": 3.0})
+
+    def test_move_refuses_missing_coordinates(self):
+        with patch.object(computer_control, "_move") as move:
+            result = computer_control.computer_control({"action": "move", "x": 50})
+        move.assert_not_called()
+        self.assertIn("both x and y", result)
+
+    def test_drag_dispatch_uses_release_safe_screenact_path(self):
+        with patch.object(screenact, "drag", return_value=ok("drag")) as drag, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            computer_control._drag(1, 2, 30, 40, duration=0.7)
+        start, end = drag.call_args.args
+        self.assertEqual((start.x, start.y), (1, 2))
+        self.assertEqual((end.x, end.y), (30, 40))
+        self.assertEqual(drag.call_args.kwargs, {"duration": 0.7})
+
+    def test_click_uses_guarded_coordinate_target(self):
+        with patch.object(screenact, "click", return_value=ok("click")) as click, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            computer_control._click(120, 240, "right", 2)
+        target = click.call_args.args[0]
+        self.assertIsInstance(target, screenact.Point)
+        self.assertEqual((target.x, target.y), (120, 240))
+        self.assertEqual(click.call_args.kwargs, {"button": "right", "clicks": 2})
+
+    def test_hotkey_uses_shared_chord_dispatch(self):
+        with patch.object(screenact, "press", return_value=ok("press")) as press, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            computer_control._hotkey("ctrl", "shift", "n")
+        press.assert_called_once_with("ctrl+shift+n")
+
+    def test_press_uses_shared_keyboard_dispatch(self):
+        with patch.object(screenact, "press", return_value=ok("press")) as press, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            computer_control._press("page down")
+        press.assert_called_once_with("page down", presses=1)
+
+    def test_press_action_exposes_repeat_count(self):
+        with patch.object(screenact, "press", return_value=ok("press")) as press, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            result = computer_control.computer_control({
+                "action": "press", "key": "tab", "presses": 4,
+            })
+        press.assert_called_once_with("tab", presses=4)
+        self.assertIn("presses", computer_control.TOOL["parameters"]["properties"])
+        self.assertTrue(result)
+
+    def test_scroll_uses_platform_correct_wheel(self):
+        with patch.object(screenact, "scroll", return_value=ok("scroll")) as scroll, patch.object(
+            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
+        ):
+            computer_control._scroll("right", 5)
+        scroll.assert_called_once_with("right", 5)
+
+    def test_move_uses_guarded_hover(self):
+        with patch.object(screenact, "hover", return_value=ok("hover")) as hover:
+            computer_control._move(20, 30)
+        target = hover.call_args.args[0]
+        self.assertEqual((target.x, target.y), (20, 30))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

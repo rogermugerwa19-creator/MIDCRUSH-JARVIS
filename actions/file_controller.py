@@ -10,6 +10,7 @@ try:
 except ImportError:
     _SEND2TRASH = False
 
+from core import confirm, outcome
 from core.undo import push_undo
 
 _OS = platform.system()  # "Windows" | "Darwin" | "Linux"
@@ -739,6 +740,52 @@ def get_file_info(path: str, name: str = "") -> str:
     except Exception as e:
         return f"Could not get file info: {e}"
 
+def _request_delete_confirmation(path: str, name: str = "") -> str:
+    """Validate a delete target, then ask the human before moving it to Trash."""
+    try:
+        base = _resolve_path(path)
+        target = (base / name) if name else base
+        if not _is_safe_path(target):
+            return outcome.failed("file_controller", f"Access denied: {target}")
+        if not target.exists():
+            return outcome.failed("file_controller", f"Not found: {target.name}")
+
+        protected = {
+            _get_desktop(), _get_downloads(), _get_documents(),
+            _get_pictures(), _get_music(), _get_videos(), Path.home()
+        }
+        if target.resolve() in {item.resolve() for item in protected}:
+            return outcome.failed(
+                "file_controller",
+                f"Protected directory, cannot delete: {target.name}",
+            )
+
+        pending = confirm.pending_title()
+        if pending:
+            return outcome.failed(
+                "file_controller",
+                f"another action is already awaiting confirmation: {pending}. "
+                "Finish or cancel it before requesting another deletion.",
+            )
+
+        resolved = target.resolve()
+        return confirm.request(
+            key="delete_file",
+            title=f"Move '{target.name}' to Recycle Bin/Trash?",
+            detail=(
+                f"Target: {resolved}\n"
+                "This moves the item to the Recycle Bin/Trash, not permanent deletion. "
+                "The action will run only after you press CONFIRM."
+            ),
+            run=lambda: delete_file(path, name=name),
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "file_controller",
+            f"Could not prepare deletion confirmation: {type(exc).__name__}: {exc}",
+        )
+
+
 def file_controller(
     parameters: dict = None,
     response=None,
@@ -764,7 +811,7 @@ def file_controller(
             return create_folder(path, name=name)
 
         elif action == "delete":
-            return delete_file(path, name=name)
+            return _request_delete_confirmation(path, name=name)
 
         elif action == "move":
             return move_file(path, name=name, destination=params.get("destination", ""))

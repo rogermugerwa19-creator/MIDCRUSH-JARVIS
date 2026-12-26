@@ -325,6 +325,9 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
+        if _lands_on_self(target.x, target.y):
+            return None, _fail(action, SELF_POINT, origin=target.origin,
+                               target=target.label, point=(target.x, target.y))
         return target, None
 
     el = target
@@ -353,6 +356,11 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             "that control is outside the visible screen; scroll it into view "
             "first",
             target=el.label, origin="element", point=(cx, cy))
+
+    if _lands_on_self(cx, cy):
+        return None, _fail(
+            action, SELF_POINT, target=el.label, origin="element",
+            point=(cx, cy))
 
     return Point.from_element(el), None
 
@@ -477,6 +485,20 @@ def _move_to(point: Point) -> None:
 # ---------------------------------------------------------------------------
 # Pointer
 # ---------------------------------------------------------------------------
+def _deliver_click(button: str = "left", *, clicks: int = 1, interval: float = 0.0) -> None:
+    """Deliver individual mouse presses with a matching best-effort release."""
+    count = max(1, min(3, int(clicks or 1)))
+    for index in range(count):
+        try:
+            pyautogui.mouseDown(button=button)
+        finally:
+            # A low-level input call can raise after the OS accepted the press.
+            # Always send mouse-up so a failed click cannot leave a button held.
+            pyautogui.mouseUp(button=button)
+        if interval > 0 and index + 1 < count:
+            time.sleep(interval)
+
+
 def click(target: Target, *, button: str = "left", clicks: int = 1,
           expect_process: str = "", hold: tuple = ()) -> Act:
     """Click a control.
@@ -516,8 +538,8 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
 
         held = _hold_keys(hold)
         try:
-            pyautogui.click(button=button, clicks=max(1, clicks),
-                            interval=0.06 if clicks > 1 else 0.0)
+            _deliver_click(button=button, clicks=max(1, clicks),
+                           interval=0.06 if clicks > 1 else 0.0)
         finally:
             _release_keys(held)
         time.sleep(AFTER_CLICK_S)
@@ -765,8 +787,10 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         # released. pyautogui.dragTo released the moment the cursor arrived,
         # before the program had handled the last move: measured in a text
         # box, a drag to the end of "beta" selected only up to "bet".
-        pyautogui.mouseDown(button="left")
         try:
+            # Put mouseDown inside the cleanup scope: an input API can report
+            # failure after the OS has already accepted the press.
+            pyautogui.mouseDown(button="left")
             steps = max(4, int(max(0.1, duration) / 0.03))
             for i in range(1, steps + 1):
                 current_x = int(a.x + (b.x - a.x) * i / steps)
@@ -833,6 +857,10 @@ def scroll(direction: str = "down", amount: int = 3, *,
     if not ok:
         return _fail("scroll", why)
 
+    direction = str(direction or "down").strip().lower()
+    if direction not in {"up", "down", "left", "right"}:
+        return _fail("scroll", f"unsupported scroll direction: {direction}")
+
     label, origin = "", ""
     if target is not None:
         point, refusal = _resolve(target, "scroll")
@@ -849,7 +877,7 @@ def scroll(direction: str = "down", amount: int = 3, *,
 
     clicks = max(1, min(20, int(amount or 3)))
     try:
-        _wheel(str(direction or "down"), clicks)
+        _wheel(direction, clicks)
         time.sleep(AFTER_KEY_S)
     except Exception as e:
         return _fail("scroll", f"the scroll could not be delivered: {e}")
@@ -935,7 +963,13 @@ def _hold_keys(keys) -> list:
         pkey = {"ctrl": "command" if _OS == "mac" else "ctrl", "shift": "shift",
                 "alt": "option" if _OS == "mac" else "alt",
                 "cmd": "command" if _OS == "mac" else "winleft", "win": "winleft"}[name]
-        pyautogui.keyDown(pkey)
+        try:
+            pyautogui.keyDown(pkey)
+        except Exception:
+            # If a later modifier fails, release every modifier already held.
+            # Otherwise a failed shortcut can leave Ctrl/Shift stuck globally.
+            _release_keys(held)
+            raise
         held.append(pkey)
     if held:
         time.sleep(0.05)
@@ -1121,9 +1155,20 @@ def type_text(text: str, *, target: Optional[Target] = None,
                             "named and select-all would have hit whatever has "
                             "the keyboard")
         else:
-            cleared = press("ctrl+a")
-            if cleared.ok:
-                press("delete")
+            selected = press("ctrl+a")
+            if not selected.ok:
+                return _fail(
+                    "type",
+                    f"the field contents could not be selected: {selected.error}",
+                    target=label, origin=origin,
+                )
+            cleared = press("delete")
+            if not cleared.ok:
+                return _fail(
+                    "type",
+                    f"the field could not be cleared: {cleared.error}",
+                    target=label, origin=origin,
+                )
 
     try:
         how, error = _deliver_text(text)
@@ -1155,6 +1200,11 @@ def _deliver_text(text: str) -> tuple[str, str]:
             problem = str(e)
         if problem is None:
             return "unicode input", ""
+        # Windows may report that only part of a Unicode input batch was
+        # accepted. Retrying the entire string through the clipboard would
+        # duplicate the already-delivered prefix, so partial delivery is final.
+        if isinstance(problem, str) and problem.startswith("PARTIAL_INPUT:"):
+            return "", problem
         reasons.append(problem)
 
     problem = _paste(text)
