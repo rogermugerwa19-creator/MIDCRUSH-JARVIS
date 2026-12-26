@@ -129,7 +129,9 @@ class TaskEngine:
         self.reports_dir = Path(reports_dir)
         self.agents_dirs = [Path(d) for d in agents_dirs]
         self.notify = notify or (lambda *_a: None)
-        self.max_parallel = max(1, int(max_parallel))
+        # Keep desktop/cloud task concurrency bounded even when a caller passes
+        # an unexpectedly large value. The desktop configuration may lower this.
+        self.max_parallel = max(1, min(4, int(max_parallel)))
         self._tools_factory = tools_factory or self._default_tools
         self._ask = ask_fn
         self._clock = clock
@@ -313,16 +315,36 @@ class TaskEngine:
             self._wake.wait(self._tick)
             self._wake.clear()
 
+    @staticmethod
+    def _queue_sort_key(task: dict, now: float) -> tuple:
+        """Order eligible work by priority, with wait-time aging to prevent starvation.
+
+        A queued normal task gains one priority level every five minutes; a low
+        priority task gains one level every five minutes until it reaches high.
+        Scheduled and quota-waiting tasks only start aging when their delay ends.
+        Older eligible work wins ties, so a steady stream of new high-priority
+        requests cannot leave an older low-priority task waiting forever.
+        """
+        base = {"high": 0, "normal": 1, "low": 2}.get(
+            str(task.get("priority", "normal")).lower(), 1
+        )
+        created = float(task.get("created") or 0.0)
+        eligible_since = max(
+            created,
+            float(task.get("not_before") or 0.0),
+            float(task.get("quota_until") or 0.0),
+        )
+        waited_tiers = max(0, int(max(0.0, now - eligible_since) // 300.0))
+        effective = max(0, base - waited_tiers)
+        return (effective, eligible_since, created, str(task.get("id") or ""))
+
     def _dispatch(self) -> None:
         now = self._clock()
         with self._lock:
             self._workers = {k: v for k, v in self._workers.items() if v.is_alive()}
             queued = sorted(
                 self.store.all(),
-                key=lambda task: (
-                    {"high": 0, "normal": 1, "low": 2}.get(task.get("priority", "normal"), 1),
-                    float(task.get("created") or 0),
-                ),
+                key=lambda task: self._queue_sort_key(task, now),
             )
             for t in queued:
                 if len(self._workers) >= self.max_parallel:
