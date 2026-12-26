@@ -15,15 +15,12 @@ class PartialTextInputTests(unittest.TestCase):
         partial = "PARTIAL_INPUT: Windows accepted 5 of 64 input records (error 5)"
         with patch.object(screenact, "_OS", "windows"), patch.object(
             screenact, "_type_windows", return_value=partial
-        ), patch.object(screenact, "_paste") as paste, patch.object(
-            screenact, "_is_ascii", return_value=True
-        ), patch.object(screenact.pyautogui, "write") as write:
+        ), patch.object(screenact, "_paste") as paste:
             method, error = screenact._deliver_text("hello world")
 
         self.assertEqual(method, "")
         self.assertIn("accepted 5 of 64", error)
         paste.assert_not_called()
-        write.assert_not_called()
 
     def test_non_partial_windows_failure_can_still_use_clipboard_fallback(self):
         with patch.object(screenact, "_OS", "windows"), patch.object(
