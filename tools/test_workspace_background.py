@@ -17,6 +17,7 @@ class FakeEngine:
         self.cancelled = []
         self.paused = []
         self.resumed = []
+        self.priorities = []
 
     def get(self, task_id):
         return next((t for t in self.tasks if t.get("id") == task_id), None)
@@ -27,6 +28,10 @@ class FakeEngine:
 
     def resume(self, task_id):
         self.resumed.append(task_id)
+        return True
+
+    def set_priority(self, task_id, priority):
+        self.priorities.append((task_id, priority))
         return True
 
     def agents(self, reload=False):
@@ -99,6 +104,18 @@ def test_selected_task_controls_are_scoped_to_workspace_origin():
     assert engine.cancelled == ["workspace-1"]
 
 
+def test_workspace_priority_control_checks_task_origin():
+    engine = FakeEngine(tasks=[
+        {"id": "workspace-1", "origin": "workspace", "status": "queued"},
+        {"id": "chat-1", "origin": "chat", "status": "queued"},
+    ])
+    with patch.object(desktop, "ensure", return_value=engine):
+        assert desktop.set_workspace_task_priority("workspace-1", "high")
+        assert not desktop.set_workspace_task_priority("chat-1", "high")
+        assert not desktop.set_workspace_task_priority("workspace-1", "urgent")
+    assert engine.priorities == [("workspace-1", "high")]
+
+
 def test_cancel_targets_newest_active_workspace_task():
     engine = FakeEngine(tasks=[
         {"id": "new", "origin": "workspace", "status": "running"},
@@ -117,6 +134,7 @@ if __name__ == "__main__":
         test_workspace_task_listing_filters_out_non_workspace_tasks,
         test_cancel_targets_newest_active_workspace_task,
         test_selected_task_controls_are_scoped_to_workspace_origin,
+        test_workspace_priority_control_checks_task_origin,
     )
     for fn in tests:
         fn()
