@@ -133,7 +133,8 @@ def test_file_read_is_bounded_and_rejects_binary_content():
 if __name__ == "__main__":
     for fn in (test_instance_url_requires_https_and_rejects_credentials,
                test_public_search_and_authenticated_repository_listing,
-               test_branch_commit_and_issue_views, test_safe_paths_and_read_only_contract,\n               test_file_read_is_bounded_and_rejects_binary_content):
+               test_branch_commit_and_issue_views, test_safe_paths_and_read_only_contract,
+               test_file_read_is_bounded_and_rejects_binary_content):
         fn()
         print("PASS", fn.__name__)
     print("All Forgejo/Gitea connector tests passed.")
