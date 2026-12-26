@@ -179,7 +179,7 @@ class BrowserSessionTargetSafetyTests(unittest.IsolatedAsyncioTestCase):
         page = FakePage(roles={("button", "Publish"): FakeLocator([first, second])})
         session = self._session(page)
         result = await session.smart_click("Publish")
-        self.assertIn("ambiguous", result)
+        self.assertIn("more than one", result)
         self.assertEqual((first.clicks, second.clicks), (0, 0))
 
     async def test_smart_type_refuses_duplicate_fields_without_typing(self):
@@ -187,7 +187,7 @@ class BrowserSessionTargetSafetyTests(unittest.IsolatedAsyncioTestCase):
         page = FakePage(placeholders={"Search": FakeLocator([first, second])})
         session = self._session(page)
         result = await session.smart_type("Search", "Central Cee")
-        self.assertIn("ambiguous", result)
+        self.assertIn("more than one", result)
         self.assertEqual((first.fills, second.fills), (0, 0))
 
     async def test_type_text_refuses_ambiguous_selector(self):
