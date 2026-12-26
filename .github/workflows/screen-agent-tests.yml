@@ -28,7 +28,7 @@ jobs:
         run: python -m pip install playwright
 
       - name: Compile desktop pointer and screen modules
-        run: python -m py_compile gui/overlays.py gui/window.py core/pointer_feedback.py core/screen_agent.py core/screenact.py
+        run: python -m py_compile gui/overlays.py gui/window.py core/pointer_feedback.py core/screen_agent.py core/screenact.py actions/computer_control.py
 
       - name: Run 64-bit Windows window-handle tests
         run: python tools/test_windows_window_handles.py
@@ -51,6 +51,9 @@ jobs:
 
       - name: Run mouse click cleanup tests
         run: python tools/test_mouse_click_cleanup.py
+      - name: Run computer-control integration tests
+        run: python tools/test_computer_control_screenact.py
+
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
