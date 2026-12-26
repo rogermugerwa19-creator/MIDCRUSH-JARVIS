@@ -43,6 +43,9 @@ jobs:
       - name: Run modifier cleanup tests
         run: python tools/test_modifier_cleanup.py
 
+      - name: Run keyboard dispatch tests
+        run: python tools/test_keyboard_dispatch.py
+
       - name: Run mouse drag cleanup tests
         run: python tools/test_drag_cleanup.py
 
