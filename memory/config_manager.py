@@ -92,8 +92,9 @@ def save_api_keys(gemini_api_key: str) -> None:
     data = _read_for_write()
     value = str(gemini_api_key or "").strip()
     if value:
-        from core.secretstore import protect
-        value = protect(value, "gemini_api_key")
+        from core.secretstore import is_protected, protect
+        if not is_protected(value):
+            value = protect(value, "gemini_api_key")
     data["gemini_api_key"] = value
     if value:
         data.pop("local_only", None)     # a key given is a choice to use Gemini again
@@ -403,8 +404,9 @@ def _patch_config(**fields) -> None:
     if "gemini_api_key" in fields:
         value = str(fields["gemini_api_key"] or "").strip()
         if value:
-            from core.secretstore import protect
-            value = protect(value, "gemini_api_key")
+            from core.secretstore import is_protected, protect
+            if not is_protected(value):
+                value = protect(value, "gemini_api_key")
         fields["gemini_api_key"] = value
     data.update(fields)
     _write_config(data)
