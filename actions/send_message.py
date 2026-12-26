@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import outcome
+from core import confirm, outcome
 from core.lazyimport import LazyModule, installed
 
 # Imported on first USE, not at launch — see core/lazyimport.py. PAUSE is 0.06
@@ -351,62 +351,47 @@ def send_message(
             to=receiver, platform=platform,
         )
 
-    preview = message_text[:50] + ("…" if len(message_text) > 50 else "")
-    print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
-    if player:
-        player.write_log(f"[msg] {platform} → {receiver}")   # the message itself IS the news
+    pending = confirm.pending_title()
+    if pending:
+        return outcome.failed(
+            "send_message",
+            f"another action is already awaiting confirmation: {pending}. "
+            "Finish or cancel that confirmation before requesting a message.",
+            to=receiver, platform=platform,
+        )
 
-    threading.Thread(
-        target=_send_and_report,
-        args=(player, platform, receiver, message_text),
-        daemon=True, name="send-message",
-    ).start()
+    # A message leaves this computer and cannot reliably be recalled. The HUD,
+    # not the model, owns the confirmation token. confirm.resolve() runs the
+    # actual send on its worker thread only after the user presses CONFIRM.
+    return confirm.request(
+        key="send_message",
+        title=f"Send message to {receiver}?",
+        detail=f"Platform: {platform}\nRecipient: {receiver}\nMessage:\n{message_text}",
+        run=lambda: _send_result(platform, receiver, message_text),
+        report=lambda result: _report_send_result(player, receiver, platform, result),
+    )
 
-    # Sending opens an application, searches for a person and types — several
-    # seconds during which the old code held the whole conversation still. The
-    # answer goes out now and the result follows, which is the shape
-    # whatsapp_call.py settled on for the same reason.
-    return outcome.started("send_message", platform=platform, to=receiver)
 
-
-def _send_and_report(player, platform: str, receiver: str,
-                     message_text: str) -> None:
-    """Do the sending, then say what actually happened — including when it did
-    not happen, and including when nobody can tell.
-
-    Every path here reports. A tool that says `started` and then goes quiet on
-    failure has only moved the false success one step later, which is the whole
-    thing this rewrite exists to stop.
-    """
+def _send_result(platform: str, receiver: str, message_text: str) -> str:
+    """Perform the send only after the HUD confirmation has been accepted."""
     try:
-        result = _resolve_platform(platform)(receiver, message_text)
+        return _resolve_platform(platform)(receiver, message_text)
     except Exception as exc:
         print(f"[SendMessage] {type(exc).__name__}: {exc}")
-        result = outcome.failed("send_message", f"it failed: {exc}",
-                                to=receiver, platform=platform)
+        return outcome.failed(
+            "send_message", f"it failed: {exc}", to=receiver, platform=platform
+        )
 
-    # A prefix test on a fixed vocabulary, not a search for the word "sent".
-    # The old check was `"sent" in text and "not sent" not in text`, which is
-    # one careless rewording away from putting a tick next to a message that
-    # never went.
+
+def _report_send_result(player, receiver: str, platform: str, result: str) -> None:
+    """Report what actually happened after the confirmation worker completes."""
     verified = result.startswith(f"status={outcome.DONE} ")
-
-    # The full status line goes to the TERMINAL, where a developer reads it.
-    # The activity log beside the assistant's own sentences is for the
-    # conversation and for things that went wrong — a line reading
-    # `status=done action=send_message verified=true` there is machinery
-    # showing through, and it was reported as exactly that.
-    print(f"[SendMessage] {'✅' if verified else '⚠️'} {result[:160]}")
+    print(f"[SendMessage] {'OK' if verified else 'UNCONFIRMED'} {result[:160]}")
     if player and outcome.is_problem(result):
-        player.write_log(f"[msg] could not confirm the message to {receiver} — "
-                         f"see the terminal")
-
-    if verified:
-        # It went, and the user asked for it to go. Announcing a success they
-        # already expect is noise — the log and the panel carry the record.
-        return
-
-    if player and hasattr(player, "request_say"):
+        player.write_log(
+            f"[msg] could not confirm the message to {receiver} — see the terminal"
+        )
+    if not verified and player and hasattr(player, "request_say"):
         try:
             player.request_say(
                 "Tell the user, in one or two short sentences in their own "
@@ -416,6 +401,13 @@ def _send_and_report(player, platform: str, receiver: str,
             )
         except Exception:
             pass
+
+
+def _send_and_report(player, platform: str, receiver: str,
+                     message_text: str) -> None:
+    """Compatibility wrapper for callers that already own a worker thread."""
+    result = _send_result(platform, receiver, message_text)
+    _report_send_result(player, receiver, platform, result)
 
 
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
