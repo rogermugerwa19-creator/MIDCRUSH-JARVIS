@@ -1,4 +1,8 @@
 """Public computer_control actions are checked against the shared screen layer."""
+import json
+import py_compile
+import shutil
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -292,6 +296,30 @@ class ComputerControlScreenactTests(unittest.TestCase):
             result = browser_control_action._browser_bridge_action("get_text", {})
         self.assertIn("<<<UNTRUSTED source=browser page text>>>", result)
         self.assertIn("Example page content", result)
+
+    def test_browser_bridge_python_and_extension_sources_compile(self):
+        files = (
+            ROOT / "core" / "browser_bridge.py",
+            ROOT / "actions" / "diagnostics.py",
+            ROOT / "actions" / "browser_control.py",
+            ROOT / "gui" / "window.py",
+            ROOT / "ui.py",
+            ROOT / "main.py",
+        )
+        for path in files:
+            with self.subTest(path=path.name):
+                py_compile.compile(str(path), doraise=True)
+
+        manifest_path = ROOT / "browser_extension" / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest["manifest_version"], 3)
+        self.assertIn("debugger", manifest["permissions"])
+        self.assertIn("service_worker", manifest["background"])
+
+        node = shutil.which("node")
+        if node:
+            worker = ROOT / "browser_extension" / "service_worker.js"
+            subprocess.run([node, "--check", str(worker)], check=True, capture_output=True, text=True)
 
 
 if __name__ == "__main__":
