@@ -51,6 +51,9 @@ jobs:
 
       - name: Run mouse click cleanup tests
         run: python tools/test_mouse_click_cleanup.py
+
+      - name: Run scroll validation tests
+        run: python tools/test_scroll_validation.py
       - name: Run computer-control integration tests
         run: python tools/test_computer_control_screenact.py
 
