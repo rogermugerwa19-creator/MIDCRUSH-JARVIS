@@ -560,6 +560,7 @@ class PluginManagerOverlay(QWidget):
         dl.setContentsMargins(0, 0, 0, 0)
         dl.setHorizontalSpacing(8)
         dl.setVerticalSpacing(4)
+        self._directory_states = []
         for index, (name, detail) in enumerate(self._INTEGRATIONS):
             key = name.lower().replace("google ", "").replace(" ", "_")
             aliases = {key, name.lower(), name.lower().replace(" ", "_")}
@@ -577,6 +578,7 @@ class PluginManagerOverlay(QWidget):
             state.setStyleSheet(f"color: {C.GREEN if is_enabled else C.TEXT_DIM}; background: transparent;")
             dl.addWidget(item, index, 0)
             dl.addWidget(state, index, 1, alignment=Qt.AlignmentFlag.AlignRight)
+            self._directory_states.append((state, name.lower().replace("_", " ")))
         lay.addWidget(directory)
         note = QLabel("Only installed connectors can run. Account sign-in and permissions are configured separately.")
         note.setWordWrap(True)
@@ -743,6 +745,19 @@ class PluginManagerOverlay(QWidget):
         new_val = not get_plugin_enabled(name)
         save_plugin_enabled(name, new_val)
         self._style_toggle(btn, new_val)
+        # Keep the directory's grouped Google Workspace entries in sync with
+        # its single plugin switch; other connectors map one-to-one.
+        canonical = str(name or "").strip().lower().replace("_", " ")
+        grouped_google = canonical == "google workspace"
+        google_entries = {"gmail", "google calendar", "google drive", "google sheets", "youtube"}
+        for state, directory_name in self._directory_states:
+            matches = (directory_name in google_entries) if grouped_google else directory_name == canonical
+            if not matches:
+                continue
+            state.setText("ON" if new_val else "OFF")
+            state.setStyleSheet(
+                f"color: {C.GREEN if new_val else C.TEXT_DIM}; background: transparent;"
+            )
 
 
 class _HudOverlay(QWidget):
