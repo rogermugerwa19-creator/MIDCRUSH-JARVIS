@@ -219,12 +219,19 @@ def _send_whatsapp(receiver: str, message: str) -> str:
             platform="WhatsApp", to=receiver,
         )
 
-    if sent:
+    if sent is True:
         return outcome.done(
             "send_message", platform="WhatsApp", to=receiver, verified=True
         )
+    if sent is None:
+        return outcome.unverified(
+            "send_message",
+            failure or "WhatsApp could not confirm whether the message was sent; "
+            "check the chat before retrying",
+            platform="WhatsApp", to=receiver,
+        )
     return outcome.failed(
-        "send_message", failure or "WhatsApp did not verify the outgoing message",
+        "send_message", failure or "WhatsApp did not send the message",
         platform="WhatsApp", to=receiver,
     )
 
