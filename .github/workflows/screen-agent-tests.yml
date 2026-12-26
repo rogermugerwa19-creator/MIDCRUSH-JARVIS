@@ -30,6 +30,8 @@ jobs:
       - name: Run 64-bit Windows window-handle tests
         run: python tools/test_windows_window_handles.py
 
+      - name: Run pointer feedback bridge tests
+        run: python tools/test_pointer_feedback.py
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
