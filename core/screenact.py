@@ -300,6 +300,11 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
         if not _on_screen(target.x, target.y):
             return None, _fail(action, "that point is off the screen",
                                origin=target.origin, point=(target.x, target.y))
+        # Refuse assistant-window targets before moving the real cursor. Keep
+        # the later click-time check too, because windows can move after lookup.
+        if _lands_on_self(target.x, target.y):
+            return None, _fail(action, SELF_POINT, target=target.label,
+                               origin=target.origin, point=(target.x, target.y))
         return target, None
 
     el = target
@@ -329,7 +334,11 @@ def _resolve(target: Target, action: str, *, for_typing: bool = False
             "first",
             target=el.label, origin="element", point=(cx, cy))
 
-    return Point.from_element(el), None
+    point = Point.from_element(el)
+    if _lands_on_self(point.x, point.y):
+        return None, _fail(action, SELF_POINT, target=point.label,
+                           origin="element", point=(point.x, point.y))
+    return point, None
 
 
 # A control this large is a container wearing a control's role: a page body, a
