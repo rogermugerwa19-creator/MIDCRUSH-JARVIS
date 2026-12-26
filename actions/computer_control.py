@@ -1,5 +1,4 @@
 #computer_control.py
-import io
 import json
 import platform
 import re
@@ -460,50 +459,176 @@ def _close_app(app_name: str, confirmed_index: int | None = None) -> str:
     )
 
 
-def _screen_find(description: str) -> tuple[int, int] | None:
-    api_key = _get_api_key()
-    if not api_key:
-        print("[ComputerControl] ⚠️ No API key for screen_find")
-        return None
+def _screen_context(target_app: str = ""):
+    """Read the foreground application's accessible controls."""
+    from core import screenact, screenview
+
+    target_app = str(target_app or "").strip()
+    if target_app:
+        focused = screenact.focus_app(target_app)
+        if not focused.ok:
+            return None, screenact, screenview, (
+                f"Could not bring {target_app!r} to the foreground: {focused.error}"
+            )
+        time.sleep(0.18)
+
+    view = screenview.look(budget_s=2.4, allow_ocr=True)
+    if view.source == "self":
+        return view, screenact, screenview, (
+            "The JARVIS window is in front. Supply target_app so the intended "
+            "application can be brought forward before its controls are read."
+        )
+    return view, screenact, screenview, ""
+
+
+def _screen_find(description: str, target_app: str = "") -> str:
+    """Find a named control through the active application's accessibility tree."""
+    description = str(description or "").strip()
+    if not description:
+        return "NOT_FOUND: no screen element description was supplied."
 
     try:
-        from google import genai
-        from google.genai import types as gtypes
+        view, _screenact, _screenview, error = _screen_context(target_app)
+        if error:
+            return f"NOT_FOUND: {error}"
+        if view is None:
+            return "NOT_FOUND: the screen could not be read."
 
-        _require_pyautogui()
-        w, h  = pyautogui.size()
-        img   = pyautogui.screenshot()
-        buf   = io.BytesIO()
-        img.save(buf, format="PNG")
-        image_bytes = buf.getvalue()
+        hits = view.find(description, interactable_only=True, limit=5)
+        if hits:
+            el = hits[0]
+            return (
+                f"FOUND: {el.label!r}; role={el.role}; app={view.app or 'unknown'}; "
+                f"window={view.title or 'unknown'}; bounds={el.rect}; "
+                f"source={view.source}; element_id={el.eid}. "
+                "Use screen_click with this description to activate the control."
+            )
 
-        prompt = (
-            f"This is a screenshot of a {w}×{h} pixel screen. "
-            f"Locate the UI element described as: '{description}'. "
-            f"Reply with ONLY the center coordinates as: x,y "
-            f"If the element is not visible, reply: NOT_FOUND"
+        visible = view.find(description, limit=3)
+        if visible:
+            labels = ", ".join(
+                f"{el.label!r} ({el.role})" for el in visible if el.label
+            )
+            return (
+                f"VISIBLE BUT NOT ACTIONABLE: {labels or description!r}. "
+                "No clickable control was identified, so do not click guessed coordinates."
+            )
+
+        detail = f" Screen reader: {view.reason}." if view.reason else ""
+        return (
+            f"NOT_FOUND: no control matching {description!r} was found in "
+            f"{view.app or 'the foreground application'} "
+            f"({view.title or 'untitled window'}).{detail}"
+        )
+    except Exception as exc:
+        return f"NOT_FOUND: screen inspection failed: {type(exc).__name__}: {exc}"
+
+
+def _screen_click(description: str, target_app: str = "") -> str:
+    """Click one uniquely named, enabled control and inspect the resulting screen."""
+    description = str(description or "").strip()
+    if not description:
+        return outcome.failed("computer_control", "no control description was supplied")
+
+    try:
+        view, screenact, screenview, error = _screen_context(target_app)
+        if error:
+            return outcome.failed("computer_control", error, target=description)
+        if view is None:
+            return outcome.failed("computer_control", "the screen could not be read",
+                                  target=description)
+
+        hits = view.find(description, interactable_only=True, limit=8)
+        if not hits:
+            visible = view.find(description, limit=4)
+            nearby = ", ".join(
+                f"{el.label!r} ({el.role})" for el in visible if el.label
+            )
+            reason = (
+                f"Visible text was found but no clickable control was identified: {nearby}."
+                if nearby else
+                f"No enabled clickable control matching {description!r} was found."
+            )
+            if view.reason:
+                reason += f" Screen reader: {view.reason}."
+            return outcome.failed("computer_control", reason, target=description)
+
+        target = hits[0]
+        target_label = appidentity.fold(target.label)
+        duplicates = [
+            el for el in hits
+            if appidentity.fold(el.label) == target_label and el.role == target.role
+        ]
+        if len(duplicates) > 1:
+            choices = ", ".join(
+                f"id={el.eid}, bounds={el.rect}" for el in duplicates[:4]
+            )
+            return outcome.failed(
+                "computer_control",
+                f"Multiple {target.role} controls are named {target.label!r}; "
+                f"nothing was clicked. Disambiguate the target ({choices}).",
+                target=description,
+            )
+
+        delivered = screenact.click(target, expect_process=view.app)
+        if not delivered.ok:
+            return outcome.failed(
+                "computer_control", f"Click refused: {delivered.error}",
+                target=target.label,
+            )
+
+        # The actuator confirms input delivery, not the application's intention.
+        after = screenview.look(budget_s=1.4, allow_ocr=False)
+        if screenview.changed(view, after):
+            return (
+                f"Click input delivered to {target.label!r} ({target.role}) in "
+                f"{view.app or 'the foreground app'}. The screen changed afterward; "
+                "inspect the new screen before saying the larger task is complete."
+            )
+        return outcome.unverified(
+            "the operating system delivered the click, but no screen change was "
+            "confirmed; inspect the target before retrying",
+            platform=view.app or "desktop",
+            target=target.label,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"screen click failed: {type(exc).__name__}: {exc}",
+            target=description,
         )
 
-        from core import gemini
-        response = gemini.call(
-            [gtypes.Part.from_bytes(data=image_bytes, mime_type="image/png"), prompt],
-            tier=gemini.FAST, timeout_ms=20_000,
+
+def _safe_coordinate_click(x, y, button: str = "left", clicks: int = 1) -> str:
+    """Use the guarded actuator for explicit coordinates; never click current cursor."""
+    try:
+        if x is None or y is None:
+            return outcome.failed(
+                "computer_control",
+                "a coordinate click needs both x and y; no click was sent",
+            )
+        from core import screenact
+        point = screenact.Point(
+            int(x), int(y), origin="vision", label="model-selected screen point"
         )
-        if response is None:
-            return None
+        delivered = screenact.click(point, button=button, clicks=clicks)
+        if not delivered.ok:
+            return outcome.failed("computer_control", delivered.error,
+                                  point=(int(x), int(y)))
+        return outcome.unverified(
+            f"the click was delivered at {int(x)},{int(y)}, but the target identity "
+            "and application response were not verified",
+            point=(int(x), int(y)),
+            button=button,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"coordinate click failed: {type(exc).__name__}: {exc}",
+        )
 
-        text = (response.text or "").strip()
-        if "NOT_FOUND" in text.upper():
-            return None
 
-        match = re.search(r"(\d+)\s*,\s*(\d+)", text)
-        if match:
-            return int(match.group(1)), int(match.group(2))
 
-    except Exception as e:
-        print(f"[ComputerControl] ⚠️ screen_find failed: {e}")
-
-    return None
 
 def computer_control(
     parameters: dict,
@@ -579,13 +704,13 @@ def computer_control(
             )
 
         if action in ("click", "left_click"):
-            return _click(params.get("x"), params.get("y"), "left", 1)
+            return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 1)
 
         if action == "double_click":
-            return _click(params.get("x"), params.get("y"), "left", 2)
+            return _safe_coordinate_click(params.get("x"), params.get("y"), "left", 2)
 
         if action == "right_click":
-            return _click(params.get("x"), params.get("y"), "right", 1)
+            return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
 
         if action == "move":
             return _move(int(params.get("x", 0)), int(params.get("y", 0)))
@@ -620,17 +745,14 @@ def computer_control(
             return _screenshot(params.get("path"))
 
         if action == "screen_find":
-            coords = _screen_find(params.get("description", ""))
-            return f"{coords[0]},{coords[1]}" if coords else "NOT_FOUND"
+            return _screen_find(
+                params.get("description", ""), params.get("target_app", "")
+            )
 
         if action == "screen_click":
-            desc   = params.get("description", "")
-            coords = _screen_find(desc)
-            if coords:
-                time.sleep(0.2)
-                _click(x=coords[0], y=coords[1])
-                return f"Clicked '{desc}' at {coords}"
-            return f"Element not found on screen: '{desc}'"
+            return _screen_click(
+                params.get("description", ""), params.get("target_app", "")
+            )
 
         if action == "wait":
             secs = float(params.get("seconds", 1.0))
@@ -677,7 +799,10 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Direct computer control: type, click, hotkeys, scroll, move mouse, "
-        "screenshots, find elements on screen, and CLOSE an application. "
+        "screenshots, find and click named controls through the accessibility tree, "
+        "and CLOSE an application. Prefer screen_click with a control description "
+        "over guessed x/y coordinates. Supply target_app when the target window "
+        "needs to be brought forward. "
         "Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome', "
         "'Ferme Steam', 'Schließ Word', 'Discord'u kapat' - in any language. "
@@ -758,8 +883,20 @@ TOOL = {
             },
             "description": {
                 "type": "STRING",
-                "description": "Element description for screen_find/screen_click"
-            },
+                "description": (
+                    "Name or visible label of the control to find/click, such as "
+                    "'New Post', 'Search', or 'Send'. screen_click uses accessibility "
+                    "and refuses ambiguous or unclickable targets."
+                )
+            },,
+            "target_app": {
+                "type": "STRING",
+                "description": (
+                    "Optional app to bring forward first, such as Chrome, Firefox, "
+                    "or Notepad. Use when JARVIS itself has focus or the target app "
+                    "is behind another window."
+                )
+            }
             "type": {
                 "type": "STRING",
                 "description": "Data type for random_data"
