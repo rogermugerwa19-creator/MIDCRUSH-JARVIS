@@ -45,6 +45,9 @@ jobs:
 
       - name: Run mouse drag cleanup tests
         run: python tools/test_drag_cleanup.py
+
+      - name: Run mouse click cleanup tests
+        run: python tools/test_mouse_click_cleanup.py
       - name: Run screen-agent safety tests
         run: python tools/test_screen_agent.py
 
