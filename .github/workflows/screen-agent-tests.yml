@@ -106,6 +106,9 @@ jobs:
       - name: Run background task pause and resume tests
         run: python tools/test_task_pause_resume.py
 
+      - name: Run background task scheduler reliability tests
+        run: python tools/test_task_scheduler_reliability.py
+
       - name: Run Gemini API-key protection tests
         run: python tools/test_gemini_key_protection.py
 
