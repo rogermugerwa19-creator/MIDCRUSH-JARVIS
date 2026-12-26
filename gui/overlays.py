@@ -2299,6 +2299,7 @@ class WorkspaceOverlay(_HudOverlay):
                 border: 1px solid {C.BORDER}; padding: 6px; }}
         """)
         entries = list(history or [])[-8:]
+        self._history_entries = entries
         self.history.setPlainText("\n".join(entries) if entries else "No recent workspace requests.")
         lay.addWidget(self.history)
 
@@ -2313,6 +2314,18 @@ class WorkspaceOverlay(_HudOverlay):
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
+        reuse_btn = QPushButton("↻  REUSE LAST")
+        reuse_btn.setFixedHeight(36)
+        reuse_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        reuse_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        reuse_btn.setStyleSheet(f"""
+            QPushButton {{ background: transparent; color: {C.TEXT_MED};
+                border: 1px solid {C.BORDER}; border-radius: 3px; }}
+            QPushButton:hover {{ color: {C.PRI}; border-color: {C.PRI_DIM}; }}
+        """)
+        reuse_btn.setToolTip("Load the most recent Workspace request into the task box.")
+        reuse_btn.clicked.connect(self._reuse_last)
+        buttons.addWidget(reuse_btn)
         run_btn = QPushButton("▶  SEND TASK TO JARVIS")
         run_btn.setFixedHeight(36)
         run_btn.setFont(hud_font(8, QFont.Weight.Bold))
@@ -2336,10 +2349,30 @@ class WorkspaceOverlay(_HudOverlay):
         close_btn.clicked.connect(self.hide)
         buttons.addWidget(close_btn)
         lay.addLayout(buttons)
+        self._submit_shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
+        self._submit_shortcut.activated.connect(self._submit)
         self.adjustSize()
 
     def sizeHint(self):
         return QSize(self._OW, 590)
+
+    def _reuse_last(self):
+        if not self._history_entries:
+            return
+        entry = self._history_entries[-1]
+        if entry.startswith("[") and "] [" in entry:
+            rest = entry.split("] [", 1)[1]
+            if "] " in rest:
+                mode, task = rest.split("] ", 1)
+                index = self.mode.findText(mode)
+                if index >= 0:
+                    self.mode.setCurrentIndex(index)
+                self.task.setPlainText(task)
+            else:
+                self.task.setPlainText(entry)
+        else:
+            self.task.setPlainText(entry)
+        self.task.setFocus()
 
     def _submit(self):
         task = self.task.toPlainText().strip()
