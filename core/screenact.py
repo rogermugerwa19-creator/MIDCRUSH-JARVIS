@@ -441,6 +441,15 @@ def _place(x: int, y: int, duration: float = MOVE_S) -> None:
                         f"nothing was pressed")
 
 
+def _pointer_feedback(action: str, x: int, y: int, label: str = "") -> None:
+    """Best-effort visual feedback; never let the HUD interrupt real input."""
+    try:
+        from core.pointer_feedback import notify
+        notify(action, x=int(x), y=int(y), label=str(label or "")[:72])
+    except Exception:
+        pass
+
+
 def _move_to(point: Point) -> None:
     # DPI awareness is thread-local on Windows. Screen inspection may run on a
     # worker thread while input is delivered on another; establish the same
@@ -452,6 +461,7 @@ def _move_to(point: Point) -> None:
         except Exception:
             pass
     _place(point.x, point.y)
+    _pointer_feedback("target", point.x, point.y, point.label)
     if HOVER_S:
         time.sleep(HOVER_S)
 
@@ -504,6 +514,7 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
         finally:
             _release_keys(held)
         time.sleep(AFTER_CLICK_S)
+        _pointer_feedback("click", point.x, point.y, point.label)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
             return _fail(action, FAILSAFE,
@@ -741,6 +752,7 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
         if _lands_on_self(b.x, b.y):
             return _fail("drag", SELF_POINT, target=b.label, origin=b.origin)
         _place(a.x, a.y)
+        _pointer_feedback("target", a.x, a.y, a.label)
         if _lands_on_self(a.x, a.y):
             return _fail("drag", SELF_POINT, target=a.label, origin=a.origin)
         time.sleep(HOVER_S)
@@ -759,6 +771,7 @@ def drag(start: Target, end: Target, *, duration: float = 0.45) -> Act:
             time.sleep(DRAG_HOLD_S)
         finally:
             pyautogui.mouseUp(button="left")
+        _pointer_feedback("click", b.x, b.y, b.label or a.label)
     except Exception as e:
         if type(e).__name__ == "FailSafeException":
             return _fail("drag", FAILSAFE)
@@ -822,6 +835,7 @@ def scroll(direction: str = "down", amount: int = 3, *,
         label, origin = point.label, point.origin
         try:
             _place(point.x, point.y)
+            _pointer_feedback("target", point.x, point.y, point.label)
         except Exception as e:
             return _fail("scroll", f"the cursor could not be moved: {e}")
         if _lands_on_self(point.x, point.y):
