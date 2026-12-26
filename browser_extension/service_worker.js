@@ -74,6 +74,11 @@ function pageOperation(operation, args) {
       return "";
     }
   };
+  const visible = element => {
+    if (!element || !element.getClientRects || !element.getClientRects().length) return false;
+    const style = getComputedStyle(element);
+    return style.visibility !== "hidden" && style.display !== "none";
+  };
   const normal = value => String(value || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
   const labelOf = element => {
     const aria = element.getAttribute("aria-label") || element.getAttribute("title") || "";
@@ -210,7 +215,7 @@ function pageOperation(operation, args) {
   if (operation === "page_info") {
     const active = document.activeElement;
     return {
-      ok: true, title: document.title, url: safeUrl(location.href),
+      ok: true, title: document.title, url: cleanUrl(location.href),
       ready_state: document.readyState,
       active_tag: active?.tagName?.toLowerCase() || "",
       active_role: active?.getAttribute?.("role") || "",
