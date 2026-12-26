@@ -952,15 +952,20 @@ class _BrowserSession:
         page = await self._get_page()
         try:
             el = page.locator(selector).first if selector else page.locator(":focus")
+            if await el.count() != 1:
+                return outcome.failed("browser_control", "the target field is missing or ambiguous; nothing was typed")
             if clear_first:
-                await el.clear()
-            await el.type(text, delay=50)
-            # playwright raises when the field is not there, so reaching this
-            # line means the text went into a real input.
-            return outcome.done("browser_control", typed=True, verified=True)
+                await el.clear(timeout=5_000)
+            await el.fill(text, timeout=8_000)
+            try:
+                actual = await el.input_value(timeout=2_000)
+            except Exception:
+                actual = await el.text_content(timeout=2_000)
+            if actual == text:
+                return outcome.done("browser_control", operation="type", typed=True, verified=True)
+            return outcome.unverified("browser_control", "text input was sent, but field read-back did not match. Check the field before retrying.", operation="type", typed=True, verified=False)
         except Exception as e:
-            return f"Type error: {e}"
-
+            return outcome.failed("browser_control", f"Type error: {e}")
     async def scroll(self, direction: str = "down", amount: int = 500) -> str:
         page = await self._get_page()
         try:
@@ -973,11 +978,15 @@ class _BrowserSession:
     async def press(self, key: str) -> str:
         page = await self._get_page()
         try:
+            before = await self._page_fingerprint(page)
             await page.keyboard.press(key)
-            return f"Pressed: {key}"
+            await page.wait_for_timeout(250)
+            after = await self._page_fingerprint(page)
+            if after != before:
+                return outcome.done("browser_control", operation="press", key=key, effect_verified=True)
+            return outcome.unverified("browser_control", "the key was sent, but no page change was detected. Check the page before repeating it.", operation="press", key=key, effect_verified=False)
         except Exception as e:
-            return f"Key error: {e}"
-
+            return outcome.failed("browser_control", f"Key error: {e}")
     async def get_text(self) -> str:
         page = await self._get_page()
         try:
