@@ -26,7 +26,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
     def test_smart_type_does_not_clear_an_unnamed_window(self):
         with patch.object(screenact, "type_text", return_value=ok("type")) as send:
             result = computer_control._smart_type("replace me", clear_first=True)
-        send.assert_called_once_with("replace me", clear_first=False)
+        send.assert_called_once_with("replace me", target=None, clear_first=False)
         self.assertIn("left intact", result)
 
     def test_smart_type_clears_only_an_identified_focused_field(self):
