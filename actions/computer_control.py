@@ -890,7 +890,7 @@ TOOL = {
                     "'New Post', 'Search', or 'Send'. screen_click uses accessibility "
                     "and refuses ambiguous or unclickable targets."
                 )
-            },,
+            },
             "target_app": {
                 "type": "STRING",
                 "description": (
