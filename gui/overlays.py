@@ -514,7 +514,7 @@ class PluginManagerOverlay(QWidget):
         ("Notes Vault", "Private local Markdown notes: create, search and read"),
         ("YouTube", "Channel details, statistics and latest uploads"),
         ("GitHub", "Search and inspect repositories, issues and pull requests"),
-        ("GitLab & Bitbucket", "Read-only projects, repositories, issues and merge/pull requests"),
+        ("Repository Hub", "Read-only GitLab and Bitbucket projects, issues and merge/pull requests"),
         ("Phone Companion", "Optional secure JARVIS Cloud link, jobs and reminders"),
         ("WhatsApp Personal", "QR-linked personal WhatsApp Web; account link checked separately"),
         ("Telegram", "Telegram bot account and approved messages"),
@@ -2252,7 +2252,7 @@ class WorkspaceOverlay(_HudOverlay):
         self.mode = QComboBox()
         self.mode.addItems([
             "Full workspace", "PC control", "Browser", "Files and folders",
-            "Research and planning",
+            "Research and planning", "Repositories", "Connected apps", "Documents and notes",
         ])
         self.mode.setFont(hud_font(8))
         self.mode.setStyleSheet(f"""
