@@ -642,7 +642,7 @@ def computer_control(
                 duration=duration,
             )
 
-                if action == "hotkey":
+        if action == "hotkey":
             raw  = params.get("keys", "")
             keys = [k.strip() for k in raw.split("+")] if isinstance(raw, str) else raw
             return _hotkey(*keys)
