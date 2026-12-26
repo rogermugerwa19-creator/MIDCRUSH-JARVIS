@@ -78,6 +78,7 @@ Notes Vault is available without a cloud account. Ask JARVIS to save a note, lis
 
 - Google Workspace: Gmail search/drafts/approval-gated sending, Calendar upcoming events and approval-gated event creation, Drive name and indexed-content search, Sheets range read/approval-gated updates, Google Tasks list/create/complete with confirmation, YouTube channel details/statistics/latest uploads. Notes Vault: local Markdown create/list/search/read.
 - GitHub: read-only repository, issue and pull-request access.
+- Jira Cloud: read-only project listing, issue search and ticket detail inspection; account sign-in required.
 - WhatsApp Personal: QR-linked WhatsApp Web driver; outgoing messages require the separate send-message confirmation.
 - Telegram: bot identity, bot updates and confirmation-gated bot messages.
 - Discord: bot identity, accessible channel listing, recent channel messages and confirmation-gated bot messages.
@@ -196,3 +197,15 @@ The Forgejo connector supports Codeberg and other Forgejo/Gitea instances. It ca
 4. Select CONNECT / TEST FORGEJO. A supplied token is validated before being stored with Windows DPAPI.
 
 For public browsing without a token, provide a repository search term. Authenticated accounts can list their own repositories. File reads reject traversal and binary content and are limited to 128 KB input and 16,000 displayed characters.
+
+
+## Connect Jira Cloud (read-only)
+
+The Jira connector can list projects, search issues by text or JQL, and inspect an issue's summary, type, status, priority, assignee, reporter, labels and description. It cannot create or edit issues, transition workflow status, assign work, add comments, or delete data.
+
+1. In your Atlassian account, create an API token from https://id.atlassian.com/manage-profile/security/api-tokens.
+2. Open JARVIS → **PLUGINS HUB → PLUGIN SETTINGS → Jira Cloud account (read-only)**.
+3. Enter your Jira Cloud site URL (for example `https://example.atlassian.net`), Atlassian account email and API token.
+4. Select **CONNECT / TEST JIRA**. JARVIS verifies the account before saving credentials.
+
+The API token is encrypted with Windows DPAPI and is not stored in the repository or plaintext plugin settings. The connector accepts HTTPS Jira Cloud `.atlassian.net` sites only. Use `list_projects`, `search_issues` (optionally with a project key or JQL), and `get_issue` with a key such as `DEMO-123`. Project permissions still apply; the connector only sees data the connected account can read.
