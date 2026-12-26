@@ -175,11 +175,11 @@ class MainWindow(QMainWindow):
             ),
             "Repositories": (
                 "Work across connected repository hosts. Identify the provider, workspace or namespace, and exact repository. "
-                "Inspect project summaries, issues and pull/merge requests before proposing changes. GitHub, GitLab, Bitbucket and "
+                "Inspect project summaries, issues and pull/merge requests before proposing changes. GitHub, GitLab, Bitbucket, Azure DevOps and "
                 "Supabase project inspection are read-only; never claim to commit, push, create issues, comment, merge or delete."
             ),
             "Connected apps": (
-                "Coordinate connected Google Workspace, messaging, notes, repository tools and Supabase project inspection. Check which accounts are "
+                "Coordinate connected Google Workspace, messaging, notes, repository tools, Azure DevOps and Supabase project inspection. Check which accounts are "
                 "actually connected before relying on them. Prepare drafts or previews first and use existing confirmation "
                 "prompts for sending or changing remote data."
             ),
