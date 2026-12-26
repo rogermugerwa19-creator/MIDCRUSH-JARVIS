@@ -2215,6 +2215,7 @@ class WorkspaceOverlay(_HudOverlay):
     """Task workspace that routes scoped multi-step requests through JARVIS."""
 
     task_submitted = pyqtSignal(str, str)
+    status_updated = pyqtSignal(str)
 
     _OW = 620
 
@@ -2304,6 +2305,13 @@ class WorkspaceOverlay(_HudOverlay):
         self.history.setPlainText("\n".join(entries) if entries else "No recent workspace requests.")
         lay.addWidget(self.history)
 
+        self.status_label = QLabel("STATUS: IDLE — no task submitted.")
+        self.status_label.setWordWrap(True)
+        self.status_label.setFont(hud_font(7, QFont.Weight.Bold))
+        self.status_label.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(self.status_label)
+        self.status_updated.connect(self._set_status)
+
         note = QLabel(
             "Safety: JARVIS must ask before sending, deleting, purchasing or "
             "making other consequential changes. A task request does not bypass approvals."
@@ -2355,7 +2363,11 @@ class WorkspaceOverlay(_HudOverlay):
         self.adjustSize()
 
     def sizeHint(self):
-        return QSize(self._OW, 590)
+        return QSize(self._OW, 606)
+
+    def _set_status(self, message: str):
+        """Display submission state; this is not a claim that the task completed."""
+        self.status_label.setText("STATUS: " + str(message or "")[:220])
 
     def _reuse_last(self):
         if not self._history_entries:
