@@ -477,6 +477,20 @@ def _move_to(point: Point) -> None:
 # ---------------------------------------------------------------------------
 # Pointer
 # ---------------------------------------------------------------------------
+def _deliver_click(button: str = "left", *, clicks: int = 1, interval: float = 0.0) -> None:
+    """Deliver individual mouse presses with a matching best-effort release."""
+    count = max(1, min(3, int(clicks or 1)))
+    for index in range(count):
+        try:
+            pyautogui.mouseDown(button=button)
+        finally:
+            # A low-level input call can raise after the OS accepted the press.
+            # Always send mouse-up so a failed click cannot leave a button held.
+            pyautogui.mouseUp(button=button)
+        if interval > 0 and index + 1 < count:
+            time.sleep(interval)
+
+
 def click(target: Target, *, button: str = "left", clicks: int = 1,
           expect_process: str = "", hold: tuple = ()) -> Act:
     """Click a control.
@@ -516,8 +530,8 @@ def click(target: Target, *, button: str = "left", clicks: int = 1,
 
         held = _hold_keys(hold)
         try:
-            pyautogui.click(button=button, clicks=max(1, clicks),
-                            interval=0.06 if clicks > 1 else 0.0)
+            _deliver_click(button=button, clicks=max(1, clicks),
+                           interval=0.06 if clicks > 1 else 0.0)
         finally:
             _release_keys(held)
         time.sleep(AFTER_CLICK_S)
