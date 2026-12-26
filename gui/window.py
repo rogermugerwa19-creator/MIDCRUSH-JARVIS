@@ -436,7 +436,7 @@ class MainWindow(QMainWindow):
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
         self._cam_preview = _CameraPreview(self.centralWidget())
-        self._pointer_overlay = PointerOverlay()
+        self._pointer_overlay = PointerOverlay() if _OS == "Windows" else None
         self._pointer_feedback_sig.connect(self._show_pointer_feedback)
         from core.pointer_feedback import set_dispatcher
         set_dispatcher(self._pointer_feedback_sig.emit)
