@@ -45,6 +45,47 @@ class ComputerControlScreenactTests(unittest.TestCase):
         send.assert_called_once_with("replacement", target=field, clear_first=True)
         self.assertIn("Smart-typed:", result)
 
+    def test_clipboard_paste_uses_unicode_screenact_input(self):
+        with patch.object(screenact, "type_text", return_value=ok("type")) as send:
+            result = computer_control._clipboard_paste("Luganda – café 世界")
+        send.assert_called_once_with("Luganda – café 世界")
+        self.assertIn("Pasted:", result)
+
+    def test_clear_field_refuses_when_no_text_field_is_focused(self):
+        from core import screen_agent
+        with patch.object(screen_agent, "look", return_value=SimpleNamespace(elements=[])), patch.object(
+            screenact, "type_text"
+        ) as send:
+            result = computer_control._clear_field()
+        send.assert_not_called()
+        self.assertIn("no contents were changed", result)
+
+    def test_clear_field_targets_only_the_focused_edit_field(self):
+        from core import screen_agent, screenview
+        field = SimpleNamespace(focused=True, enabled=True, role=screenview.ROLE_EDIT)
+        with patch.object(screen_agent, "look", return_value=SimpleNamespace(elements=[field])), patch.object(
+            screenact, "type_text", return_value=ok("type")
+        ) as send:
+            result = computer_control._clear_field()
+        send.assert_called_once_with("", target=field, clear_first=True)
+        self.assertEqual(result, "Field cleared")
+
+    def test_tool_schema_declares_drag_coordinates_and_duration(self):
+        properties = computer_control.TOOL["parameters"]["properties"]
+        for key in ("x1", "y1", "x2", "y2", "duration"):
+            self.assertIn(key, properties)
+        self.assertIn("drag", properties["action"]["description"])
+
+    def test_drag_dispatch_passes_requested_duration(self):
+        with patch.object(computer_control, "_drag", return_value="dragged") as drag:
+            result = computer_control.computer_control({
+                "action": "drag", "x1": 1, "y1": 2, "x2": 30, "y2": 40,
+                "duration": 0.8,
+            })
+        self.assertEqual(result, "dragged")
+        self.assertEqual(drag.call_args.args, (1, 2, 30, 40))
+        self.assertEqual(drag.call_args.kwargs, {"duration": 0.8})
+
     def test_click_uses_guarded_coordinate_target(self):
         with patch.object(screenact, "click", return_value=ok("click")) as click:
             result = computer_control._click(120, 240, "right", 2)
