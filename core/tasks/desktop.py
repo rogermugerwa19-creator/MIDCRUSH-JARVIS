@@ -137,13 +137,9 @@ def workspace_tasks(limit: int = 10, player=None) -> list[dict]:
 def cancel_latest_workspace_task(player=None) -> str | None:
     """Request cancellation of the newest active Workspace research task."""
     active = {"queued", "scheduled", "running", "waiting_quota"}
+    eng = ensure(player)
     for task in workspace_tasks(50, player):
-        if task.get("status") in active and eng_id(task):
-            eng = ensure(player)
-            if eng.cancel(task["id"]):
-                return task["id"]
+        task_id = str(task.get("id") or "").strip()
+        if task.get("status") in active and task_id and eng.cancel(task_id):
+            return task_id
     return None
-
-
-def eng_id(task: dict) -> str:
-    return str(task.get("id") or "").strip()
