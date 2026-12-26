@@ -29,6 +29,8 @@ jobs:
             actions/computer_control.py \
             actions/file_controller.py \
             core/screenact.py \
+            gui/overlays.py \
+            gui/window.py \
             actions/browser_control.py \
             plugins/_whatsapp_core.py \
             plugins/whatsapp_control.py \
@@ -42,7 +44,8 @@ jobs:
             plugins/supabase_control.py \
             tests/test_existing_browser_routing.py \
             tests/test_chrome_foreground_matching.py \
-            tests/test_duplicate_file_scanner.py
+            tests/test_duplicate_file_scanner.py \
+            tests/test_cursor_observer.py
 
       - name: Test existing-browser routing
         run: python -m unittest discover -s tests -p "test_*.py"
