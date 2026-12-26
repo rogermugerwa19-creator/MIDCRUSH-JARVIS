@@ -370,6 +370,61 @@ def _move(x: int, y: int, duration: float = 0.3) -> str:
         )
 
 
+
+def _move_relative(direction: str = "up_down", distance: int = 100) -> str:
+    """Move from the live pointer position without requiring model-invented coordinates."""
+    from core import screenact
+    _require_pyautogui()
+    direction = str(direction or "up_down").strip().lower().replace("-", "_").replace(" ", "_")
+    distance = max(8, min(600, abs(int(distance or 100))))
+    try:
+        x, y = pyautogui.position()
+        width, height = pyautogui.size()
+        vectors = {
+            "up": [(0, -distance)],
+            "down": [(0, distance)],
+            "left": [(-distance, 0)],
+            "right": [(distance, 0)],
+            "up_down": [(0, -distance), (0, distance), (0, 0)],
+            "down_up": [(0, distance), (0, -distance), (0, 0)],
+            "left_right": [(-distance, 0), (distance, 0), (0, 0)],
+            "right_left": [(distance, 0), (-distance, 0), (0, 0)],
+        }
+        if direction not in vectors:
+            return outcome.failed(
+                "computer_control",
+                "relative movement direction must be up, down, left, right, up_down, down_up, left_right or right_left",
+                operation="mouse_move",
+            )
+        last = None
+        for dx, dy in vectors[direction]:
+            tx = max(0, min(int(width) - 1, int(x) + dx))
+            ty = max(0, min(int(height) - 1, int(y) + dy))
+            point = screenact.Point(
+                tx, ty, origin="vision", label=f"relative mouse move {direction}"
+            )
+            last = screenact.move_pointer(point, duration=0.24)
+            if not getattr(last, "ok", False):
+                return outcome.failed(
+                    "computer_control",
+                    getattr(last, "error", "") or "Windows did not confirm relative mouse movement",
+                    operation="mouse_move",
+                )
+        return outcome.done(
+            "computer_control",
+            operation="mouse_move",
+            direction=direction,
+            distance=distance,
+            verification="each cursor position read back from Windows",
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"relative mouse movement failed: {type(exc).__name__}: {exc}",
+            operation="mouse_move",
+        )
+
+
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
     from core import screenact
     start = screenact.Point(
@@ -1031,9 +1086,12 @@ def computer_control(
         if action == "right_click":
             return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
 
-        if action in ("move", "mouse_move", "move_mouse", "cursor_move"):
+        if action in ("move", "mouse_move", "move_mouse", "cursor_move", "move_relative"):
             if params.get("x") is None or params.get("y") is None:
-                return outcome.failed("computer_control", "mouse movement requires both x and y coordinates")
+                return _move_relative(
+                    params.get("direction", "up_down"),
+                    int(params.get("distance", params.get("amount", 100))),
+                )
             return _move(int(params["x"]), int(params["y"]))
 
         if action in ("drag", "mouse_drag"):
@@ -1131,7 +1189,7 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control using the real visible mouse pointer and keyboard: move the cursor, click, drag, type, hotkeys, scroll, "
+        "Direct computer control using the real visible mouse pointer and keyboard: move the cursor to explicit coordinates OR move it relative to its current position (including up_down), click, drag, type, hotkeys, scroll, "
         "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree, "
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
@@ -1184,11 +1242,11 @@ TOOL = {
             },
             "x": {
                 "type": "INTEGER",
-                "description": "X coordinate"
+                "description": "X coordinate (optional; omit for relative movement from the current cursor position)"
             },
             "y": {
                 "type": "INTEGER",
-                "description": "Y coordinate"
+                "description": "Y coordinate (optional; omit for relative movement from the current cursor position)"
             },
             "x1": {
                 "type": "INTEGER",
@@ -1224,11 +1282,15 @@ TOOL = {
             },
             "direction": {
                 "type": "STRING",
-                "description": "up | down | left | right"
+                "description": "up | down | left | right (for relative mouse movement, also up_down, down_up, left_right or right_left)"
             },
             "amount": {
                 "type": "INTEGER",
                 "description": "Scroll amount (default: 3)"
+            },
+            "distance": {
+                "type": "INTEGER",
+                "description": "Relative mouse travel in pixels (8-600, default 100); used when move has no x/y coordinates"
             },
             "seconds": {
                 "type": "NUMBER",
