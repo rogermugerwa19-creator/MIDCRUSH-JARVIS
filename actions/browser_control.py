@@ -399,6 +399,62 @@ def _detect_default_browser() -> str:
     return "chrome"
 
 
+def _browser_from_window(process: str, title: str = "") -> str | None:
+    """Identify a browser from OS process identity, using title only as fallback."""
+    stem = Path(str(process or "")).name.lower()
+    aliases = {"chrome.exe": "chrome", "chromium.exe": "chrome", "msedge.exe": "edge", "microsoft-edge.exe": "edge", "firefox.exe": "firefox", "brave.exe": "brave", "opera.exe": "opera", "vivaldi.exe": "vivaldi"}
+    if stem in aliases:
+        return aliases[stem]
+    folded = str(title or "").casefold()
+    for suffix, name in ((" - google chrome", "chrome"), (" - microsoft edge", "edge"), (" - mozilla firefox", "firefox"), (" - brave", "brave"), (" - opera", "opera"), (" - vivaldi", "vivaldi")):
+        if folded.endswith(suffix):
+            return name
+    return None
+
+
+def _detect_foreground_browser() -> str | None:
+    """Find the browser actually in front; never substitute the system default."""
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=1.2, allow_ocr=False)
+        found = _browser_from_window(view.app, view.title)
+        if found:
+            return found
+        if view.pid and screenview.is_own_pid(int(view.pid)):
+            for _pid, process, title in screenview.front_windows(24):
+                found = _browser_from_window(process, title)
+                if found:
+                    return found
+    except Exception as exc:
+        print(f"[Browser] foreground browser detection failed: {exc}")
+    return None
+
+
+def _browser_diagnostics() -> str:
+    """Return a compact, evidence-based report of foreground app/browser state."""
+    try:
+        from core import screenview
+        view = screenview.look(budget_s=2.0, allow_ocr=False)
+        browser = _browser_from_window(view.app, view.title)
+        if not browser and view.pid and screenview.is_own_pid(int(view.pid)):
+            for _pid, process, title in screenview.front_windows(24):
+                browser = _browser_from_window(process, title)
+                if browser:
+                    break
+        windows = []
+        for process, title in (view.windows or [])[:30]:
+            kind = _browser_from_window(process, title)
+            windows.append(f"{process}: {title[:100]}" + (f" [{kind}]" if kind else ""))
+        return (f"Desktop diagnostics: foreground_process={view.app or 'unknown'}; "
+                f"foreground_title={view.title or 'unknown'}; pid={view.pid or 0}; "
+                f"screen_source={view.source}; degraded={view.degraded}; "
+                f"browser_context={browser or 'not identified'}; "
+                f"screen_reason={view.reason or 'none'}; "
+                f"visible_windows={'; '.join(windows) if windows else 'none reported'}")
+    except Exception as exc:
+        return outcome.failed("browser_control", f"desktop diagnostics failed: {type(exc).__name__}: {exc}")
+
+
 _SEARCH_ENGINES: dict[str, str] = {
     "google":     "https://www.google.com/search?q=",
     "bing":       "https://www.bing.com/search?q=",
@@ -1340,7 +1396,7 @@ _ACTIONS = (
     "click", "smart_click", "type", "smart_type", "fill_form", "press",
     "scroll", "get_text", "get_url", "screenshot",
     "back", "forward", "reload",
-    "switch", "list_browsers", "close", "close_all",
+    "switch", "list_browsers", "diagnose", "close", "close_all",
 )
 
 
@@ -1381,7 +1437,9 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
     from actions.computer_control import computer_control as desktop
     from core import screenview, screenact
 
-    target_app = browser or _detect_default_browser()
+    target_app = browser or _detect_foreground_browser()
+    if not target_app:
+        return outcome.failed("browser_control", "No active browser could be identified. I will not guess the system default (which may be a different browser). Bring the intended browser to the front or specify browser='chrome', 'edge', etc.")
     focused = screenact.focus_app(target_app)
     if not focused.ok:
         return outcome.failed(
@@ -1536,6 +1594,11 @@ def browser_control(
 
     if action == "list_browsers":
         result = _registry.list_sessions()
+        _log(player, result)
+        return result
+
+    if action == "diagnose":
+        result = _browser_diagnostics()
         _log(player, result)
         return result
 
@@ -1740,7 +1803,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | switch. Use smart_click with the visible label and smart_type with description=field label plus text. These actions operate in the user's existing browser window, not a new profile."
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | diagnose | switch. Use smart_click with the visible label and smart_type with description=field label plus text. These actions operate in the user's existing browser window, not a new profile."
             },
             "browser": {
                 "type": "STRING",
