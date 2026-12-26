@@ -512,8 +512,8 @@ class PluginManagerOverlay(QWidget):
         ("Google Sheets", "Read spreadsheet ranges"),
         ("YouTube", "Read channel statistics"),
         ("GitHub", "Read repositories, issues and pull requests"),
-        ("WhatsApp Personal", "Personal WhatsApp Desktop/Web"),
-        ("Telegram", "Telegram bot integration"),
+        ("WhatsApp Personal", "QR-linked personal WhatsApp Web"),
+        ("Telegram", "Telegram bot account and approved messages"),
         ("Discord", "Servers and direct messages"),
     )
 
