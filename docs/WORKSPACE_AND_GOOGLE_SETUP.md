@@ -8,7 +8,7 @@
 4. Describe the outcome you want, not just a sequence of clicks.
 5. Select **SEND TASK TO JARVIS**.
 
-JARVIS sends the task to the existing Gemini session. It is instructed to plan, use the tools available to the current installation, verify important results, and report missing tools instead of pretending they worked. The task history in this first version is kept for the current app session.
+JARVIS sends the task to the existing Gemini session. It is instructed to plan, use the tools available to the current installation, verify important results, and report missing tools instead of pretending they worked. Recent Workspace requests are saved locally in `%LOCALAPPDATA%\\MIDCRUSH-JARVIS\\workspace_history.json` (up to 20 entries) and the latest eight are shown in the panel. This history contains task text, not execution transcripts or proof of completion.
 
 Workspace mode does not bypass existing approvals. JARVIS must still ask before sending messages, deleting or overwriting files, submitting consequential forms, making purchases, or changing important system settings.
 
