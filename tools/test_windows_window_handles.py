@@ -40,13 +40,26 @@ class WindowsWindowHandleTests(unittest.TestCase):
 
     def test_input_thread_sets_dpi_awareness_before_pointer_move(self):
         from core.screenact import Point
+
+        events = []
+
+        def mark_dpi():
+            events.append("dpi")
+
+        def mark_move(*_args, **_kwargs):
+            events.append("move")
+
         with patch.object(screenact, "_OS", "windows"), \
-             patch.object(screenview, "ensure_per_monitor_dpi") as ensure, \
-             patch.object(screenact, "_place") as place, \
+             patch.object(screenview, "ensure_per_monitor_dpi", side_effect=mark_dpi) as ensure, \
+             patch.object(screenact.pyautogui, "moveTo", side_effect=mark_move), \
+             patch.object(screenact.pyautogui, "position", return_value=(100, 200)), \
+             patch.object(screenact, "_notify_cursor"), \
              patch.object(screenact, "HOVER_S", 0):
             screenact._move_to(Point(100, 200, origin="element"))
+
         ensure.assert_called_once_with()
-        place.assert_called_once_with(100, 200)
+        self.assertIn("move", events)
+        self.assertLess(events.index("dpi"), events.index("move"))
 
     def test_foreground_window_preserves_64_bit_handle(self):
         hwnd = 0x123456789ABC
