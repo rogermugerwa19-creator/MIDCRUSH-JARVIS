@@ -89,29 +89,71 @@ def _read_for_write() -> dict:
 @_locked
 def save_api_keys(gemini_api_key: str) -> None:
     ensure_config_dir()
-
     data = _read_for_write()
-
-    data["gemini_api_key"] = gemini_api_key.strip()
-    if data["gemini_api_key"]:
+    value = str(gemini_api_key or "").strip()
+    if value:
+        from core.secretstore import protect
+        value = protect(value, "gemini_api_key")
+    data["gemini_api_key"] = value
+    if value:
         data.pop("local_only", None)     # a key given is a choice to use Gemini again
     _write_config(data)
 
+
 def load_api_keys() -> dict:
-    if not CONFIG_FILE.exists():
-        return {}
-    for attempt in range(3):
+    """Load settings and transparently open/migrate the Gemini key.
+
+    Existing plaintext keys keep working. On Windows (and systems with an OS
+    key available), the first read protects a legacy plaintext key in place.
+    The returned dictionary always contains the usable key in memory, never the
+    encrypted storage representation.
+    """
+    with _lock:
+        if not CONFIG_FILE.exists():
+            return {}
+        data = {}
+        for attempt in range(3):
+            try:
+                loaded = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+                data = loaded if isinstance(loaded, dict) else {}
+                break
+            except Exception as e:
+                if attempt == 2:
+                    print(f"[Config] Failed to load api_keys.json: {e}")
+                    return {}
+                time.sleep(0.05)
+
+        stored = data.get("gemini_api_key")
+        if not isinstance(stored, str) or not stored:
+            return data
+
         try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception as e:
-            if attempt == 2:
-                # Plain text: an emoji here raised UnicodeEncodeError on a
-                # Windows console, turning a failed read into a crash.
-                print(f"[Config] Failed to load api_keys.json: {e}")
-                return {}
-            time.sleep(0.05)
-    return {}
+            from core.secretstore import available, is_protected, protect, reveal
+            if is_protected(stored):
+                data["gemini_api_key"] = reveal(stored, "gemini_api_key")
+            elif available():
+                protected = protect(stored, "gemini_api_key")
+                if is_protected(protected):
+                    # Avoid overwriting a key changed by another process since
+                    # this read. _read_for_write is called under the same lock.
+                    current = _read_for_write()
+                    if current.get("gemini_api_key") == stored:
+                        current["gemini_api_key"] = protected
+                        _write_config(current)
+            # If protection is unavailable or fails, preserve legacy behaviour.
+        except Exception as exc:
+            print(f"[Config] Gemini key protection migration was skipped: {type(exc).__name__}")
+        data["gemini_api_key"] = stored if not is_protected_safely(stored) else data.get("gemini_api_key", "")
+        return data
+
+
+def is_protected_safely(value: str) -> bool:
+    try:
+        from core.secretstore import is_protected
+        return is_protected(value)
+    except Exception:
+        return False
+
 
 def get_gemini_key() -> str | None:
     return load_api_keys().get("gemini_api_key")
