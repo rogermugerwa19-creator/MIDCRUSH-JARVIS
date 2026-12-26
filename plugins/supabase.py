@@ -5,6 +5,7 @@ reads database rows, SQL contents, API keys, secrets, logs or billing data.
 """
 from __future__ import annotations
 
+import re
 import urllib.parse
 
 PLUGIN = {
@@ -91,7 +92,7 @@ PLUGIN_SETTINGS["action"]["run"] = _connect
 
 def _project_ref(value):
     value = str(value or "").strip()
-    if not value or len(value) > 64 or any(ch in value for ch in "/\\\\\\r\\n\\x00"):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
         raise ValueError("Provide a valid Supabase project reference.")
     return urllib.parse.quote(value, safe="")
 
