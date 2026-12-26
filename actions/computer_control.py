@@ -310,11 +310,11 @@ def _hotkey(*keys) -> str:
     return _run_actuator("hotkey", lambda: screenact.press(chord))
 
 
-def _press(key: str) -> str:
+def _press(key: str, presses: int = 1) -> str:
     from core import screenact
     return _run_actuator(
         "press",
-        lambda: screenact.press(str(key or "enter")),
+        lambda: screenact.press(str(key or "enter"), presses=max(1, min(50, int(presses or 1)))),
     )
 
 
@@ -966,7 +966,7 @@ def computer_control(
         # core/outcome.is_problem().
         print(f"[ComputerControl] {action}")
 
-    print(f"[ComputerControl] ▶ {action}  {params}")
+    print(f"[ComputerControl] > {action}  {params}")
 
     try:
 
@@ -992,9 +992,13 @@ def computer_control(
             return _move(int(params.get("x", 0)), int(params.get("y", 0)))
 
         if action in ("drag", "mouse_drag"):
+            missing = [key for key in ("x1", "y1", "x2", "y2") if params.get(key) is None]
+            if missing:
+                return outcome.failed("computer_control", "drag is missing coordinates: " + ", ".join(missing))
             return _drag(
-                int(params.get("x1", 0)), int(params.get("y1", 0)),
-                int(params.get("x2", 0)), int(params.get("y2", 0)),
+                int(params["x1"]), int(params["y1"]),
+                int(params["x2"]), int(params["y2"]),
+                duration=float(params.get("duration", 0.5)),
             )
 
         if action == "hotkey":
@@ -1003,7 +1007,7 @@ def computer_control(
             return _hotkey(*keys)
 
         if action == "press":
-            return _press(params.get("key", "enter"))
+            return _press(params.get("key", "enter"), presses=params.get("presses", 1))
 
         if action == "scroll":
             return _scroll(
@@ -1056,7 +1060,7 @@ def computer_control(
         if action == "random_data":
             dt     = params.get("type", "name")
             result = _random_data(dt)
-            print(f"[ComputerControl] 🎲 random {dt} → {result}")
+            print(f"[ComputerControl] random {dt}: {result}")
             return result
 
         if action == "user_data":
@@ -1065,13 +1069,13 @@ def computer_control(
             value   = profile.get(field, "")
             if not value:
                 value = _random_data(field)
-                print(f"[ComputerControl] ⚠️ No '{field}' in memory, using random: {value}")
+                print(f"[ComputerControl] No '{field}' in memory; using generated value: {value}")
             return value
 
         return f"Unknown action: '{action}'"
 
     except Exception as e:
-        print(f"[ComputerControl] ❌ {action}: {e}")
+        print(f"[ComputerControl] ERROR {action}: {e}")
         return f"computer_control '{action}' failed: {e}"
 
 
@@ -1137,6 +1141,30 @@ TOOL = {
             "y": {
                 "type": "INTEGER",
                 "description": "Y coordinate"
+            },
+            "x1": {
+                "type": "INTEGER",
+                "description": "Drag start X coordinate"
+            },
+            "y1": {
+                "type": "INTEGER",
+                "description": "Drag start Y coordinate"
+            },
+            "x2": {
+                "type": "INTEGER",
+                "description": "Drag end X coordinate"
+            },
+            "y2": {
+                "type": "INTEGER",
+                "description": "Drag end Y coordinate"
+            },
+            "duration": {
+                "type": "NUMBER",
+                "description": "Drag duration in seconds (default 0.5; capped at 3)"
+            },
+            "presses": {
+                "type": "INTEGER",
+                "description": "Number of key presses (1-50, default 1)"
             },
             "keys": {
                 "type": "STRING",
