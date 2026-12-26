@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m py_compile \
             actions/computer_control.py \
+            actions/file_controller.py \
             core/screenact.py \
             actions/browser_control.py \
             plugins/_whatsapp_core.py \
