@@ -2101,6 +2101,57 @@ class RemoteKeyOverlay(QWidget):
         self.closed.emit()
 
 
+class ComputerCursorOverlay(QWidget):
+    """Visible, click-through pointer shown while JERVIS operates the desktop.
+
+    This is a separate visual indicator; the real Windows pointer remains
+    responsible for all input. The overlay never accepts mouse or keyboard input.
+    """
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.Tool |
+                         Qt.WindowType.FramelessWindowHint |
+                         Qt.WindowType.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setFixedSize(42, 54)
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self.hide)
+
+    def show_at(self, x: int, y: int, active: bool = True):
+        if not active:
+            self.hide()
+            return
+        # Keep the point of the drawn arrow aligned with the real pointer.
+        self.move(int(x) - 2, int(y) - 2)
+        self.show()
+        self.raise_()
+        self._hide_timer.start(1100)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # Small halo makes the automation pointer easy to follow on dark and
+        # light pages without obscuring the actual target.
+        painter.setPen(QPen(QColor(65, 205, 255, 220), 2))
+        painter.setBrush(QColor(65, 205, 255, 38))
+        painter.drawEllipse(1, 1, 25, 25)
+        arrow = QPainterPath()
+        arrow.moveTo(5, 5)
+        arrow.lineTo(5, 34)
+        arrow.lineTo(12, 27)
+        arrow.lineTo(18, 41)
+        arrow.lineTo(24, 38)
+        arrow.lineTo(18, 24)
+        arrow.lineTo(29, 24)
+        arrow.closeSubpath()
+        painter.setPen(QPen(QColor(255, 255, 255, 245), 1.4))
+        painter.setBrush(QColor(8, 12, 18, 245))
+        painter.drawPath(arrow)
+        painter.end()
+
+
 # ── Mark 58: every pop-up wears the HUD frame (gui/widgets.FrameDecor) ───────
 from gui.widgets import FrameDecor as _FrameDecor  # noqa: E402
 
