@@ -322,11 +322,15 @@ def send_message(
     if not message_text:
         return outcome.failed("send_message", "no message text was given",
                               to=receiver)
-    if not _PYAUTOGUI:
+    # WhatsApp Personal has its own Playwright browser driver and must not
+    # be blocked by the optional PyAutoGUI dependency used by blind desktop
+    # senders. Other desktop-only platforms still require PyAutoGUI.
+    whatsapp_driver = any(alias in platform.lower().strip()
+                          for alias in ("whatsapp", "wp", "wapp"))
+    if not _PYAUTOGUI and not whatsapp_driver:
         return outcome.failed(
             "send_message",
-            "PyAutoGUI is not installed, so the desktop cannot be driven - "
-            "run: pip install pyautogui",
+            "PyAutoGUI is not installed, so this desktop messaging route is unavailable.",
             to=receiver, platform=platform,
         )
     if confirm.pending_title():
