@@ -2143,7 +2143,7 @@ class PointerOverlay(QWidget):
         p.end()
 
 
-class WorkspaceOverlay(QWidget):
+class WorkspaceOverlay(_HudOverlay):
     """Task workspace that routes scoped multi-step requests through JARVIS."""
 
     task_submitted = pyqtSignal(str, str)
