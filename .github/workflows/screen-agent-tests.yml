@@ -9,6 +9,7 @@ on:
   pull_request:
     branches:
       - main
+      - upgrade/screen-control-integration
 
 permissions:
   contents: read
