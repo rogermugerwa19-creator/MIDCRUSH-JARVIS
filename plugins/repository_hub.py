@@ -5,7 +5,6 @@ no commits, comments, issue creation, merges, branch changes or deletions.
 """
 from __future__ import annotations
 
-import base64
 import urllib.parse
 
 PLUGIN = {
@@ -23,12 +22,12 @@ PLUGIN = {
             "provider": {"type": "STRING", "enum": ["gitlab", "bitbucket"], "description": "Repository host."},
             "operation": {"type": "STRING", "enum": [
                 "list_repositories", "repo_summary", "list_issues",
-                "list_pull_requests", "get_issue", "get_pull_request", "search_issues"
+                "list_pull_requests", "get_issue", "get_pull_request", "search_issues",\n                "list_branches", "list_commits", "read_file"
             ]},
             "query": {"type": "STRING", "description": "Repository or issue search text."},
             "owner": {"type": "STRING", "description": "GitLab namespace or Bitbucket workspace."},
             "repo": {"type": "STRING", "description": "Project path, repository slug or ID."},
-            "number": {"type": "INTEGER", "description": "Issue or pull/merge request number or ID."},
+            "number": {"type": "INTEGER", "description": "Issue or pull/merge request number or ID."},\n            "branch": {"type": "STRING", "description": "Branch name for file reads or commit listing."},\n            "path": {"type": "STRING", "description": "Repository-relative file path for read_file."},
             "state": {"type": "STRING", "enum": ["open", "closed", "all"], "description": "State filter; defaults to open."},
         },
         "required": ["provider", "operation"],
@@ -181,6 +180,63 @@ def _summary(provider, owner, repo):
             f"Default branch: {main.get('name', 'unknown')}\n"
             f"Visibility: {'private' if data.get('is_private') else 'public'}\n"
             f"URL: {(data.get('links') or {}).get('html', {}).get('href', '')}")
+
+
+def _list_branches(provider, owner, repo):
+    base = _repo_path(provider, owner, repo)
+    if provider == "gitlab":
+        rows = _request(provider, base + "/repository/branches", {"per_page": 50, "order_by": "name"})
+        lines = [f"- {r.get('name')} | {'default' if r.get('default') else ''} | "
+                 f"last commit {(r.get('commit') or {}).get('short_id', '')}" for r in rows[:30]]
+    else:
+        data = _request(provider, base + "/refs/branches", {"pagelen": 50, "sort": "name"})
+        rows = _rows(data)
+        lines = [f"- {r.get('name')} | latest commit {(r.get('target') or {}).get('hash', '')[:12]}"
+                 for r in rows[:30]]
+    return f"{provider.title()} branches in {owner}/{repo}:\\n" + ("\\n".join(lines) if lines else "No branches returned.")
+
+
+def _list_commits(provider, owner, repo, branch):
+    base = _repo_path(provider, owner, repo)
+    branch = str(branch or "").strip()
+    params = {"per_page": 25}
+    if branch:
+        params["ref_name" if provider == "gitlab" else "include"] = branch
+    if provider == "gitlab":
+        rows = _request(provider, base + "/repository/commits", params)
+        lines = [f"- {r.get('short_id')} | {r.get('title')} | {r.get('author_name')} | {r.get('created_at')}"
+                 for r in rows[:25]]
+    else:
+        data = _request(provider, base + "/commits", {"pagelen": 25, **({"include": branch} if branch else {})})
+        rows = _rows(data)
+        lines = [f"- {str(r.get('hash', ''))[:12]} | {((r.get('message') or '').splitlines() or [''])[0]} | "
+                 f"{(r.get('author') or {}).get('raw', '')}" for r in rows[:25]]
+    return f"{provider.title()} commits in {owner}/{repo}" + (f" ({branch})" if branch else "") + ":\\n" + ("\\n".join(lines) if lines else "No commits returned.")
+
+
+def _read_file(provider, owner, repo, branch, path):
+    base = _repo_path(provider, owner, repo)
+    branch = str(branch or "").strip()
+    path = str(path or "").strip().replace("\\\\", "/")
+    if not branch or not path:
+        raise ValueError("Provide both a branch and repository-relative file path.")
+    if path.startswith("/") or any(part in {".", ".."} for part in path.split("/")) or "\\x00" in path:
+        raise ValueError("The file path must stay inside the selected repository.")
+    import requests
+    gitlab, bb_user, bb_token = _secrets()
+    if provider == "gitlab":
+        url = "https://gitlab.com/api/v4" + base + "/repository/files/" + urllib.parse.quote(path, safe="") + "/raw"
+        response = requests.get(url, params={"ref": branch}, headers={"PRIVATE-TOKEN": gitlab}, timeout=(8, 20))
+    else:
+        url = "https://api.bitbucket.org/2.0" + base + "/src/" + urllib.parse.quote(branch, safe="") + "/" + urllib.parse.quote(path, safe="/")
+        response = requests.get(url, auth=(bb_user, bb_token), timeout=(8, 20))
+    if response.status_code in (401, 403):
+        raise RuntimeError(f"{provider.title()} denied access to this repository file.")
+    response.raise_for_status()
+    text = str(response.text or "")
+    if len(text) > 16000:
+        text = text[:16000] + "\\n[Truncated at 16,000 characters.]"
+    return f"File: {owner}/{repo}/{path} (branch {branch})\\n\\n{text or '[Empty file]'}"
 
 
 def _list_items(provider, owner, repo, pull, state):
