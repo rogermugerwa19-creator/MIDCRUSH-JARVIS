@@ -3252,17 +3252,32 @@ class MainWindow(QMainWindow):
         self._workspace_history = self._workspace_history[-20:]
         self._save_workspace_history()
         self._log.append_log(f"WORKSPACE: {mode} task submitted — {task[:160]}")
+        overlay = getattr(self, "_workspace_overlay", None)
         if not self.on_text_command:
+            message = "NOT SENT — JARVIS session is not ready."
             self._log.append_log("WORKSPACE: JARVIS session is not ready to receive tasks.")
+            if overlay is not None:
+                overlay.status_updated.emit(message)
             return
+        if overlay is not None:
+            overlay.status_updated.emit("SENDING — waiting for the active session to accept the request.")
         def _send_workspace_task():
             try:
                 accepted = self.on_text_command(prompt)
                 if accepted is False:
+                    message = "NOT ACCEPTED — session is asleep or unavailable."
                     self._log_sig.emit("WORKSPACE: JARVIS did not accept the task. Check that the session is awake and connected.")
+                elif accepted is True:
+                    message = "ACCEPTED BY SESSION — completion is not verified; check the response."
+                    self._log_sig.emit("WORKSPACE: Task accepted by the active session. Completion is not assumed; verify the response.")
                 else:
-                    self._log_sig.emit("WORKSPACE: Task submitted to the active JARVIS session. Completion is not assumed; verify the response.")
+                    message = "SUBMISSION RETURNED — no completion acknowledgement was provided."
+                    self._log_sig.emit("WORKSPACE: Submission callback returned without a completion acknowledgement.")
+                if overlay is not None:
+                    overlay.status_updated.emit(message)
             except Exception as exc:
+                if overlay is not None:
+                    overlay.status_updated.emit(f"FAILED TO SUBMIT — {str(exc)[:140]}")
                 self._log_sig.emit(f"WORKSPACE: Task submission failed — {exc}")
         threading.Thread(target=_send_workspace_task, daemon=True,
                          name="workspace-task-submit").start()
