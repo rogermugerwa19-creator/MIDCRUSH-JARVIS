@@ -62,6 +62,18 @@ function visible(element) {
 }
 
 function pageOperation(operation, args) {
+  const cleanUrl = value => {
+    try {
+      const url = new URL(value);
+      url.username = "";
+      url.password = "";
+      url.search = "";
+      url.hash = "";
+      return url.href;
+    } catch (_) {
+      return "";
+    }
+  };
   const normal = value => String(value || "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
   const labelOf = element => {
     const aria = element.getAttribute("aria-label") || element.getAttribute("title") || "";
@@ -79,7 +91,7 @@ function pageOperation(operation, args) {
     type: element.type || "",
     placeholder: element.getAttribute("placeholder") || "",
     disabled: !!element.disabled,
-    href: element.tagName === "A" ? safeUrl(element.href) : ""
+    href: element.tagName === "A" ? cleanUrl(element.href) : ""
   }));
   const find = (description, selector, allowed) => {
     if (selector) {
@@ -115,7 +127,7 @@ function pageOperation(operation, args) {
     return {
       ok: true,
       title: document.title,
-      url: safeUrl(location.href),
+      url: cleanUrl(location.href),
       ready_state: document.readyState,
       page_text: bodyText,
       controls: controls(),
