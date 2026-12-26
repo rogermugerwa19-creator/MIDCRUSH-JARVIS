@@ -2472,7 +2472,7 @@ class WorkspaceOverlay(_HudOverlay):
         self.adjustSize()
 
     def sizeHint(self):
-        return QSize(self._OW, 660)
+        return QSize(self._OW, 760)
 
     def _set_status(self, message: str):
         """Display submission state; this is not a claim that the task completed."""
