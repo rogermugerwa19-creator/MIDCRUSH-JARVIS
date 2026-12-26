@@ -153,6 +153,10 @@ JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. Git
 
 You may connect either provider or both. Tokens are stored with Windows DPAPI and are not written to api_keys.json or the repository. Use the provider field in a repository request: `gitlab` or `bitbucket`. The connector also supports `list_branches`, `list_commits` and `read_file` for source inspection. For GitLab, owner is the namespace and repo is the project path or ID. For Bitbucket, owner is the workspace and repo is the repository slug.
 
+## Workspace submission status
+
+The Workspace panel now shows a live submission status: **SENDING**, **NOT SENT**, **NOT ACCEPTED**, **ACCEPTED BY SESSION**, or **SUBMISSION RETURNED**. These labels describe only the hand-off to the active JARVIS session. They do not mean that the requested multi-step task finished. Check JARVIS's response and the actual PC/app state before treating any task as complete. If the session is unavailable, the panel reports that the request was not sent or accepted; it does not silently queue work for later.
+
 ## Repository-aware Workspace scopes
 
 Workspace now includes dedicated **Repositories**, **Connected apps**, and **Documents and notes** scopes. Repository tasks must identify the host and exact project before inspection. The current GitHub, GitLab, Bitbucket, Supabase, Azure DevOps and Forgejo/Gitea connectors are read-only; Workspace can research and prepare a change plan, but cannot claim it committed, pushed, merged or changed a remote repository. Connected-app tasks must verify that the account is linked before relying on it, and consequential actions continue to use the existing confirmation prompts.
