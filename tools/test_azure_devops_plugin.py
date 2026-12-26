@@ -142,7 +142,7 @@ def test_read_file_is_bounded_and_branch_scoped():
     calls = []
     class Response:
         status_code = 200
-        content = b"print('hello')\\n"
+        content = b"print('hello')"
         def raise_for_status(self):
             return None
     requests.get = lambda url, **kwargs: (calls.append((url, kwargs)) or Response())
@@ -186,7 +186,7 @@ def test_read_file_rejects_traversal_binary_and_oversize():
     requests = types.ModuleType("requests")
     class Response:
         status_code = 200
-        content = b"\\xff\\xfe"
+        content = bytes([255, 254])
         def raise_for_status(self):
             return None
     requests.get = lambda *_a, **_k: Response()
