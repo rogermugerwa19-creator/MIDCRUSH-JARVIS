@@ -61,15 +61,16 @@ def _token() -> str:
     return token
 
 
-def _request(path: str, params: dict | None = None):
+def _request(path: str, params: dict | None = None, token: str | None = None):
     import requests
     url = "https://api.github.com" + path
+    access_token = str(token or _token())
     response = requests.get(
         url,
         params=params or {},
         headers={
             "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {_token()}",
+            "Authorization": f"Bearer {access_token}",
             "X-GitHub-Api-Version": "2022-11-28",
         },
         timeout=(8, 20),
@@ -90,8 +91,10 @@ def _connect(settings: dict):
             token = load_secret("github_pat") or ""
         if not token:
             return False, "Enter a fine-grained GitHub token with read-only repository, issue and pull-request permissions."
+        # Validate the candidate credential before storing it. A typo must
+        # not overwrite a previously working token.
+        user = _request("/user", token=token)
         save_secret("github_pat", token)
-        user = _request("/user")
         return True, f"Connected to GitHub as {user.get('login', 'account')}. Read-only access verified."
     except Exception as exc:
         return False, f"GitHub connection failed: {exc}"
