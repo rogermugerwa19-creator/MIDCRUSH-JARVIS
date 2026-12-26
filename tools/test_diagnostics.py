@@ -30,9 +30,7 @@ class DiagnosticsTests(unittest.TestCase):
             ],
             windows=[("chrome.exe", "Google Chrome")],
         )
-        with patch.object(diagnostics, "_screen_diagnostics",
-                          return_value=(["Browser surface: detected",
-                                         "Visible browser error indicators: this site can't be reached"], view)), \
+        with patch("core.screenview.look", return_value=view), \
              patch.object(diagnostics, "_process_details", return_value=["process ok"]):
             result = diagnostics.diagnostics({"mode": "browser"})
         self.assertIn("Visible browser error indicators", result)
