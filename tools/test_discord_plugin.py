@@ -1,12 +1,12 @@
 """Offline tests for the Discord bot connector."""
 import importlib.util
-import core
 import sys
 import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import core
 SPEC = importlib.util.spec_from_file_location(
     "discord_plugin_tested", ROOT / "plugins" / "discord.py"
 )
