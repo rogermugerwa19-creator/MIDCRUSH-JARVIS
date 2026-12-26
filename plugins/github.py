@@ -190,7 +190,7 @@ def _get_item(owner: str, repo: str, number, pull: bool) -> str:
     if body:
         lines.extend(["", "Description:", body[:5000]])
     lines.append(f"URL: {item.get('html_url', '')}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _search_issues(owner: str, repo: str, query: str, state: str) -> str:
@@ -205,7 +205,7 @@ def _search_issues(owner: str, repo: str, query: str, state: str) -> str:
     rows = data.get("items") or []
     if not rows:
         return f"No matching {state} issues or pull requests found in {owner}/{repo}."
-    return f"GitHub search results in {owner}/{repo}:\\n" + "\\n".join(
+    return f"GitHub search results in {owner}/{repo}:\n" + "\n".join(
         f"- #{r.get('number')} {r.get('title')} | "
         f"{'pull request' if 'pull_request' in r else 'issue'} | "
         f"{r.get('state')} | {r.get('html_url', '')}"
