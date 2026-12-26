@@ -148,7 +148,7 @@ JARVIS now has a separate **Repository Hub** for GitLab and Bitbucket Cloud. Git
 
 ### Bitbucket Cloud
 1. Open your Atlassian account security settings and create an API token with repository read permissions.
-2. In the same JARVIS settings section, enter your Bitbucket account username and API token.
+2. In the same JARVIS settings section, enter your Atlassian account email address and API token.
 3. Select **CONNECT / TEST REPOSITORY ACCOUNTS**.
 
 You may connect either provider or both. Tokens are stored with Windows DPAPI and are not written to api_keys.json or the repository. Use the provider field in a repository request: `gitlab` or `bitbucket`. For GitLab, owner is the namespace and repo is the project path or ID. For Bitbucket, owner is the workspace and repo is the repository slug.
