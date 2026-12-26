@@ -1423,6 +1423,10 @@ def field_text() -> Optional[str]:
     """
     if not _HAS_PYPERCLIP:
         return None
+    # Focus can change between typing and verification (a notification, HUD
+    # activation, or user click). Never send Ctrl+A/C to JERVIS's own window.
+    if _self_has_keyboard():
+        return None
     previous = None
     try:
         previous = pyperclip.paste()
