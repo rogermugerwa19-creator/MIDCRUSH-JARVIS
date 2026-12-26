@@ -1,0 +1,26 @@
+name: Screen agent regression tests
+
+on:
+  push:
+    branches:
+      - main
+      - upgrade/screen-control-integration
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  screen-agent-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run screen-agent safety tests
+        run: python tools/test_screen_agent.py
