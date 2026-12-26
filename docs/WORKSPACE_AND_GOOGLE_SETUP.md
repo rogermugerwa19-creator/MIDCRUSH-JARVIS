@@ -52,7 +52,7 @@ JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windo
 - Gmail: search messages and create drafts. Sending is available only after JARVIS displays the exact recipient, subject and body on its HUD and the user presses CONFIRM. CANCEL leaves the message unsent.
 - Calendar: read upcoming events.
 - Drive: search files by name and view file metadata.
-- Sheets: read a specified spreadsheet range. It does not edit cells.
+- Sheets: read specified ranges and update a bounded cell range only after JARVIS displays the spreadsheet ID, A1 range and exact values on its HUD and the user presses CONFIRM. Updates use RAW input so cell contents are not executed as formulas. CANCEL leaves the sheet unchanged.
 - YouTube: read the signed-in channel's basic statistics.
 
 Some Google APIs must be enabled in the Cloud project before their corresponding operation will work. Google's consent screen may also show an unverified-app warning for a personal project; proceed only if you created that OAuth client and recognise the requested permissions.
