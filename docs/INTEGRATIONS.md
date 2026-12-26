@@ -13,11 +13,20 @@ API**. Configure the Google Auth platform consent screen and add the Google
 account you will use as a test user when the app is in testing mode.
 
 Create an OAuth 2.0 client ID with application type **Desktop app**. Download
-the JSON file. Google's official Python quickstarts describe the current
-project, consent-screen, and desktop-client setup:
+the JSON file. If the app is configured as **External** and remains in
+**Testing**, Google currently gives refresh tokens for these Gmail/Calendar
+scopes a seven-day lifetime. That means you may need to authorize JERVIS again
+about once a week while it remains in testing. Publishing the OAuth app for
+broader use can require Google's verification process; for a personal project,
+keep access limited to your own test account rather than distributing the
+client to other people.
+
+Google documents the setup and refresh-token limit in these official guides:
 
 - [Gmail API Python quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python)
 - [Google Calendar API Python quickstart](https://developers.google.com/workspace/calendar/api/quickstart/python)
+- [OAuth refresh-token expiration and testing status](https://developers.google.com/identity/protocols/oauth2#expiration)
+- [Sensitive-scope verification and personal-use exceptions](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification)
 
 ### 2. Put the client file in the local config folder
 
