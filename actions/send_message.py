@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from core import outcome
+from core import confirm, outcome
 from core.lazyimport import LazyModule, installed
 
 # Imported on first USE, not at launch — see core/lazyimport.py. PAUSE is 0.06
@@ -322,9 +322,9 @@ def send_message(
     session_memory=None,
 ) -> str:
     params       = parameters or {}
-    receiver     = params.get("receiver", "").strip()
-    message_text = params.get("message_text", "").strip()
-    platform     = params.get("platform", "whatsapp").strip()
+    receiver     = str(params.get("receiver") or "").strip()
+    message_text = str(params.get("message_text") or "").strip()
+    platform     = str(params.get("platform") or "whatsapp").strip()
 
     if not receiver:
         return outcome.failed("send_message", "no recipient was given")
@@ -338,24 +338,40 @@ def send_message(
             "run: pip install pyautogui",
             to=receiver, platform=platform,
         )
+    if confirm.pending_title():
+        return outcome.ask(
+            "send_message",
+            "another action is already awaiting confirmation; answer that "
+            "confirmation before requesting a message to be sent",
+            to=receiver,
+        )
 
     preview = message_text[:50] + ("…" if len(message_text) > 50 else "")
-    print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
-    if player:
-        player.write_log(f"[msg] {platform} → {receiver}")   # the message itself IS the news
+    detail = (
+        f"Platform: {platform}\nRecipient: {receiver}\n\n"
+        f"Exact message to send:\n{message_text}"
+    )
 
-    threading.Thread(
-        target=_send_and_report,
-        args=(player, platform, receiver, message_text),
-        daemon=True, name="send-message",
-    ).start()
+    def _start_send() -> str:
+        print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
+        if player:
+            player.write_log(f"[msg] {platform} → {receiver}")
+        threading.Thread(
+            target=_send_and_report,
+            args=(player, platform, receiver, message_text),
+            daemon=True, name="send-message",
+        ).start()
+        return outcome.started("send_message", platform=platform, to=receiver)
 
-    # Sending opens an application, searches for a person and types — several
-    # seconds during which the old code held the whole conversation still. The
-    # answer goes out now and the result follows, which is the shape
-    # whatsapp_call.py settled on for the same reason.
-    return outcome.started("send_message", platform=platform, to=receiver)
-
+    # Sending a message has an external, hard-to-reverse effect. The model
+    # cannot approve its own tool call: only the user's CONFIRM button on the
+    # HUD releases this exact recipient/platform/message to the sender.
+    return confirm.request(
+        key="send_message",
+        title=f"Send message to {receiver}?",
+        detail=detail,
+        run=_start_send,
+    )
 
 def _send_and_report(player, platform: str, receiver: str,
                      message_text: str) -> None:
