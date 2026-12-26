@@ -720,7 +720,8 @@ class _BrowserSession:
         engine_obj  = getattr(self._pw, engine_name)
 
         if engine_name == "firefox":
-            profile = _firefox_profile_dir() or str(
+            real_profile = _firefox_profile_dir()
+            profile = real_profile or str(
                 Path.home() / ".jarvis_profiles" / "firefox"
             )
             kwargs: dict = {
@@ -734,14 +735,16 @@ class _BrowserSession:
                 kwargs["executable_path"] = exe
             try:
                 self._context = await engine_obj.launch_persistent_context(profile, **kwargs)
+                self.profile_kind = "real" if real_profile else "separate"
             except Exception as e:
-                print(f"[Browser] Firefox real profile failed ({e}), using JARVIS profile")
+                print(f"[Browser] Firefox profile failed ({e}), using JARVIS profile")
                 jarvis = str(Path.home() / ".jarvis_profiles" / "firefox_jarvis")
                 Path(jarvis).mkdir(parents=True, exist_ok=True)
                 self._context = await engine_obj.launch_persistent_context(jarvis, **kwargs)
+                self.profile_kind = "separate"
 
             self._page = await self._adopt_page()
-            print(f"[Browser] ✅ Firefox launched")
+            print(f"[Browser] ✅ Firefox launched (profile={self.profile_kind})")
             return
 
         if engine_name == "webkit":
@@ -756,7 +759,8 @@ class _BrowserSession:
             }
             self._context = await engine_obj.launch_persistent_context(safari_profile, **kwargs)
             self._page = await self._adopt_page()
-            print(f"[Browser] ✅ Safari launched")
+            self.profile_kind = "separate"
+            print(f"[Browser] ✅ Safari launched with JARVIS profile (separate from any existing Safari profile)")
             return
 
         profile = _real_profile_dir(self.browser_name)
