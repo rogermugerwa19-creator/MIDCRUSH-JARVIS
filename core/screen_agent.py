@@ -1,0 +1,359 @@
+"""
+Accessibility-first screen agent.
+
+This module connects Mark-LVIII's existing screenview and screenact primitives
+to the actual computer_control tool. It prefers OS accessibility data and only
+uses Gemini vision when the active surface does not expose usable controls.
+No local AI models or new third-party packages are required.
+"""
+from __future__ import annotations
+
+import io
+import re
+import time
+from typing import Optional
+
+from core import outcome, screenact, screenview
+from core.appidentity import fold
+
+
+def _window_rect(handle, pid: int) -> tuple[int, int, int, int]:
+    """Return the foreground window rectangle in mouse coordinates."""
+    try:
+        if screenview._OS == "windows" and handle:
+            import ctypes
+
+            class RECT(ctypes.Structure):
+                _fields_ = [
+                    ("left", ctypes.c_long), ("top", ctypes.c_long),
+                    ("right", ctypes.c_long), ("bottom", ctypes.c_long),
+                ]
+
+            rect = RECT()
+            if ctypes.WinDLL("user32").GetWindowRect(int(handle), ctypes.byref(rect)):
+                return (int(rect.left), int(rect.top),
+                        int(rect.right - rect.left), int(rect.bottom - rect.top))
+        elif screenview._OS == "mac" and pid:
+            import Quartz
+
+            options = (Quartz.kCGWindowListOptionOnScreenOnly
+                       | Quartz.kCGWindowListExcludeDesktopElements)
+            rows = Quartz.CGWindowListCopyWindowInfo(options, Quartz.kCGNullWindowID)
+            for row in rows or []:
+                if int(row.get("kCGWindowOwnerPID") or 0) != int(pid):
+                    continue
+                bounds = row.get("kCGWindowBounds") or {}
+                return (
+                    int(bounds.get("X", 0)), int(bounds.get("Y", 0)),
+                    int(bounds.get("Width", 0)), int(bounds.get("Height", 0)),
+                )
+        elif screenview._OS == "linux" and handle is not None:
+            import pyatspi
+
+            ext = handle.queryComponent().getExtents(pyatspi.DESKTOP_COORDS)
+            return (int(ext.x), int(ext.y), int(ext.width), int(ext.height))
+    except Exception:
+        pass
+    return (0, 0, 0, 0)
+
+
+def look(timeout_s: float = screenview.SCAN_BUDGET_S) -> screenview.View:
+    """Read the foreground window using accessibility first, with OCR last."""
+    started = time.monotonic()
+    timeout_s = max(0.1, min(float(timeout_s), 5.0))
+    deadline = started + timeout_s
+
+    try:
+        screenview.ensure_per_monitor_dpi()
+        app, title, pid, handle = screenview._foreground()
+        windows = screenview.all_windows()
+        bounds_dict = screenview.virtual_rect()
+        bounds = (
+            int(bounds_dict.get("left", 0)), int(bounds_dict.get("top", 0)),
+            int(bounds_dict.get("width", 0)), int(bounds_dict.get("height", 0)),
+        )
+        window_rect = _window_rect(handle, pid)
+    except Exception as exc:
+        app, title, pid, handle = "", "", 0, None
+        windows, bounds, window_rect = [], (0, 0, 0, 0), (0, 0, 0, 0)
+        initial_error = f"Could not inspect the desktop: {type(exc).__name__}: {exc}"
+    else:
+        initial_error = ""
+
+    elements = []
+    source = "none"
+    degraded = True
+    reason = initial_error
+
+    if handle is not None:
+        try:
+            if screenview._OS == "windows":
+                if not screenview._HAS_PYWINAUTO:
+                    raise RuntimeError("Windows accessibility needs pywinauto.")
+                elements = screenview._scan_windows(
+                    handle, screenview.scale_factor(), deadline
+                )
+                source = "uia"
+            elif screenview._OS == "mac":
+                if not screenview._HAS_PYOBJC:
+                    raise RuntimeError(
+                        "macOS accessibility needs pyobjc-framework-ApplicationServices."
+                    )
+                elements, scanned_title = screenview._scan_mac(pid, deadline)
+                title = scanned_title or title
+                source = "ax"
+            else:
+                if not screenview._HAS_ATSPI:
+                    raise RuntimeError("Linux accessibility needs pyatspi.")
+                elements = screenview._scan_linux(handle, deadline)
+                source = "atspi"
+            degraded = False
+            reason = ""
+        except screenview.PartialScan as exc:
+            elements = list(exc.elements or [])
+            title = getattr(exc, "title", "") or title
+            source = { "windows": "uia", "mac": "ax", "linux": "atspi" }.get(
+                screenview._OS, "none"
+            )
+            degraded = True
+            reason = "The accessibility scan reached its time limit; only the first visible controls were read."
+        except Exception as exc:
+            reason = f"Accessibility scan unavailable: {type(exc).__name__}: {exc}"
+    elif not reason:
+        reason = "There is no identifiable foreground application window."
+
+    interactable = sum(1 for el in elements if el.interactable)
+    thin = (
+        interactable < screenview.THIN_INTERACTABLE
+        and window_rect[2] >= screenview.THIN_MIN_WIDTH
+        and window_rect[3] >= screenview.THIN_MIN_HEIGHT
+    )
+    if (not elements or thin) and screenview._HAS_OCR and time.monotonic() < deadline:
+        try:
+            monitor_view = type("_MonitorView", (), {"window_rect": window_rect})()
+            ocr_elements = screenview._scan_ocr(
+                screenview.monitor_rect(monitor_view), deadline
+            )
+            if ocr_elements:
+                elements = ocr_elements
+                source = "ocr"
+                degraded = True
+                reason = "Only OCR text was available; it cannot reliably distinguish buttons from labels."
+        except Exception as exc:
+            if not reason:
+                reason = f"OCR fallback unavailable: {type(exc).__name__}: {exc}"
+
+    digest = screenview._digest_elements(app, title, elements)
+    stable_digest = screenview._digest_stable(app, title, elements)
+    if not digest:
+        digest = screenview._digest_pixels()
+
+    return screenview.View(
+        os_name=screenview._OS,
+        source=source,
+        degraded=degraded,
+        reason=reason,
+        app=app,
+        title=title,
+        pid=int(pid or 0),
+        bounds=bounds,
+        window_rect=window_rect,
+        elements=elements,
+        windows=windows,
+        digest=digest,
+        stable_digest=stable_digest,
+        scan_ms=(time.monotonic() - started) * 1000.0,
+    )
+
+
+def find_element(
+    description: str,
+    view: Optional[screenview.View] = None,
+    roles=(),
+) -> tuple[Optional[screenview.Element], str, screenview.View]:
+    """Find one unique interactable element; never choose between duplicates."""
+    current = view or look()
+    query = fold(str(description or "").strip())
+    if not query:
+        return None, "No element description was provided.", current
+
+    hits = current.find(
+        description,
+        roles=roles,
+        interactable_only=True,
+        limit=20,
+    )
+    if not hits:
+        return None, "No matching accessible control was found.", current
+
+    exact = [el for el in hits if fold(el.label) == query]
+    if len(exact) == 1:
+        return exact[0], "", current
+    if len(exact) > 1:
+        names = ", ".join(repr(el.label[:50]) for el in exact[:5])
+        return None, f"Several controls exactly match {description!r}: {names}. Ask which one.", current
+
+    related = [
+        el for el in hits
+        if query in fold(el.label) or fold(el.label) in query
+    ]
+    if len(related) == 1:
+        return related[0], "", current
+    if len(hits) == 1:
+        return hits[0], "", current
+
+    names = ", ".join(
+        f"{el.role} {el.label!r}" for el in hits[:5]
+    )
+    return None, f"Several controls could match {description!r}: {names}. Ask which one.", current
+
+
+def _vision_point(description: str, view: screenview.View) -> Optional[screenact.Point]:
+    """Fallback for canvas/remote surfaces that expose no useful accessibility tree."""
+    try:
+        from google.genai import types as gtypes
+        from core import gemini
+
+        monitor = screenview.monitor_rect(view)
+        image, monitor, pixels_per_unit = screenview.capture(monitor)
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        prompt = (
+            f"This screenshot is {image.width} by {image.height} pixels. "
+            f"Locate the visible interface control described as {description!r}. "
+            "Return only the center pixel coordinates relative to THIS image, "
+            "in the exact format x,y. If it is not clearly visible, return NOT_FOUND. "
+            "Do not guess outside the screenshot."
+        )
+        response = gemini.call(
+            [
+                gtypes.Part.from_bytes(data=buffer.getvalue(), mime_type="image/png"),
+                prompt,
+            ],
+            tier=gemini.FAST,
+            timeout_ms=20_000,
+        )
+        if response is None:
+            return None
+        text = (response.text or "").strip()
+        if "NOT_FOUND" in text.upper():
+            return None
+        match = re.search(r"(-?\d+)\s*,\s*(-?\d+)", text)
+        if not match:
+            return None
+        px, py = int(match.group(1)), int(match.group(2))
+        if not (0 <= px < image.width and 0 <= py < image.height):
+            return None
+        x = int(round(monitor["left"] + px / pixels_per_unit))
+        y = int(round(monitor["top"] + py / pixels_per_unit))
+        return screenact.Point(x, y, origin="vision", label=description)
+    except Exception as exc:
+        print(f"[ScreenAgent] Vision fallback failed: {type(exc).__name__}: {exc}")
+        return None
+
+
+def find_target(
+    description: str,
+    *,
+    view: Optional[screenview.View] = None,
+    allow_vision: bool = True,
+    roles=(),
+):
+    """Return (target, view, source, error). Accessibility always gets first chance."""
+    current = view or look()
+    element, error, current = find_element(description, current, roles=roles)
+    if element is not None:
+        return element, current, "accessibility", ""
+    if error and "Several controls" in error:
+        return None, current, "", error
+    if allow_vision:
+        point = _vision_point(description, current)
+        if point is not None:
+            return point, current, "vision", ""
+    reason = error or current.reason or "The control could not be located."
+    return None, current, "", reason
+
+
+def screen_find(description: str) -> str:
+    target, view, source, error = find_target(description)
+    if target is None:
+        if "Several controls" in error:
+            return outcome.ask("screen_find", error, app=view.app)
+        return outcome.failed("screen_find", error, app=view.app)
+    if isinstance(target, screenview.Element):
+        x, y = target.center
+        return outcome.done(
+            "screen_find", target=target.label, role=target.role,
+            x=x, y=y, source=source, app=view.app, verified=True,
+        )
+    return outcome.unverified(
+        "screen_find",
+        "the location was estimated from the screenshot, not confirmed by the operating system. Check it before acting.",
+        target=description, x=target.x, y=target.y, source=source, app=view.app,
+    )
+
+
+def screen_click(description: str) -> str:
+    target, view, source, error = find_target(description)
+    if target is None:
+        if "Several controls" in error:
+            return outcome.ask("screen_click", error, app=view.app)
+        return outcome.failed("screen_click", error, app=view.app)
+
+    result = screenact.click(target)
+    if not result.ok:
+        return outcome.failed(
+            "screen_click", result.error or str(result),
+            target=description, source=source, app=view.app,
+        )
+
+    after = look()
+    if screenview.changed(view, after):
+        return outcome.done(
+            "screen_click", target=description, source=source,
+            app=view.app, input_delivered=True, screen_changed=True,
+        )
+    return outcome.unverified(
+        "screen_click",
+        "the click input was delivered, but no visible screen change was detected. Check the target before retrying.",
+        target=description, source=source, app=view.app,
+        input_delivered=True, screen_changed=False,
+    )
+
+
+def screen_type(description: str, text: str, clear_first: bool = True) -> str:
+    """Type only into an OS-identified edit field; never guess a password field."""
+    target, view, source, error = find_target(
+        description,
+        allow_vision=False,
+        roles=(screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX),
+    )
+    if target is None:
+        if "Several controls" in error:
+            return outcome.ask("screen_type", error, app=view.app)
+        return outcome.failed(
+            "screen_type",
+            error or "No accessible text field matched. I will not type into a guessed coordinate.",
+            app=view.app,
+        )
+
+    result = screenact.type_text(
+        text, target=target, clear_first=bool(clear_first)
+    )
+    if not result.ok:
+        return outcome.failed(
+            "screen_type", result.error or str(result),
+            target=target.label, app=view.app,
+        )
+
+    actual = screenact.field_text()
+    if actual is not None and screenact.text_landed(text, actual):
+        return outcome.done(
+            "screen_type", target=target.label, app=view.app,
+            typed=True, verified=True,
+        )
+    return outcome.unverified(
+        "screen_type",
+        "the text input was sent, but the field contents could not be verified. Check the field before retrying.",
+        target=target.label, app=view.app, typed=True,
+    )
