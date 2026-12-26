@@ -130,8 +130,9 @@ Core; a choice you already made is kept.
 
 ### 🧩 Built-in integrations and optional plugins
 
-This repository now includes native **Gmail**, **Google Calendar**, and
-**personal WhatsApp Web** plugins alongside the existing plugin framework.
+This repository now includes native **Gmail**, **Google Calendar**,
+**personal WhatsApp Web**, **GitHub**, and **Supabase** plugins alongside the
+existing plugin framework.
 They appear in the existing **PLUGINS** manager — there is no second plugin hub.
 
 * **Gmail** can search messages and create drafts. Sending an email waits for
@@ -145,9 +146,13 @@ They appear in the existing **PLUGINS** manager — there is no second plugin hu
 * Google OAuth credentials and refresh tokens stay local. The refresh token is
   protected with the Windows account's DPAPI-backed secret store and is not
   committed to Git.
+* **GitHub** can search repositories, inspect metadata, list issues/PRs, and read
+  source files. It is read-only and supports fine-grained read tokens.
+* **Supabase** can test a project endpoint and preview rows from a named table.
+  It accepts publishable/legacy anon keys only and refuses service-role keys.
 
-See [Google Workspace and WhatsApp setup](docs/INTEGRATIONS.md) before connecting
-an account. Optional Academy plugins can still be added to `plugins/`; the
+See [Google Workspace, WhatsApp, GitHub, and Supabase setup](docs/INTEGRATIONS.md)
+before connecting an account. Optional Academy plugins can still be added to `plugins/`; the
 loader discovers valid plugin files automatically.
 
 The plugin framework continues to provide shared paths, localization, camera
