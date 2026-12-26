@@ -73,6 +73,7 @@ from gui.widgets import (
 )
 from gui.overlays import (
     AudioDeviceOverlay,
+    ComputerCursorOverlay,
     ClipboardPanel,
     ConfirmBanner,
     CustomizeOverlay,
@@ -164,6 +165,15 @@ class MainWindow(QMainWindow):
         self._current_file: str | None = None
         self._remote_overlay: RemoteKeyOverlay | None = None
         self._customize_overlay: CustomizeOverlay | None = None
+
+        # A separate click-through pointer makes JERVIS desktop actions visible.
+        self._computer_cursor = ComputerCursorOverlay()
+        self._cursor_position_sig.connect(self._computer_cursor.show_at)
+        try:
+            from core import screenact as _screenact
+            _screenact.set_cursor_observer(self._cursor_position_sig.emit)
+        except Exception as _cursor_error:
+            print(f"[CURSOR] visual pointer unavailable: {_cursor_error}")
 
         # Mark 58: the window's ground is painted (gui/look.HudRoot) and
         # every panel on it is transparent, so the whole window is one scene.
