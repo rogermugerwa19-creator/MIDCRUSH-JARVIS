@@ -20,23 +20,10 @@ from core import appidentity, outcome
 # the project after pyautogui, and together the two were 78% of all module
 # import time on the boot path.
 #
-# WHY THIS STILL RAISES WHEN PLAYWRIGHT IS MISSING
-#     The eager import had a second job nobody wrote down: when playwright was
-#     absent this module failed to load, action_loader dropped it, and the model
-#     was never offered a browser tool it could not serve. Deferring the import
-#     without keeping that would declare `browser_control` on a machine that
-#     cannot run it — the model would call it, get an exception, and describe a
-#     page it never opened. Exactly the failure mode this project spent Mark LVI
-#     removing from local engines.
-#
-#     So the check stays at module scope and still stops the module loading; it
-#     just asks find_spec instead of executing the package. 1 ms instead of 198,
-#     same outcome, and a sentence that says what to install.
-if importlib.util.find_spec("playwright") is None:      # pragma: no cover
-    raise ImportError(
-        "browser_control needs playwright, which is not installed. "
-        "Run: pip install playwright  &&  playwright install chromium"
-    )
+# Playwright is optional. The user's existing browser can be controlled
+# through the Windows desktop mouse, keyboard and accessibility tree without
+# Playwright. Only an explicitly JERVIS-owned automation session needs it;
+# _load_playwright() raises a precise installation error if that path is used.
 
 # Annotations only — `from __future__ import annotations` above makes every one
 # of them a string, so these names are never looked up at runtime and cost
