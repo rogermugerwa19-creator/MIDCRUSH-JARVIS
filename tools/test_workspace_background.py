@@ -30,10 +30,10 @@ class FakeEngine:
         return True
 
 
-def test_workspace_research_is_researcher_only_and_bounded(monkeypatch):
+def test_workspace_research_is_researcher_only_and_bounded():
     engine = FakeEngine()
-    monkeypatch.setattr(desktop, "ensure", lambda player=None: engine)
-    task = desktop.start_workspace_research("Compare three official sources.", minutes=999)
+    with patch.object(desktop, "ensure", return_value=engine):
+        task = desktop.start_workspace_research("Compare three official sources.", minutes=999)
     assert task["id"] == "ws-task-1"
     args, kwargs = engine.started
     assert args == ("Compare three official sources.",)
@@ -43,40 +43,40 @@ def test_workspace_research_is_researcher_only_and_bounded(monkeypatch):
     assert kwargs["origin"] == "workspace"
 
 
-def test_workspace_research_rejects_missing_agent_and_empty_task(monkeypatch):
+def test_workspace_research_rejects_missing_agent_and_empty_task():
     engine = FakeEngine(researcher=False)
-    monkeypatch.setattr(desktop, "ensure", lambda player=None: engine)
-    for value in ("", "   ", "x" * 8001):
+    with patch.object(desktop, "ensure", return_value=engine):
+        for value in ("", "   ", "x" * 8001):
+            try:
+                desktop.start_workspace_research(value)
+            except ValueError:
+                continue
+            raise AssertionError("invalid task should have been rejected")
         try:
-            desktop.start_workspace_research(value)
-        except ValueError:
-            continue
-        raise AssertionError("invalid task should have been rejected")
-    try:
-        desktop.start_workspace_research("A valid research request.")
-    except ValueError as exc:
-        assert "researcher agent" in str(exc)
-    else:
-        raise AssertionError("missing researcher agent should be rejected")
+            desktop.start_workspace_research("A valid research request.")
+        except ValueError as exc:
+            assert "researcher agent" in str(exc)
+        else:
+            raise AssertionError("missing researcher agent should be rejected")
 
 
-def test_workspace_task_listing_filters_out_non_workspace_tasks(monkeypatch):
+def test_workspace_task_listing_filters_out_non_workspace_tasks():
     engine = FakeEngine(tasks=[
         {"id": "a", "origin": "workspace", "status": "running"},
         {"id": "b", "origin": "chat", "status": "done"},
     ])
-    monkeypatch.setattr(desktop, "ensure", lambda player=None: engine)
-    assert [x["id"] for x in desktop.workspace_tasks()] == ["a"]
+    with patch.object(desktop, "ensure", return_value=engine):
+        assert [x["id"] for x in desktop.workspace_tasks()] == ["a"]
 
 
-def test_cancel_targets_newest_active_workspace_task(monkeypatch):
+def test_cancel_targets_newest_active_workspace_task():
     engine = FakeEngine(tasks=[
         {"id": "new", "origin": "workspace", "status": "running"},
         {"id": "old", "origin": "workspace", "status": "queued"},
         {"id": "other", "origin": "chat", "status": "running"},
     ])
-    monkeypatch.setattr(desktop, "ensure", lambda player=None: engine)
-    assert desktop.cancel_latest_workspace_task() == "new"
+    with patch.object(desktop, "ensure", return_value=engine):
+        assert desktop.cancel_latest_workspace_task() == "new"
     assert engine.cancelled == ["new"]
 
 
