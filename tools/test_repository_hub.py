@@ -103,7 +103,8 @@ if __name__ == "__main__":
     for fn in (test_gitlab_project_path_is_encoded_and_read_only,
                test_bitbucket_pull_request_list_uses_basic_auth,
                test_invalid_item_numbers_and_provider_are_rejected,
-               test_connector_exposes_only_read_operations_and_secure_fields):
+               test_connector_exposes_only_read_operations_and_secure_fields,
+               test_repository_file_reader_rejects_path_traversal):
         fn()
         print("PASS", fn.__name__)
     print("All repository hub tests passed.")
