@@ -136,6 +136,9 @@ def _connect(settings: dict):
         if not client_id or not client_secret:
             return False, "Enter the OAuth Desktop client ID and client secret."
         save_secret("google_oauth_client_secret", client_secret)
+        # Remove any client secret saved by earlier versions of the settings UI.
+        from memory.config_manager import remove_plugin_config_keys
+        remove_plugin_config_keys("google_workspace", ["client_secret"])
     except Exception as exc:
         return False, f"Secure credential storage is unavailable: {exc}"
     try:
