@@ -130,8 +130,8 @@ Core; a choice you already made is kept.
 
 ### 🧩 Built-in integrations and optional plugins
 
-This repository now includes native **Gmail**, **Google Calendar**, and a
-**personal WhatsApp Web** transport alongside the existing plugin framework.
+This repository now includes native **Gmail**, **Google Calendar**, and
+**personal WhatsApp Web** plugins alongside the existing plugin framework.
 They appear in the existing **PLUGINS** manager — there is no second plugin hub.
 
 * **Gmail** can search messages and create drafts. Sending an email waits for
@@ -139,8 +139,9 @@ They appear in the existing **PLUGINS** manager — there is no second plugin hu
 * **Google Calendar** can list upcoming events. Creating or deleting an event
   also waits for an on-screen confirmation.
 * **Personal WhatsApp** uses the regular WhatsApp Web site, not WhatsApp Business.
-  It checks the selected contact and the outgoing message before it reports a
-  successful send. It stops rather than falling back to blind keyboard typing.
+  It can open/link the JERVIS browser session and send messages. It checks the
+  selected contact and outgoing message before reporting success, and never
+  falls back to blind keyboard typing.
 * Google OAuth credentials and refresh tokens stay local. The refresh token is
   protected with the Windows account's DPAPI-backed secret store and is not
   committed to Git.
