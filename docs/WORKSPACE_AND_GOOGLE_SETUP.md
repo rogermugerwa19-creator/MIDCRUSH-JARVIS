@@ -40,7 +40,7 @@ Only use OAuth credentials from a Google Cloud project you created or trust. Do 
 1. Open **PLUGINS HUB → PLUGIN SETTINGS**.
 2. Find **Google Workspace account**.
 3. Paste the OAuth Desktop client ID and client secret.
-4. Select **SAVE**.
+4. Select **SAVE**. The client secret is stored separately using Windows DPAPI; it is not written to api_keys.json.
 5. Select **CONNECT GOOGLE ACCOUNT**.
 6. Complete Google's sign-in and consent flow in the browser that opens.
 
@@ -55,3 +55,21 @@ JARVIS stores the OAuth token encrypted with Windows DPAPI for the current Windo
 - YouTube: read the signed-in channel's basic statistics.
 
 Some Google APIs must be enabled in the Cloud project before their corresponding operation will work. Google's consent screen may also show an unverified-app warning for a personal project; proceed only if you created that OAuth client and recognise the requested permissions.
+
+## Connect GitHub (read-only)
+
+1. Open https://github.com/settings/personal-access-tokens/new.
+2. Create a **fine-grained personal access token**. Give it a clear name and a short expiry.
+3. Select only the repositories JARVIS needs to inspect.
+4. Grant read-only access to **Metadata**, **Issues**, and **Pull requests**. Do not grant write permissions for this connector.
+5. Copy the token once.
+6. In JARVIS, open **PLUGINS HUB → PLUGIN SETTINGS → GitHub account (read-only)**.
+7. Paste the token and choose **CONNECT / TEST GITHUB**.
+
+The token is encrypted with Windows DPAPI for the current Windows account. It is not stored in the repository or in api_keys.json. JARVIS can list repositories, issues and pull requests, and read repository summaries. This connector cannot create, edit, close, merge or delete GitHub resources.
+
+## Current integration status
+
+- Google Workspace and GitHub have actual connector code in this branch.
+- WhatsApp Personal still relies on the existing messaging action and has not yet received its dedicated verified driver.
+- Telegram and Discord connectors are not yet implemented. The directory labels them as unavailable rather than connected.
