@@ -22,40 +22,36 @@ class PointerFeedbackTests(unittest.TestCase):
             "target", {"x": 120, "y": 240, "label": "Search"}
         )
 
-    def test_screenact_mouse_feedback_uses_same_dispatcher(self):
+    def test_screenact_mouse_feedback_uses_same_cursor_observer(self):
         from core import screenact
-        dispatch = Mock()
-        pointer_feedback.set_dispatcher(dispatch)
-        screenact._pointer_feedback("target", 321, 654, "Browser button")
-        dispatch.assert_called_once_with(
-            "target", {"x": 321, "y": 654, "label": "Browser button"}
-        )
+        observed = []
+        screenact.set_cursor_observer(lambda x, y, active: observed.append((x, y, active)))
+        try:
+            screenact._notify_cursor(321, 654)
+        finally:
+            screenact.set_cursor_observer(None)
+        self.assertEqual(observed, [(321, 654, True)])
 
     def test_drag_loop_publishes_intermediate_pointer_positions(self):
         from core import screenact
         import inspect
         source = inspect.getsource(screenact.drag)
-        self.assertIn('_pointer_feedback("target", move_x, move_y', source)
-        self.assertIn('i % max(1, steps // 8)', source)
+        self.assertIn("_notify_cursor(current_x, current_y)", source)
+        self.assertIn("_notify_cursor(b.x, b.y)", source)
 
-    def test_main_window_declares_and_imports_pointer_overlay(self):
+    def test_main_window_routes_accessibility_feedback_to_existing_cursor(self):
         import ast
         window_source = (ROOT / "gui" / "window.py").read_text(encoding="utf-8")
         tree = ast.parse(window_source)
         imported = any(
             isinstance(node, ast.ImportFrom)
             and node.module == "gui.overlays"
-            and any(alias.name == "PointerOverlay" for alias in node.names)
+            and any(alias.name == "ComputerCursorOverlay" for alias in node.names)
             for node in ast.walk(tree)
         )
-        self.assertTrue(imported, "MainWindow must import PointerOverlay")
-        declared_signal = any(
-            isinstance(node, ast.Assign)
-            and any(isinstance(target, ast.Name) and target.id == "_pointer_feedback_sig"
-                    for target in node.targets)
-            for node in ast.walk(tree)
-        )
-        self.assertTrue(declared_signal, "MainWindow must declare the Qt feedback signal")
+        self.assertTrue(imported, "MainWindow must import the existing cursor overlay")
+        self.assertIn("_pointer_feedback.set_dispatcher(_dispatch_pointer_feedback)", window_source)
+        self.assertIn("self._cursor_position_sig.emit(int(x), int(y), True)", window_source)
 
     def test_notify_is_safe_when_window_is_not_registered(self):
         pointer_feedback.set_dispatcher(None)
