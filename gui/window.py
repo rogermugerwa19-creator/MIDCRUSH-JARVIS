@@ -436,6 +436,10 @@ class MainWindow(QMainWindow):
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
         self._cam_preview = _CameraPreview(self.centralWidget())
+        self._pointer_overlay = PointerOverlay()
+        self._pointer_feedback_sig.connect(self._show_pointer_feedback)
+        from core.pointer_feedback import set_dispatcher
+        set_dispatcher(self._pointer_feedback_sig.emit)
 
         # Clipboard panel (child of central widget, bottom-center)
         self._clipboard_panel = ClipboardPanel(self.centralWidget())
@@ -464,6 +468,28 @@ class MainWindow(QMainWindow):
         LOOK.on_change(lambda _k: self._on_look_changed(_k))
         QTimer.singleShot(0, self._update_connectors)
         QTimer.singleShot(250, self._start_boot)
+
+
+    def _show_pointer_feedback(self, action: str, details: object) -> None:
+        """Display desktop-action target/click feedback on the Qt main thread."""
+        if not isinstance(details, dict):
+            return
+        overlay = getattr(self, "_pointer_overlay", None)
+        if overlay is None:
+            return
+        if action == "target":
+            overlay.show_target(
+                details.get("x", 0), details.get("y", 0),
+                details.get("width", 0), details.get("height", 0),
+                details.get("label", ""),
+            )
+        elif action == "click":
+            overlay.show_click(
+                details.get("x", 0), details.get("y", 0),
+                details.get("label", ""),
+            )
+        elif action == "clear":
+            overlay.clear_feedback()
 
     def _show_camera_frame(self, img_bytes: bytes):
         """Slot — display camera preview overlay (main thread)."""
