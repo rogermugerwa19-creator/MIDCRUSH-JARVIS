@@ -1992,7 +1992,11 @@ TOOL = {
                 "type": "STRING",
                 "description": "Save path for screenshot"
             },
-            "tab_id": {\n                "type": "INTEGER",\n                "description": "Tab ID from list_tabs for switch_tab"\n            },\n            "incognito": {
+            "tab_id": {
+                "type": "INTEGER",
+                "description": "Tab ID from list_tabs for switch_tab"
+            },
+            "incognito": {
                 "type": "BOOLEAN",
                 "description": "Open in private/incognito mode"
             },
