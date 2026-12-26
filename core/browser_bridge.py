@@ -20,7 +20,7 @@ from urllib.parse import urlparse
 EXTENSION_ID = "pnmkoiiafbiamnnhadlmefecjhkdbhmg"
 HOST = "127.0.0.1"
 PORT = 8765
-POLL_TIMEOUT = 18.0
+POLL_TIMEOUT = 5.0
 COMMAND_TIMEOUT = 18.0
 
 
@@ -149,7 +149,7 @@ class BrowserBridge:
                             command = bridge._queue.get(timeout=POLL_TIMEOUT)
                             self._send(200, command)
                         except queue.Empty:
-                            self._send(204, {})
+                            self._send(200, {"idle": True})
                         return
                     self._send(404, {"error": "not found"})
 
