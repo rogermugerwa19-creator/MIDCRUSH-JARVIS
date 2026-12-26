@@ -22,7 +22,8 @@ PLUGIN = {
             "provider": {"type": "STRING", "enum": ["gitlab", "bitbucket"], "description": "Repository host."},
             "operation": {"type": "STRING", "enum": [
                 "list_repositories", "repo_summary", "list_issues",
-                "list_pull_requests", "get_issue", "get_pull_request", "search_issues",\n                "list_branches", "list_commits", "read_file"
+                "list_pull_requests", "get_issue", "get_pull_request", "search_issues",
+                "list_branches", "list_commits", "read_file"
             ]},
             "query": {"type": "STRING", "description": "Repository or issue search text."},
             "owner": {"type": "STRING", "description": "GitLab namespace or Bitbucket workspace."},
