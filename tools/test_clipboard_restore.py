@@ -24,7 +24,8 @@ class ClipboardRestoreTests(unittest.TestCase):
              patch.object(screenact.time, "sleep"):
             value = screenact.field_text()
         self.assertEqual(value, "copied field text")
-        clipboard.copy.assert_not_called()
+        clipboard.copy.assert_called_once()
+        self.assertNotEqual(clipboard.copy.call_args.args[0], "")
 
     def test_text_paste_restores_an_empty_clipboard(self):
         clipboard = SimpleNamespace(paste=Mock(return_value=""), copy=Mock())
