@@ -122,6 +122,7 @@ class MainWindow(QMainWindow):
     _quiz_sig       = pyqtSignal(str, object, object)  # (topic, questions, grader)
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
+    _pointer_feedback_sig = pyqtSignal(str, object)  # desktop action pointer feedback
 
     def __init__(self, face_path: str):
         super().__init__()
