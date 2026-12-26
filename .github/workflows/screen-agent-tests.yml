@@ -39,6 +39,8 @@ jobs:
         run: python tools/test_clipboard_restore.py
       - name: Run partial text-input tests
         run: python tools/test_partial_text_input.py
+      - name: Run field-readback focus safety tests
+        run: python tools/test_field_readback_focus.py
       - name: Run clear-first typing safety tests
         run: python tools/test_clear_first.py
 
