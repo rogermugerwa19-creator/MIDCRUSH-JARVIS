@@ -24,7 +24,10 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("Typed:", result)
 
     def test_smart_type_does_not_clear_an_unnamed_window(self):
-        with patch.object(screenact, "type_text", return_value=ok("type")) as send:
+        from core import screen_agent
+        with patch.object(screen_agent, "look", return_value=SimpleNamespace(elements=[])), patch.object(
+            screenact, "type_text", return_value=ok("type")
+        ) as send:
             result = computer_control._smart_type("replace me", clear_first=True)
         send.assert_called_once_with("replace me", target=None, clear_first=False)
         self.assertIn("left intact", result)
