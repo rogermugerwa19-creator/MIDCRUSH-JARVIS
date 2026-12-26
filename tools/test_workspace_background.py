@@ -15,6 +15,19 @@ class FakeEngine:
         self.researcher = researcher
         self.started = None
         self.cancelled = []
+        self.paused = []
+        self.resumed = []
+
+    def get(self, task_id):
+        return next((t for t in self.tasks if t.get("id") == task_id), None)
+
+    def pause(self, task_id):
+        self.paused.append(task_id)
+        return True
+
+    def resume(self, task_id):
+        self.resumed.append(task_id)
+        return True
 
     def agents(self, reload=False):
         return {"researcher": object()} if self.researcher else {"general": object()}
@@ -70,6 +83,22 @@ def test_workspace_task_listing_filters_out_non_workspace_tasks():
         assert [x["id"] for x in desktop.workspace_tasks()] == ["a"]
 
 
+def test_selected_task_controls_are_scoped_to_workspace_origin():
+    engine = FakeEngine(tasks=[
+        {"id": "workspace-1", "origin": "workspace", "status": "running"},
+        {"id": "chat-1", "origin": "chat", "status": "running"},
+    ])
+    with patch.object(desktop, "ensure", return_value=engine):
+        assert desktop.control_workspace_task("workspace-1", "pause")
+        assert desktop.control_workspace_task("workspace-1", "resume")
+        assert desktop.control_workspace_task("workspace-1", "cancel")
+        assert not desktop.control_workspace_task("chat-1", "pause")
+        assert not desktop.control_workspace_task("workspace-1", "delete")
+    assert engine.paused == ["workspace-1"]
+    assert engine.resumed == ["workspace-1"]
+    assert engine.cancelled == ["workspace-1"]
+
+
 def test_cancel_targets_newest_active_workspace_task():
     engine = FakeEngine(tasks=[
         {"id": "new", "origin": "workspace", "status": "running"},
@@ -87,6 +116,7 @@ if __name__ == "__main__":
         test_workspace_research_rejects_missing_agent_and_empty_task,
         test_workspace_task_listing_filters_out_non_workspace_tasks,
         test_cancel_targets_newest_active_workspace_task,
+        test_selected_task_controls_are_scoped_to_workspace_origin,
     )
     for fn in tests:
         fn()
