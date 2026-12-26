@@ -58,6 +58,15 @@ def test_running_task_pause_is_deferred_to_safe_checkpoint():
     assert engine.store.task["status"] == "running"
 
 
+def test_priority_can_be_changed_while_queued_and_is_validated():
+    engine = engine_for("queued")
+    assert engine.set_priority("task-1", "high")
+    assert engine.store.task["priority"] == "high"
+    assert not engine.set_priority("task-1", "urgent")
+    running = engine_for("running")
+    assert not running.set_priority("task-1", "low")
+
+
 def test_resume_rejects_non_paused_task():
     engine = engine_for("running")
     assert not engine.resume("task-1")
@@ -66,7 +75,8 @@ def test_resume_rejects_non_paused_task():
 if __name__ == "__main__":
     for test in (test_queued_task_can_pause_and_resume_without_losing_checkpoint,
                  test_running_task_pause_is_deferred_to_safe_checkpoint,
-                 test_resume_rejects_non_paused_task):
+                 test_resume_rejects_non_paused_task,
+                 test_priority_can_be_changed_while_queued_and_is_validated):
         test()
         print("PASS", test.__name__)
     print("All pause/resume tests passed.")
