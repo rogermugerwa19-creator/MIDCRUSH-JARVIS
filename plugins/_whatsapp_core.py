@@ -126,18 +126,19 @@ class WhatsAppTransport:
         after_count = await outgoing.count()
         if after_count <= before_count:
             return (
-                False,
-                "The message was not confirmed in the outgoing chat history. "
-                "Check WhatsApp before trying again.",
+                None,
+                "WhatsApp did not provide enough evidence to confirm whether Enter "
+                "sent the message. Check this conversation before retrying.",
             )
         latest = outgoing.last
         latest_text = (await latest.inner_text()).strip()
         remaining = (await composer.inner_text()).strip()
         if message.strip() not in latest_text or remaining:
             return (
-                False,
-                "WhatsApp did not confirm that the new outgoing message was posted. "
-                "Check the conversation before retrying to avoid sending it twice.",
+                None,
+                "The message may have been submitted, but WhatsApp did not show an "
+                "exact matching outgoing message with an empty composer. Check the "
+                "conversation before retrying to avoid a duplicate.",
             )
         return True, "The exact message appeared in the confirmed outgoing conversation."
 
