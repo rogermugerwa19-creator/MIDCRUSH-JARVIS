@@ -173,74 +173,83 @@ def _user_profile() -> dict:
         pass
     return {}
 
+def _screenact_result(result, success: str) -> str:
+    """Translate a verified input-layer result without inventing success."""
+    if not result.ok:
+        return f"{result.action} failed: {result.error or str(result)}"
+    warning = "; ".join(result.warnings or [])
+    return success + (f" (warning: {warning})" if warning else "")
+
+
 def _type(text: str, interval: float = 0.03) -> str:
-    _require_pyautogui()
-    time.sleep(0.3)
-    pyautogui.typewrite(text, interval=interval)
-    return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    # Use Unicode-aware input and the same focus/own-window checks as screen
+    # control. interval remains accepted for compatibility with old callers.
+    from core import screenact
+    result = screenact.type_text(text)
+    return _screenact_result(
+        result, f"Typed: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
+    )
 
 
 def _smart_type(text: str, clear_first: bool = True) -> str:
-    _require_pyautogui()
-    if clear_first:
-        _clear_field()
-        time.sleep(0.1)
-
-    if len(text) > 20 and _require_pyperclip():
-        pyperclip.copy(text)
-        time.sleep(0.1)
-        paste_key = "command" if _get_os() == "mac" else "ctrl"
-        pyautogui.hotkey(paste_key, "v")
-        return f"Smart-typed (clipboard): {text[:60]}{'…' if len(text) > 60 else ''}"
-
-    pyautogui.typewrite(text, interval=0.04)
-    return f"Smart-typed: {text[:60]}{'…' if len(text) > 60 else ''}"
+    # Without an OS-identified field, Ctrl+A could select an entire document or
+    # every file in Explorer. Type safely and explain that nothing was cleared.
+    from core import screenact
+    result = screenact.type_text(text, clear_first=False)
+    message = _screenact_result(
+        result, f"Smart-typed: {str(text)[:60]}{'…' if len(str(text)) > 60 else ''}"
+    )
+    if result.ok and clear_first:
+        message += " (existing contents were left intact because no specific field was identified)"
+    return message
 
 
 def _click(x=None, y=None, button: str = "left", clicks: int = 1) -> str:
-    _require_pyautogui()
-    if x is not None and y is not None:
-        pyautogui.click(x, y, button=button, clicks=clicks)
-        return f"{'Double-c' if clicks == 2 else 'C'}licked ({x}, {y}) [{button}]"
-    pyautogui.click(button=button, clicks=clicks)
-    return f"Clicked at current position [{button}]"
+    from core import screenact
+    if x is None or y is None:
+        try:
+            current = screenact.pyautogui.position()
+            x, y = int(current.x), int(current.y)
+        except Exception as exc:
+            return f"Click failed: could not read the current pointer position: {exc}"
+    target = screenact.Point(int(x), int(y), origin="vision", label="requested coordinates")
+    result = screenact.click(target, button=button, clicks=clicks)
+    verb = "Double-clicked" if clicks == 2 else "Clicked"
+    return _screenact_result(result, f"{verb} ({int(x)}, {int(y)}) [{button}]")
 
 
 def _hotkey(*keys) -> str:
-    _require_pyautogui()
-    pyautogui.hotkey(*keys)
-    return f"Hotkey: {'+'.join(keys)}"
+    from core import screenact
+    chord = "+".join(str(key).strip() for key in keys if str(key).strip())
+    result = screenact.press(chord)
+    return _screenact_result(result, f"Hotkey: {chord}")
 
 
 def _press(key: str) -> str:
-    _require_pyautogui()
-    pyautogui.press(key)
-    return f"Pressed: {key}"
+    from core import screenact
+    result = screenact.press(str(key or "enter"))
+    return _screenact_result(result, f"Pressed: {key}")
 
 
 def _scroll(direction: str = "down", amount: int = 3) -> str:
-    _require_pyautogui()
-    vertical   = direction in ("up", "down")
-    amount     = max(1, min(60, abs(int(amount))))
-    # `amount` is wheel notches. pyautogui counts 1/120 of a notch on Windows and
-    # whole notches elsewhere, so "scroll 3" moved the page by nothing on Windows.
-    units      = amount * 120 if sys.platform == "win32" else amount
-    clicks     = units if direction in ("up", "right") else -units
-    pyautogui.scroll(clicks) if vertical else pyautogui.hscroll(clicks)
-    return f"Scrolled {direction} ×{amount}"
+    from core import screenact
+    result = screenact.scroll(direction=direction, amount=amount)
+    return _screenact_result(result, f"Scrolled {direction} ×{amount}")
 
 
 def _move(x: int, y: int, duration: float = 0.3) -> str:
-    _require_pyautogui()
-    pyautogui.moveTo(x, y, duration=duration)
-    return f"Mouse → ({x}, {y})"
+    from core import screenact
+    target = screenact.Point(int(x), int(y), origin="vision", label="requested coordinates")
+    result = screenact.hover(target)
+    return _screenact_result(result, f"Mouse → ({int(x)}, {int(y)})")
 
 
 def _drag(x1: int, y1: int, x2: int, y2: int, duration: float = 0.5) -> str:
-    _require_pyautogui()
-    pyautogui.moveTo(x1, y1, duration=0.2)
-    pyautogui.dragTo(x2, y2, duration=duration, button="left")
-    return f"Dragged ({x1},{y1}) → ({x2},{y2})"
+    from core import screenact
+    start = screenact.Point(int(x1), int(y1), origin="vision", label="drag start")
+    end = screenact.Point(int(x2), int(y2), origin="vision", label="drag destination")
+    result = screenact.drag(start, end, duration=duration)
+    return _screenact_result(result, f"Dragged ({x1},{y1}) → ({x2},{y2})")
 
 
 def _clipboard_get() -> str:
