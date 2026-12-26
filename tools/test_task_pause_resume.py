@@ -1,5 +1,10 @@
 """Regression tests for background task pause/resume checkpoint controls."""
+import os
+import sys
 import threading
+
+# Allow direct execution as `python tools/test_task_pause_resume.py` on Windows CI.
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.tasks.engine import ACTIVE, TaskEngine
 
