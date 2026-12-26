@@ -232,7 +232,7 @@ def _browser_bridge_report() -> list[str]:
     if alerts:
         lines.append(outcome.untrusted("Chrome page alerts/errors", " | ".join(alerts)))
     if events:
-        lines.append("Chrome DevTools events captured during this diagnostic:")
+        event_lines = []
         for event in events[-35:]:
             kind = str(event.get("kind") or "event")
             details = " ".join(
@@ -240,7 +240,8 @@ def _browser_bridge_report() -> list[str]:
                 for key in ("status", "error", "message", "resource", "url", "line")
                 if event.get(key) is not None
             )
-            lines.append("  - " + kind + ": " + (details or "event recorded"))
+            event_lines.append(kind + ": " + (details or "event recorded"))
+        lines.append(outcome.untrusted("Chrome DevTools events", "\n".join(event_lines)))
     else:
         lines.append("No console/network errors were observed during this short capture window.")
     if page.get("page_text"):
