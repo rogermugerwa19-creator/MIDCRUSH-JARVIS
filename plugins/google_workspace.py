@@ -160,7 +160,11 @@ PLUGIN_SETTINGS["action"]["run"] = _connect
 
 def _service(name: str):
     from googleapiclient.discovery import build
-    return build(name, "v3", credentials=_load_credentials(), cache_discovery=False)
+    versions = {"gmail": "v1", "calendar": "v3", "drive": "v3",
+                "sheets": "v4", "youtube": "v3"}
+    if name not in versions:
+        raise ValueError("Unsupported Google API service.")
+    return build(name, versions[name], credentials=_load_credentials(), cache_discovery=False)
 
 
 def _gmail_search(query: str) -> str:
