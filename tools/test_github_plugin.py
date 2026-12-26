@@ -142,6 +142,63 @@ def test_item_number_rejects_invalid_values():
             continue
         raise AssertionError(f"accepted invalid item number: {value!r}")
 
+
+def test_connect_saves_token_only_after_validation():
+    calls, saved = [], []
+    fake_requests = types.ModuleType("requests")
+    fake_requests.get = lambda url, **kwargs: (
+        calls.append((url, kwargs)) or Response({"login": "test-owner"})
+    )
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda _name: None
+    secure.save_secret = lambda name, value: saved.append((name, value))
+    old_requests = sys.modules.get("requests")
+    old_secure = sys.modules.get("plugins._secure_store")
+    sys.modules["requests"] = fake_requests
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        ok, message = PLUGIN._connect({"token": "candidate-token"})
+    finally:
+        if old_requests is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = old_requests
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+    assert ok and "test-owner" in message
+    assert calls[0][1]["headers"]["Authorization"] == "Bearer candidate-token"
+    assert saved == [("github_pat", "candidate-token")]
+
+
+def test_connect_does_not_replace_token_when_validation_fails():
+    saved = []
+    fake_requests = types.ModuleType("requests")
+    fake_requests.get = lambda url, **kwargs: Response({"message": "Bad credentials"}, status=401)
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda _name: None
+    secure.save_secret = lambda name, value: saved.append((name, value))
+    old_requests = sys.modules.get("requests")
+    old_secure = sys.modules.get("plugins._secure_store")
+    sys.modules["requests"] = fake_requests
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        ok, message = PLUGIN._connect({"token": "invalid-token"})
+    finally:
+        if old_requests is None:
+            sys.modules.pop("requests", None)
+        else:
+            sys.modules["requests"] = old_requests
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+    assert not ok
+    assert "failed" in message.lower()
+    assert saved == []
+
+
 if __name__ == "__main__":
     for test_fn in (
         test_repository_list_filters_results,
@@ -151,6 +208,8 @@ if __name__ == "__main__":
         test_get_pull_request_includes_review_context,
         test_search_issues_uses_repo_qualifier_and_state,
         test_item_number_rejects_invalid_values,
+        test_connect_saves_token_only_after_validation,
+        test_connect_does_not_replace_token_when_validation_fails,
     ):
         test_fn()
         print(f"PASS {test_fn.__name__}")
