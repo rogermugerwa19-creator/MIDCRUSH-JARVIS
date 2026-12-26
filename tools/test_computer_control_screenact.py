@@ -102,11 +102,13 @@ class ComputerControlScreenactTests(unittest.TestCase):
             computer_control._drag(1, 2, 30, 40, duration=1000)
         self.assertEqual(drag.call_args.kwargs, {"duration": 3.0})
 
-    def test_move_refuses_missing_coordinates(self):
-        with patch.object(computer_control, "_move") as move:
+    def test_move_without_coordinates_uses_relative_cursor_motion(self):
+        with patch.object(
+            computer_control, "_move_relative", return_value="relative movement"
+        ) as move:
             result = computer_control.computer_control({"action": "move", "x": 50})
-        move.assert_not_called()
-        self.assertIn("both x and y", result)
+        move.assert_called_once_with("up_down", 100)
+        self.assertEqual(result, "relative movement")
 
     def test_drag_dispatch_uses_release_safe_screenact_path(self):
         with patch.object(screenact, "drag", return_value=ok("drag")) as drag, patch.object(
