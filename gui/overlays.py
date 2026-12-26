@@ -2438,6 +2438,10 @@ class WorkspaceOverlay(_HudOverlay):
             QComboBox QAbstractItemView {{ color: {C.TEXT}; background: #001018; }}
         """)
         self.background_tasks.setToolTip("Select a specific persistent Workspace research task.")
+        self._background_task_cache = []
+        self.background_tasks.currentIndexChanged.connect(
+            lambda _index: self._show_selected_background_details(self._background_task_cache)
+        )
         lay.addWidget(self.background_tasks)
 
         task_controls = QHBoxLayout()
@@ -2481,6 +2485,7 @@ class WorkspaceOverlay(_HudOverlay):
     def set_background_tasks(self, tasks):
         """Refresh the selectable list from persisted Workspace research tasks."""
         selected = self.background_tasks.currentData()
+        self._background_task_cache = list(tasks or [])
         self.background_tasks.blockSignals(True)
         self.background_tasks.clear()
         for task in tasks or []:
@@ -2509,11 +2514,11 @@ class WorkspaceOverlay(_HudOverlay):
                   f"{used.get('rounds', 0)}/{budget.get('rounds', '?')} rounds · "
                   f"{used.get('seconds', 0) / 60:.1f}/{budget.get('minutes', '?')} min")
         if events:
-            detail += "\\n" + " | ".join(str(e) for e in events)[:220]
+            detail += "\n" + " | ".join(str(e) for e in events)[:220]
         if task.get("error"):
-            detail += "\\nIssue: " + str(task.get("error"))[:160]
+            detail += "\nIssue: " + str(task.get("error"))[:160]
         if task.get("report"):
-            detail += "\\nReport: " + str(task.get("report"))[:180]
+            detail += "\nReport: " + str(task.get("report"))[:180]
         self.background_task_details.setText(detail)
 
     def _control_selected_background(self, action):
