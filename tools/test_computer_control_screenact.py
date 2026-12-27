@@ -293,11 +293,24 @@ class ComputerControlScreenactTests(unittest.TestCase):
         scroll.assert_called_once_with("right", 5)
 
     def test_move_uses_verified_visible_pointer_glide(self):
-        with patch.object(screenact, "move_pointer", return_value=ok("move")) as move:
-            computer_control._move(20, 30)
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        with patch.object(computer_control, "_guard_active_desktop",
+                          return_value=(view, "")), \
+             patch("core.screen_agent._foreground_matches", return_value=(True, "")), \
+             patch.object(screenact, "move_pointer", return_value=ok("move")) as move:
+            result = computer_control._move(20, 30)
         target = move.call_args.args[0]
         self.assertEqual((target.x, target.y), (20, 30))
         self.assertGreater(move.call_args.kwargs["duration"], 0)
+        self.assertIn("status=done", result)
+
+    def test_coordinate_mouse_movement_refuses_if_focus_cannot_be_verified(self):
+        with patch.object(computer_control, "_guard_active_desktop",
+                          return_value=(None, "Focus cannot be verified.")), \
+             patch.object(screenact, "move_pointer") as move:
+            result = computer_control._move(20, 30)
+        self.assertIn("Focus cannot be verified", result)
+        move.assert_not_called()
 
 
     def test_keyboard_focus_is_handed_back_before_hotkeys(self):
