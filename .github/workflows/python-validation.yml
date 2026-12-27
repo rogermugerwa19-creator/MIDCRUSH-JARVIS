@@ -33,6 +33,8 @@ jobs:
             gui/overlays.py \
             gui/window.py \
             actions/browser_control.py \
+            core/routines/engine.py \
+            main.py \
             plugins/_whatsapp_core.py \
             plugins/whatsapp_control.py \
             core/plugin_loader.py \
