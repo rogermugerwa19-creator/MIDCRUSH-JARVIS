@@ -1517,7 +1517,7 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "Click, drag, type into a named accessible text field, use hotkeys, scroll, "
+        "Click, double-click and right-click named controls; type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, "
         "take screenshots, read the current desktop as structured text and controls, find and click, double-click or right-click named controls through the accessibility tree. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
