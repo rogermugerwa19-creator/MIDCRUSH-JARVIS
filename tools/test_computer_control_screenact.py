@@ -83,7 +83,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
              patch.object(screen_agent, "_foreground_matches",
                           return_value=(True, "")), \
              patch.object(screenact, "click", return_value=ok("click")) as click, \
-             patch.object(screenview, "look", return_value=SimpleNamespace()), \
+             patch.object(screenview, "wait_stable", return_value=SimpleNamespace()) as settle, \
              patch.object(screenview, "changed", return_value=True):
             result = computer_control._screen_click("Canvas toolbar button")
         find.assert_called_once_with(
@@ -103,7 +103,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
              patch.object(screen_agent, "_foreground_matches",
                           return_value=(True, "")), \
              patch.object(screenact, "click", return_value=ok("click")) as click, \
-             patch.object(screenview, "look", return_value=SimpleNamespace()), \
+             patch.object(screenview, "wait_stable", return_value=SimpleNamespace()) as settle, \
              patch.object(screenview, "changed", return_value=True):
             result = computer_control._screen_click("New Post")
         match.assert_called_once_with("New Post", view=view, allow_vision=True)
