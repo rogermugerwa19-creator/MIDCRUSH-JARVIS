@@ -135,6 +135,16 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("without activating them", result)
         self.assertIn("chrome: 3 process(es)", result)
 
+    def test_browser_control_debug_action_routes_to_explicit_browser_debug_mode(self):
+        from actions import browser_control
+        with patch("actions.diagnostics.diagnostics",
+                   return_value="read-only browser debug report") as run:
+            result = browser_control.browser_control(
+                {"action": "debug"}, player=None
+            )
+        self.assertEqual(result, "read-only browser debug report")
+        run.assert_called_once_with({"mode": "browser_debug"}, player=None)
+
     def test_browser_control_does_not_use_extension_for_actions(self):
         from actions import browser_control
         self.assertIsNone(browser_control._browser_bridge_action(
