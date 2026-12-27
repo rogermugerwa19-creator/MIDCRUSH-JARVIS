@@ -114,15 +114,17 @@ class ComputerUsePermissionTests(unittest.TestCase):
 
     def test_user_can_revoke_one_approved_app(self):
         with computer_use._LOCK:
-            computer_use._SESSION_ALLOWED.add("chrome.exe")
-            computer_use._SESSION_ALLOWED.add("firefox.exe")
+            computer_use._SESSION_ALLOWED.add(computer_use.fold("chrome.exe"))
+            computer_use._SESSION_ALLOWED.add(computer_use.fold("firefox.exe"))
         self.assertTrue(computer_use.revoke_app("Chrome.exe"))
-        self.assertEqual(computer_use.allowed_apps(), ("firefox.exe",))
+        self.assertEqual(computer_use.allowed_apps(), (computer_use.fold("firefox.exe"),))
         self.assertFalse(computer_use.revoke_app("chrome.exe"))
 
     def test_revoke_all_clears_every_session_approval(self):
         with computer_use._LOCK:
-            computer_use._SESSION_ALLOWED.update({"chrome.exe", "firefox.exe"})
+            computer_use._SESSION_ALLOWED.update({
+                computer_use.fold("chrome.exe"), computer_use.fold("firefox.exe")
+            })
         self.assertEqual(computer_use.revoke_all(), 2)
         self.assertEqual(computer_use.allowed_apps(), ())
 
