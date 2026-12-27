@@ -156,10 +156,10 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertEqual(result, "read-only browser debug report")
         run.assert_called_once_with({"mode": "browser_debug"}, player=None)
 
-    def test_browser_control_does_not_use_extension_for_actions(self):
+    def test_browser_control_keeps_native_fallback_for_screenshot(self):
         from actions import browser_control
         self.assertIsNone(browser_control._browser_bridge_action(
-            "smart_click", {"description": "Search"}, player=None
+            "screenshot", {}, player=None
         ))
 
     def test_standard_windows_token_is_reported_as_appropriate_for_normal_control(self):
