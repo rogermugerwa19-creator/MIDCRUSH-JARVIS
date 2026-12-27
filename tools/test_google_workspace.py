@@ -505,6 +505,63 @@ def test_calendar_create_rejects_invalid_or_reversed_times():
 
 
 
+
+class _CalendarDeleteEvents:
+    def __init__(self):
+        self.deleted = None
+
+    def get(self, **kwargs):
+        return _Request({
+            "summary": "Study session",
+            "start": {"dateTime": "2026-12-27T15:00:00+03:00"},
+            "end": {"dateTime": "2026-12-27T16:00:00+03:00"},
+        })
+
+    def delete(self, **kwargs):
+        self.deleted = kwargs
+        return _Request({})
+
+
+class _CalendarDeleteAPI:
+    def __init__(self):
+        self.events_api = _CalendarDeleteEvents()
+
+    def events(self):
+        return self.events_api
+
+
+def test_calendar_delete_waits_for_exact_confirmation():
+    import core.confirm as confirm
+    api = _CalendarDeleteAPI()
+    old_service, old_request, old_pending = PLUGIN._service, confirm.request, confirm.pending_title
+    captured = {}
+    PLUGIN._service = lambda name: api
+    confirm.request = lambda **kwargs: captured.update(kwargs) or "[CONFIRMATION_PENDING]"
+    confirm.pending_title = lambda: ""
+    try:
+        result = PLUGIN._calendar_delete({"event_id": "event-123"})
+        assert result == "[CONFIRMATION_PENDING]"
+        assert api.events_api.deleted is None
+        assert "Study session" in captured["detail"]
+        assert "event-123" in captured["detail"]
+        captured["run"]()
+        assert api.events_api.deleted == {"calendarId": "primary", "eventId": "event-123"}
+    finally:
+        PLUGIN._service, confirm.request, confirm.pending_title = old_service, old_request, old_pending
+
+
+def test_calendar_delete_rejects_missing_id_and_pending_confirmation():
+    assert "valid Google Calendar event_id" in PLUGIN._calendar_delete({})
+    import core.confirm as confirm
+    old_pending = confirm.pending_title
+    confirm.pending_title = lambda: "Send Gmail"
+    try:
+        result = PLUGIN._calendar_delete({"event_id": "event-123"})
+        assert "already awaiting confirmation" in result
+    finally:
+        confirm.pending_title = old_pending
+
+
 if __name__ == "__main__":
     tests = [
         test_gmail_draft_is_created_not_sent,
@@ -525,6 +582,8 @@ if __name__ == "__main__":
         test_tasks_complete_requires_confirmation,
         test_calendar_create_waits_for_exact_confirmation,
         test_calendar_create_rejects_invalid_or_reversed_times,
+        test_calendar_delete_waits_for_exact_confirmation,
+        test_calendar_delete_rejects_missing_id_and_pending_confirmation,
     ]
     for test_fn in tests:
         test_fn()
