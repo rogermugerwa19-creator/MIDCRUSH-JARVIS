@@ -3253,6 +3253,15 @@ class MainWindow(QMainWindow):
         if self.on_text_command:
             threading.Thread(target=self.on_text_command, args=(txt,), daemon=True).start()
 
+    def set_audio_level(self, level: float) -> None:
+        """Thread-safe bridge from the voice pipeline to the compact orb waveform."""
+        try:
+            value = max(0.0, min(1.0, float(level)))
+        except (TypeError, ValueError):
+            value = 0.0
+        # The Qt signal marshals updates from audio worker threads onto the UI thread.
+        self._orb_audio_sig.emit(value)
+
     def _apply_state(self, state: str):
         self.hud.state    = state
         self.hud.speaking = (state == "SPEAKING")
