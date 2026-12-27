@@ -66,8 +66,12 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
         transport, why = wa.get()
         if transport is None:
             return f"WhatsApp Personal is unavailable: {why}"
-        ok, message = transport.wait_for_session(timeout=8)
-        return message if ok else "WhatsApp Personal is not currently linked. " + message
+        ok, message = transport.session_status()
+        if ok is True:
+            return message
+        if ok is False:
+            return "WhatsApp Personal is not currently linked. " + message
+        return "WhatsApp Personal link status is unverified. " + message
     except Exception as exc:
         return f"WhatsApp Personal status could not be checked: {exc}"
     finally:
