@@ -28,8 +28,8 @@ def test_gmail_authorize_uses_workspace_connection_settings():
 
 def test_gmail_search_and_draft_delegate_to_shared_api():
     with patch.object(workspace, "_gmail_search", return_value="messages") as search:
-        assert gmail.run({"action": "search", "query": "from:alex"}) == "messages"
-    search.assert_called_once_with("from:alex")
+        assert gmail.run({"action": "search", "query": "from:alex", "max_results": 5}) == "messages"
+    search.assert_called_once_with("from:alex", max_results=5)
 
     params = {"action": "draft", "to": "a@example.com", "subject": "Hi", "body": "Hello"}
     with patch.object(workspace, "_gmail_draft", return_value="drafted") as draft:
