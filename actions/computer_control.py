@@ -181,7 +181,25 @@ def _screen_state():
         return None
 
 
-def _actuator_report(operation: str, act, before=None) -> str:
+def _focused_control_signature(view):
+    """Stable, non-content identity for the focused accessible control."""
+    if view is None or getattr(view, "degraded", True):
+        return None
+    focused = [
+        element for element in (getattr(view, "elements", None) or [])
+        if getattr(element, "focused", False)
+    ]
+    if len(focused) != 1:
+        return None
+    element = focused[0]
+    return (
+        str(getattr(element, "role", "") or "").casefold(),
+        str(getattr(element, "name", "") or "").casefold(),
+        tuple(getattr(element, "rect", ()) or ()),
+    )
+
+
+def _actuator_report(operation: str, act, before=None, *, verification_key: str = "") -> str:
     """Translate an actuator result without exposing typed text or claiming success."""
     if not getattr(act, "ok", False):
         return outcome.failed(
@@ -194,11 +212,28 @@ def _actuator_report(operation: str, act, before=None) -> str:
         try:
             from core import screenview
             after = screenview.look(budget_s=1.2, allow_ocr=False)
-            if screenview.changed(before, after):
+            same_app = (
+                getattr(before, "pid", 0) == getattr(after, "pid", 0)
+                and str(getattr(before, "app", "")).casefold()
+                == str(getattr(after, "app", "")).casefold()
+            )
+            key = str(verification_key or "").strip().casefold()
+            if key in {"tab", "shift+tab"} and same_app:
+                old_focus = _focused_control_signature(before)
+                new_focus = _focused_control_signature(after)
+                if old_focus is not None and new_focus is not None and old_focus != new_focus:
+                    return outcome.done(
+                        "computer_control",
+                        operation=operation,
+                        target=getattr(act, "target", "") or "",
+                        verification="focused control changed after keyboard navigation",
+                    )
+            elif same_app and screenview.changed(before, after):
                 return outcome.done(
                     "computer_control",
                     operation=operation,
                     target=getattr(act, "target", "") or "",
+                    verification="same-application screen state changed",
                 )
         except Exception:
             pass
@@ -232,7 +267,8 @@ def _guard_active_desktop(operation: str):
         return None, f"Could not verify the active application before {operation} ({type(exc).__name__}: {exc}). No input was sent."
 
 
-def _run_actuator(operation: str, callback, *, verify_change: bool = True) -> str:
+def _run_actuator(operation: str, callback, *, verify_change: bool = True,
+                   verification_key: str = "") -> str:
     # Keyboard, scroll and drag operations act on whichever app owns focus.
     # Re-check that app immediately before sending input, not just at approval time.
     view, guard_error = _guard_active_desktop(operation)
@@ -250,7 +286,7 @@ def _run_actuator(operation: str, callback, *, verify_change: bool = True) -> st
                 "computer_control", focus_error, operation=operation
             )
         act = callback()
-        return _actuator_report(operation, act, before)
+        return _actuator_report(operation, act, before, verification_key=verification_key)
     except Exception as exc:
         return outcome.failed(
             "computer_control",
@@ -413,9 +449,11 @@ def _hotkey(*keys) -> str:
 
 def _press(key: str, presses: int = 1) -> str:
     from core import screenact
+    key_name = str(key or "enter").strip().lower()
     return _run_actuator(
         "press",
-        lambda: screenact.press(str(key or "enter"), presses=max(1, min(50, int(presses or 1)))),
+        lambda: screenact.press(key_name, presses=max(1, min(50, int(presses or 1)))),
+        verification_key=key_name,
     )
 
 
