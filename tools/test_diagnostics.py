@@ -36,6 +36,25 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("Visible browser error indicators", result)
         self.assertIn("Foreground: chrome.exe", result)
 
+
+    def test_browser_mode_checks_extension_even_when_another_app_is_foreground(self):
+        view = SimpleNamespace(
+            app="python.exe", title="JERVIS", pid=99, source="uia",
+            degraded=False, scan_ms=10.0, window_rect=(0, 0, 800, 600),
+            bounds=(0, 0, 800, 600), reason="", elements=[], windows=[],
+        )
+        with patch.object(diagnostics, "_screen_diagnostics",
+                          return_value=(["Foreground: python.exe"], view)), \
+             patch.object(diagnostics, "_process_details",
+                          return_value=["process ok"]), \
+             patch.object(diagnostics, "_browser_bridge_report",
+                          return_value=["Chrome extension bridge: CONNECTED"]) as bridge:
+            result = diagnostics.diagnostics({"mode": "browser"})
+        bridge.assert_called_once_with()
+        self.assertIn("independently of desktop foreground focus", result)
+        self.assertIn("Chrome extension bridge: CONNECTED", result)
+        self.assertNotIn("Bring Chrome", result)
+
     def test_dependency_mode_does_not_scan_desktop(self):
         with patch.object(diagnostics, "_dependencies", return_value=["Mouse: READY"]), \
              patch.object(diagnostics, "_screen_diagnostics") as scan:
