@@ -112,6 +112,20 @@ class ComputerUsePermissionTests(unittest.TestCase):
         self.assertEqual(result, "generated data")
         run.assert_called_once()
 
+    def test_user_can_revoke_one_approved_app(self):
+        with computer_use._LOCK:
+            computer_use._SESSION_ALLOWED.add("chrome.exe")
+            computer_use._SESSION_ALLOWED.add("firefox.exe")
+        self.assertTrue(computer_use.revoke_app("Chrome.exe"))
+        self.assertEqual(computer_use.allowed_apps(), ("firefox.exe",))
+        self.assertFalse(computer_use.revoke_app("chrome.exe"))
+
+    def test_revoke_all_clears_every_session_approval(self):
+        with computer_use._LOCK:
+            computer_use._SESSION_ALLOWED.update({"chrome.exe", "firefox.exe"})
+        self.assertEqual(computer_use.revoke_all(), 2)
+        self.assertEqual(computer_use.allowed_apps(), ())
+
     def test_unknown_app_fails_closed(self):
         with patch("core.screenview.front_windows", return_value=[]), \
              patch("core.screenview._foreground", return_value=("", "", 0, None)):
