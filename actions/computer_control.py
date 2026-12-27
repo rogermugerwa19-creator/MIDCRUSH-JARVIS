@@ -289,6 +289,56 @@ def _focused_editable():
     return candidates[0], ""
 
 
+def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False,
+                        before=None) -> str:
+    """Verify text in the focused field; never resend uncertain input.
+
+    The actuator's success means Windows accepted input events, not that the
+    intended control contains the text. Read-back is attempted once. If the
+    field cannot be read, preserve the honest unverified result from the
+    existing screen-state check rather than guessing or retrying.
+    """
+    from core import screenact
+
+    try:
+        actual = screenact.field_text()
+    except Exception:
+        actual = None
+    if actual is None:
+        return _actuator_report(operation, _DeliveredInput(), before)
+
+    def normal(value):
+        return " ".join(str(value or "").split()).casefold()
+
+    wanted = normal(text)
+    observed = normal(actual)
+    landed = (
+        observed == wanted if clear_first
+        else bool(wanted) and wanted in observed
+    )
+    if landed:
+        return outcome.done(
+            "computer_control",
+            operation=operation,
+            verified=True,
+            verification="focused field text read-back",
+        )
+    return outcome.unverified(
+        "computer_control",
+        f"{operation} input was delivered, but the focused field did not "
+        "confirm the requested text; inspect it before retrying",
+        operation=operation,
+        verification="focused field read-back did not match",
+    )
+
+
+class _DeliveredInput:
+    """Minimal successful actuator marker for read-back fallback handling."""
+    ok = True
+    error = ""
+    target = ""
+
+
 def _type(text: str, interval: float = 0.03) -> str:
     from core import screenact
 
@@ -301,7 +351,14 @@ def _type(text: str, interval: float = 0.03) -> str:
             str(text if text is not None else ""),
             target=target,
         )
-        return _actuator_report("type", act, before)
+        if not getattr(act, "ok", False):
+            return outcome.failed(
+                "computer_control",
+                getattr(act, "error", "") or "typing input was refused",
+                operation="type",
+            )
+        return _verify_typed_text("type", str(text if text is not None else ""),
+                                  before=before)
     except Exception as exc:
         return outcome.failed(
             "computer_control",
@@ -329,7 +386,16 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
             target=target,
             clear_first=bool(clear_first),
         )
-        return _actuator_report("smart_type", act, before)
+        if not getattr(act, "ok", False):
+            return outcome.failed(
+                "computer_control",
+                getattr(act, "error", "") or "smart typing input was refused",
+                operation="smart_type",
+            )
+        return _verify_typed_text(
+            "smart_type", str(text if text is not None else ""),
+            clear_first=bool(clear_first), before=before,
+        )
     except Exception as exc:
         return outcome.failed(
             "computer_control",
