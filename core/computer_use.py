@@ -51,6 +51,19 @@ def _display_app_name(process: str = "", requested: str = "") -> str:
     return stem.replace("_", " ").replace("-", " ").strip().title() or "the application"
 
 
+def _app_key(value: str = "") -> str:
+    """Canonical permission key for an application name or executable path.
+
+    A requested name such as "Chrome" and the process discovered later as
+    "chrome.exe" must refer to the same app approval. Strip the executable
+    suffix before folding so focus and screen actions share one session key.
+    """
+    raw = str(value or "").strip().replace("\\", "/").rsplit("/", 1)[-1]
+    if raw.casefold().endswith(".exe"):
+        raw = raw[:-4]
+    return fold(raw)
+
+
 def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
     """Return (stable-ish process key, display label, executable) without focus changes."""
     try:
@@ -71,15 +84,15 @@ def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
                 or wanted in fold(title_text)
             ):
                 executable = process_text or requested
-                return fold(executable), _display_app_name(executable, requested), executable
+                return _app_key(executable), _display_app_name(executable, requested), executable
         # An explicit app target may be launched/focused by the actual action.
         # Its normalized name is sufficient for a one-session permission key.
-        return wanted, _display_app_name(requested, requested), requested
+        return _app_key(requested), _display_app_name(requested, requested), requested
 
     try:
         app, title, pid, _handle = screenview._foreground()
         if app and not screenview.is_own_pid(int(pid or 0)):
-            return fold(app), _display_app_name(app, app), app
+            return _app_key(app), _display_app_name(app, app), app
     except Exception:
         pass
 
@@ -88,7 +101,7 @@ def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
     if windows:
         _pid, process, title = windows[0]
         executable = str(process or title or "desktop application")
-        return fold(executable), _display_app_name(executable, executable), executable
+        return _app_key(executable), _display_app_name(executable, executable), executable
     return "", "", ""
 
 
@@ -104,7 +117,7 @@ def allowed_apps() -> tuple[str, ...]:
 
 def revoke_app(app_key: str) -> bool:
     """Revoke one app's approval immediately for the current JARVIS session."""
-    key = fold(str(app_key or "").strip())
+    key = _app_key(str(app_key or "").strip())
     if not key:
         return False
     with _LOCK:
