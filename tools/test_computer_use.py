@@ -1,0 +1,127 @@
+"""Tests for app-scoped desktop permissions; no real input is sent."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from core import computer_use
+
+
+class ComputerUsePermissionTests(unittest.TestCase):
+    def setUp(self):
+        computer_use.reset_session_permissions()
+
+    def tearDown(self):
+        computer_use.reset_session_permissions()
+
+    def test_first_access_waits_for_real_ui_confirmation(self):
+        with patch("core.screenview.front_windows", return_value=[
+            (123, "chrome.exe", "Example - Google Chrome")
+        ]), patch("core.screenview._foreground",
+                  return_value=("python.exe", "JARVIS", 999, 1)), \
+             patch("core.screenview.is_own_pid", return_value=True), \
+             patch("core.confirm.pending_title", return_value=""), \
+             patch("core.confirm.request", return_value="[CONFIRMATION_PENDING]") as request:
+            run = unittest.mock.Mock(return_value="screen read completed")
+            result = computer_use.with_app_permission(
+                action="screen_read", target_app="Chrome",
+                player=None, run=run,
+            )
+
+        self.assertIn("CONFIRMATION_PENDING", result)
+        run.assert_not_called()
+        request.assert_called_once()
+        self.assertIn("Example - Google Chrome", request.call_args.kwargs["title"])
+        self.assertIn("this JARVIS session", request.call_args.kwargs["detail"])
+        self.assertTrue(callable(request.call_args.kwargs["run"]))
+
+    def test_approval_grants_only_that_app_for_current_session(self):
+        captured = {}
+        def ask(**kwargs):
+            captured.update(kwargs)
+            return "[CONFIRMATION_PENDING]"
+
+        with patch("core.screenview.front_windows", return_value=[
+            (123, "chrome.exe", "Example - Google Chrome")
+        ]), patch("core.screenview._foreground",
+                  return_value=("python.exe", "JARVIS", 999, 1)), \
+             patch("core.screenview.is_own_pid", return_value=True), \
+             patch("core.confirm.pending_title", return_value=""), \
+             patch("core.confirm.request", side_effect=ask):
+            first_run = unittest.mock.Mock(return_value="clicked")
+            result = computer_use.with_app_permission(
+                action="screen_click", target_app="Chrome",
+                player=None, run=first_run,
+            )
+            self.assertIn("CONFIRMATION_PENDING", result)
+            first_run.assert_not_called()
+            approved_result = captured["run"]()
+            self.assertEqual(approved_result, "clicked")
+            first_run.assert_called_once()
+
+            second_run = unittest.mock.Mock(return_value="typed")
+            result2 = computer_use.with_app_permission(
+                action="screen_type", target_app="Chrome",
+                player=None, run=second_run,
+            )
+
+        self.assertEqual(result2, "typed")
+        second_run.assert_called_once()
+        self.assertEqual(len(computer_use.allowed_apps()), 1)
+
+    def test_permission_for_one_app_does_not_authorize_another(self):
+        captured = []
+        def ask(**kwargs):
+            captured.append(kwargs)
+            return "[CONFIRMATION_PENDING]"
+
+        with patch("core.screenview.front_windows", return_value=[
+            (123, "chrome.exe", "Chrome"),
+            (456, "firefox.exe", "Firefox"),
+        ]), patch("core.screenview._foreground",
+                  return_value=("python.exe", "JARVIS", 999, 1)), \
+             patch("core.screenview.is_own_pid", return_value=True), \
+             patch("core.confirm.pending_title", return_value=""), \
+             patch("core.confirm.request", side_effect=ask):
+            chrome_run = unittest.mock.Mock(return_value="ok")
+            computer_use.with_app_permission(
+                action="screen_read", target_app="Chrome",
+                player=None, run=chrome_run,
+            )
+            captured[0]["run"]()
+            firefox_run = unittest.mock.Mock(return_value="ok")
+            result = computer_use.with_app_permission(
+                action="screen_read", target_app="Firefox",
+                player=None, run=firefox_run,
+            )
+
+        self.assertIn("CONFIRMATION_PENDING", result)
+        firefox_run.assert_not_called()
+        self.assertEqual(len(captured), 2)
+
+    def test_non_desktop_action_does_not_prompt(self):
+        run = unittest.mock.Mock(return_value="generated data")
+        result = computer_use.with_app_permission(
+            action="random_data", target_app="Chrome",
+            player=None, run=run,
+        )
+        self.assertEqual(result, "generated data")
+        run.assert_called_once()
+
+    def test_unknown_app_fails_closed(self):
+        with patch("core.screenview.front_windows", return_value=[]), \
+             patch("core.screenview._foreground", return_value=("", "", 0, None)):
+            run = unittest.mock.Mock(return_value="should not run")
+            result = computer_use.with_app_permission(
+                action="screen_read", player=None, run=run,
+            )
+        self.assertIn("status=failed", result)
+        run.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
