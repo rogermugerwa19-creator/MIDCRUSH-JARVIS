@@ -3131,6 +3131,11 @@ class MainWindow(QMainWindow):
     # ── Irreversible-action confirmation ─────────────────────────────────────
 
     def _show_confirm_banner(self, title: str, detail: str):
+        # A permission/confirmation prompt must remain visible while the main
+        # HUD is hidden behind the compact orb. Restore the HUD before showing
+        # the banner; otherwise restricted desktop actions could wait unseen.
+        if not self.isVisible():
+            self._leave_compact_mode()
         self._hide_confirm_banner()
         ov = ConfirmBanner(title, detail, parent=self.centralWidget())
         ov.answered.connect(self._on_confirm_answered)
