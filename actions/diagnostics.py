@@ -196,6 +196,12 @@ def _screen_diagnostics(
         lines.append("Focused control names: " + ", ".join(names))
 
     windows = list(getattr(view, "windows", []) or [])
+    if target_app:
+        approved_name = str(target_app).strip().casefold()
+        windows = [
+            (process, title) for process, title in windows
+            if str(process or "").strip().casefold() == approved_name
+        ]
     if windows:
         lines.append(
             "Visible windows: " + "; ".join(
