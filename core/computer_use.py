@@ -182,8 +182,11 @@ def with_app_permission(
             say = getattr(player, "request_say", None) if player else None
             if callable(say):
                 say(
-                    f"The user approved desktop access to {label}. The requested "
-                    f"operation returned: {result}. Report the result accurately."
+                    f"The user approved desktop access to {label} for this JARVIS "
+                    f"session. The requested operation returned: {result}. Report "
+                    "the result accurately, then continue any remaining steps in "
+                    "the user's original task using this same approved application; "
+                    "do not request the same app permission again."
                 )
 
         return confirm.request(
