@@ -73,6 +73,27 @@ class ComputerUsePermissionTests(unittest.TestCase):
         second_run.assert_called_once()
         self.assertEqual(len(computer_use.allowed_apps()), 1)
 
+    def test_focus_window_routes_app_name_into_permission_scope(self):
+        # focus_window identifies the requested application as app_name;
+        # all other desktop actions normally identify it as target_app.
+        # The permission gate must see the same explicit app identity.
+        import importlib
+        control = importlib.import_module("actions.computer_control")
+        with patch("core.computer_use.with_app_permission",
+                   return_value="routed") as gate, \
+             patch.object(control, "_computer_control_impl",
+                          return_value="focused"):
+            result = control.computer_control(
+                {"action": "focus_window", "app_name": "Chrome"},
+                player=None,
+            )
+
+        self.assertEqual(result, "routed")
+        self.assertEqual(
+            gate.call_args.kwargs["target_app"],
+            "Chrome",
+        )
+
     def test_permission_for_one_app_does_not_authorize_another(self):
         captured = []
         def ask(**kwargs):
