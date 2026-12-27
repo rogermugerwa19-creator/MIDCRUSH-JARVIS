@@ -1615,7 +1615,7 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. "
+        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
         "Type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, take screenshots, and read the current desktop as structured text and controls. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
@@ -1639,7 +1639,7 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer after on-screen, app-scoped approval (once per app per JARVIS session): type, click, hotkeys, scroll, screenshots, and close_app to close a named application. Keep Windows target apps visible while controlling them."
+        "Controls the computer after on-screen, app-scoped approval (once per app per JARVIS session): type, click, hotkeys, scroll, screenshots, and close_app to close a named application. Keep Windows target apps visible while controlling them. For an explicit button-click request, do not replace a failed/unverified click with typing or pasting; report the actual result."
     ),
     "parameters": {
         "type": "OBJECT",
