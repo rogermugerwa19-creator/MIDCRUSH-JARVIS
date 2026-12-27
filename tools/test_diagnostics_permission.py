@@ -40,9 +40,6 @@ class DiagnosticsPermissionTests(unittest.TestCase):
             app="chrome.exe", title="Google Chrome", source="uia",
             degraded=False, elements=[], reason="no readable controls",
         )
-        with patch.object(diagnostics.screenview if hasattr(diagnostics, "screenview") else diagnostics,
-                          "_unused", create=True):
-            pass
         with patch("core.screenview._OS", "windows"), \
              patch("core.screenview.front_windows", return_value=[
                  (101, "chrome.exe", "Google Chrome"),
