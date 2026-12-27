@@ -42,6 +42,32 @@ class WorkspaceTaskUiTests(unittest.TestCase):
 
 
 
+
+    def test_screen_watch_status_omits_protected_controls(self):
+        from actions import computer_control
+        from unittest.mock import patch
+        snapshot = {
+            "captured_at": 1_800_000_000.0,
+            "app": "chrome.exe",
+            "title": "Google Chrome",
+            "pid": 321,
+            "source": "uia",
+            "degraded": False,
+            "controls": [
+                {"role": "button", "name": "New tab", "enabled": True},
+            ],
+        }
+        with patch.object(computer_control, "_SCREEN_WATCH_THREAD",
+                          type("Thread", (), {"is_alive": lambda self: True})()), \
+             patch.object(computer_control, "_SCREEN_WATCH_STOP") as stop, \
+             patch.object(computer_control, "_SCREEN_WATCH_SNAPSHOT", snapshot), \
+             patch.object(computer_control, "_SCREEN_WATCH_ERROR", ""):
+            stop.is_set.return_value = False
+            result = computer_control.screen_watch_status()
+        self.assertIn("chrome.exe", result)
+        self.assertIn("New tab", result)
+        self.assertIn("local observation only", result)
+
 class StartupBriefingWakeModeTests(unittest.TestCase):
     def test_startup_briefing_runs_when_wake_word_mode_starts_asleep(self):
         import tempfile
