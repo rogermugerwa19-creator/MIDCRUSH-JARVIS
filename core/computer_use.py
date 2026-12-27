@@ -28,6 +28,29 @@ DESKTOP_ACTIONS = frozenset({
 })
 
 
+_APP_DISPLAY_NAMES = {
+    "chrome.exe": "Google Chrome",
+    "msedge.exe": "Microsoft Edge",
+    "firefox.exe": "Mozilla Firefox",
+    "brave.exe": "Brave",
+    "opera.exe": "Opera",
+    "vivaldi.exe": "Vivaldi",
+    "explorer.exe": "File Explorer",
+    "notepad.exe": "Notepad",
+}
+
+
+def _display_app_name(process: str = "", requested: str = "") -> str:
+    """Use a stable app identity in permission prompts, never a changing tab title."""
+    raw = str(process or requested or "").strip()
+    executable = raw.replace("\\\\", "/").rsplit("/", 1)[-1]
+    key = executable.casefold()
+    if key in _APP_DISPLAY_NAMES:
+        return _APP_DISPLAY_NAMES[key]
+    stem = executable[:-4] if key.endswith(".exe") else executable
+    return stem.replace("_", " ").replace("-", " ").strip().title() or "the application"
+
+
 def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
     """Return (stable-ish process key, display label, executable) without focus changes."""
     try:
@@ -48,15 +71,15 @@ def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
                 or wanted in fold(title_text)
             ):
                 executable = process_text or requested
-                return fold(executable), title_text or executable, executable
+                return fold(executable), _display_app_name(executable, requested), executable
         # An explicit app target may be launched/focused by the actual action.
         # Its normalized name is sufficient for a one-session permission key.
-        return wanted, requested, requested
+        return wanted, _display_app_name(requested, requested), requested
 
     try:
         app, title, pid, _handle = screenview._foreground()
         if app and not screenview.is_own_pid(int(pid or 0)):
-            return fold(app), title or app, app
+            return fold(app), _display_app_name(app, app), app
     except Exception:
         pass
 
@@ -65,7 +88,7 @@ def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
     if windows:
         _pid, process, title = windows[0]
         executable = str(process or title or "desktop application")
-        return fold(executable), str(title or executable), executable
+        return fold(executable), _display_app_name(executable, executable), executable
     return "", "", ""
 
 
