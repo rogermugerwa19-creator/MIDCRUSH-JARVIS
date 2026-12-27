@@ -316,12 +316,36 @@ def screen_find(description: str) -> str:
     )
 
 
+def _foreground_matches(view: screenview.View) -> tuple[bool, str]:
+    """Refuse stale targets if focus changed after the screen was inspected."""
+    try:
+        app, title, pid, _handle = screenview._foreground()
+        current_pid = int(pid or 0)
+    except Exception as exc:
+        return False, f"Could not verify the foreground application ({type(exc).__name__}: {exc})."
+    if not current_pid:
+        return False, "The foreground application could not be identified; no input was sent."
+    if view.pid and current_pid != int(view.pid):
+        return False, (
+            f"Focus changed from {view.app or 'the inspected application'} "
+            f"to {app or title or 'another application'} while locating the control. "
+            "No input was sent; inspect the screen again."
+        )
+    return True, ""
+
+
 def screen_click(description: str) -> str:
     target, view, source, error = find_target(description)
     if target is None:
         if "Several controls" in error:
             return outcome.ask("screen_click", error, app=view.app)
         return outcome.failed("screen_click", error, app=view.app)
+
+    # The user may switch windows while accessibility/vision is locating
+    # the target. Never deliver a stale rectangle into a different app.
+    same_app, focus_error = _foreground_matches(view)
+    if not same_app:
+        return outcome.failed("screen_click", focus_error, app=view.app)
 
     # Show the dedicated JARVIS pointer marker before input is delivered.
     try:
@@ -377,6 +401,10 @@ def screen_type(description: str, text: str, clear_first: bool = True) -> str:
             error or "No accessible text field matched. I will not type into a guessed coordinate.",
             app=view.app,
         )
+
+    same_app, focus_error = _foreground_matches(view)
+    if not same_app:
+        return outcome.failed("screen_type", focus_error, app=view.app)
 
     result = screenact.type_text(
         text, target=target, clear_first=bool(clear_first)
