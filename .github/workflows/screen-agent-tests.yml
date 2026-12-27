@@ -97,8 +97,11 @@ jobs:
       - name: Run app-scoped computer permission tests
         run: python tools/test_computer_use.py
 
-      - name: Run explicit browser-debug and diagnostics tests
+      - name: Run explicit browser and app diagnostics tests
         run: python tools/test_diagnostics.py
+
+      - name: Run native app-debug tests
+        run: python tools/test_native_app_debug.py
 
       - name: Run automatic Chrome inspect-act-verify tests
         run: python tools/test_browser_bridge_control.py
