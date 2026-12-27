@@ -902,53 +902,46 @@ def _screen_find(description: str, target_app: str = "") -> str:
 
 
 def _screen_click(description: str, target_app: str = "") -> str:
-    """Click one uniquely named, enabled control and inspect the resulting screen."""
+    """Click one uniquely identified control, refusing stale or ambiguous targets."""
     description = str(description or "").strip()
     if not description:
         return outcome.failed("computer_control", "no control description was supplied")
 
     try:
+        from core import screen_agent
         view, screenact, screenview, error = _screen_context(target_app)
         if error:
             return outcome.failed("computer_control", error, target=description)
         if view is None:
-            return outcome.failed("computer_control", "the screen could not be read",
-                                  target=description)
-
-        hits = view.find(description, interactable_only=True, limit=8)
-        if not hits:
-            visible = view.find(description, limit=4)
-            nearby = ", ".join(
-                f"{_element_label(el)!r} ({el.role})" for el in visible
-            )
-            reason = (
-                f"Visible text was found but no clickable control was identified: {nearby}."
-                if nearby else
-                f"No enabled clickable control matching {description!r} was found."
-            )
-            if view.reason:
-                reason += f" Screen reader: {view.reason}."
-            return outcome.failed("computer_control", reason, target=description)
-
-        target = hits[0]
-        target_name = _element_label(target)
-        target_fold = appidentity.fold(target_name)
-        duplicates = [
-            el for el in hits
-            if appidentity.fold(_element_label(el)) == target_fold
-            and el.role == target.role
-        ]
-        if len(duplicates) > 1:
-            choices = ", ".join(
-                f"id={el.eid}, bounds={el.rect}" for el in duplicates[:4]
-            )
             return outcome.failed(
-                "computer_control",
-                f"Multiple {target.role} controls are named {target_name!r}; "
-                f"nothing was clicked. Disambiguate the target ({choices}).",
+                "computer_control", "the screen could not be read",
                 target=description,
             )
 
+        # Share the same strict matcher as the accessibility-first screen agent.
+        # This prevents a lone weak match such as "New" from being mistaken for
+        # "New Post", and refuses duplicate labels rather than clicking hits[0].
+        target, match_error, _ = screen_agent.find_element(description, view)
+        if target is None:
+            if "Several controls" in match_error:
+                return outcome.ask(
+                    "computer_control", match_error, target=description,
+                    app=view.app,
+                )
+            return outcome.failed(
+                "computer_control",
+                match_error or f"No unique control matched {description!r}.",
+                target=description, app=view.app,
+            )
+
+        same_app, focus_error = screen_agent._foreground_matches(view)
+        if not same_app:
+            return outcome.failed(
+                "computer_control", focus_error,
+                target=description, app=view.app,
+            )
+
+        target_name = _element_label(target)
         delivered = screenact.click(target, expect_process=view.app)
         if not delivered.ok:
             return outcome.failed(
@@ -956,13 +949,15 @@ def _screen_click(description: str, target_app: str = "") -> str:
                 target=target_name,
             )
 
-        # The actuator confirms input delivery, not the application's intention.
+        # Input delivery is not task completion. Re-read the desktop and report
+        # success only when a visible state change is actually observed.
         after = screenview.look(budget_s=1.4, allow_ocr=False)
         if screenview.changed(view, after):
-            return (
-                f"Click input delivered to {target_name!r} ({target.role}) in "
-                f"{view.app or 'the foreground app'}. The screen changed afterward; "
-                "inspect the new screen before saying the larger task is complete."
+            return outcome.done(
+                "computer_control",
+                "screen changed after the click; inspect the new screen before "
+                "claiming the larger task is complete",
+                target=target_name, app=view.app, verified=True,
             )
         return outcome.unverified(
             "computer_control",
