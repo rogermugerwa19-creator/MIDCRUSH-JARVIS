@@ -983,7 +983,8 @@ def _window_for_pid_windows(target_pid: int, target_title: str = "") -> tuple[An
             return None, ""
         candidates.sort(key=lambda row: row[0], reverse=True)
         _score, hwnd, title = candidates[0]
-        return hwnd, title
+        handle = int(hwnd) if isinstance(hwnd, int) else int(hwnd.value or 0)
+        return handle, title
     except Exception:
         return None, ""
 
