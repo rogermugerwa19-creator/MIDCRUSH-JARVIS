@@ -93,10 +93,30 @@ def _process_details(pid: int) -> list[str]:
         return [f"Process details unavailable: {type(exc).__name__}: {exc}"]
 
 
-def _screen_diagnostics(max_controls: int = 24) -> tuple[list[str], object | None]:
+def _screen_diagnostics(
+    max_controls: int = 24, target_app: str = ""
+) -> tuple[list[str], object | None]:
     try:
         from core import screenview
-        view = screenview.look(budget_s=3.5, allow_ocr=True)
+        view = None
+        if target_app:
+            wanted = str(target_app).strip().casefold()
+            for pid, process, title in screenview.front_windows(80):
+                if (wanted == str(process or "").casefold()
+                        or wanted in str(process or "").casefold()
+                        or wanted in str(title or "").casefold()):
+                    view = screenview.look(
+                        budget_s=3.5, allow_ocr=True,
+                        target_pid=int(pid), target_title=str(title or ""),
+                    )
+                    break
+            if view is None:
+                return [
+                    f"Screen inspection refused: the approved app '{target_app}' has no visible window.",
+                    "No other application's content was inspected.",
+                ], None
+        else:
+            view = screenview.look(budget_s=3.5, allow_ocr=True)
     except Exception as exc:
         return [
             f"Screen inspection FAILED: {type(exc).__name__}: {exc}",
@@ -117,7 +137,7 @@ def _screen_diagnostics(max_controls: int = 24) -> tuple[list[str], object | Non
              for token in (" - google chrome", " - microsoft edge", " - firefox"))
 
     lines = [
-        f"Foreground: {view.app or 'unknown'}; title={str(view.title or 'unknown')[:160]}; "
+        f"Inspected app: {view.app or 'unknown'}; title={str(view.title or 'unknown')[:160]}; "
         f"pid={view.pid or 0}",
         f"Screen backend: {view.source}; degraded={bool(view.degraded)}; "
         f"scan={float(getattr(view, 'scan_ms', 0.0)):.0f} ms",
@@ -314,7 +334,9 @@ def _browser_process_report() -> list[str]:
         ]
 
 
-def _browser_window_report(current_view=None, max_windows: int = 4) -> list[str]:
+def _browser_window_report(
+    current_view=None, max_windows: int = 4, allowed_process: str = ""
+) -> list[str]:
     """Inspect browser accessibility trees by HWND while leaving focus untouched."""
     try:
         from core import screenview
@@ -341,9 +363,16 @@ def _browser_window_report(current_view=None, max_windows: int = 4) -> list[str]
                 continue
             candidates.append((int(pid), str(process or "browser"), str(title or ""), family or "browser"))
 
+        if allowed_process:
+            approved = str(allowed_process).strip().casefold()
+            candidates = [
+                item for item in candidates
+                if str(item[1] or "").strip().casefold() == approved
+            ]
+
         if not candidates:
             return [
-                "Browser windows: no visible, non-minimised browser window was found.",
+                "Browser windows: no visible, non-minimised browser window for the approved app was found.",
                 "JERVIS did not change focus. A minimised or closed window is not inspected."
             ]
 
@@ -504,13 +533,14 @@ def _runtime_report(player=None) -> list[str]:
     return lines
 
 
-def diagnostics(
+def _diagnostics_unchecked(
     parameters: dict | None = None,
     response=None,
     player=None,
     session_memory=None,
+    approved_app: str = "",
 ) -> str:
-    """Read-only system, app, screen, browser and dependency diagnostics."""
+    """Build a report after the relevant desktop app has been approved."""
     params = parameters or {}
     mode = str(params.get("mode", "full") or "full").strip().lower()
     if mode not in {"full", "screen", "browser", "dependencies", "runtime"}:
@@ -528,7 +558,8 @@ def diagnostics(
             lines.extend(_dependencies())
         if mode in {"full", "screen", "browser"}:
             screen_lines, view = _screen_diagnostics(
-                max_controls=max(8, min(int(params.get("max_controls", 24)), 60))
+                max_controls=max(8, min(int(params.get("max_controls", 24)), 60)),
+                target_app=approved_app,
             )
             lines.extend(screen_lines)
             if view is not None:
@@ -538,7 +569,9 @@ def diagnostics(
             # and inspect its Windows UIA tree by HWND. This does not steal focus.
             if mode == "browser":
                 lines.extend(_browser_process_report())
-                lines.extend(_browser_window_report(current_view=view))
+                lines.extend(_browser_window_report(
+                    current_view=view, allowed_process=approved_app
+                ))
                 # The extension is retained only as an optional deep-debug path.
                 # Normal browser control and page reading use native Windows APIs.
                 lines.extend(_browser_bridge_report())
@@ -551,6 +584,48 @@ def diagnostics(
             f"diagnostic run failed: {type(exc).__name__}: {exc}",
             mode=mode,
         )
+
+
+
+def diagnostics(
+    parameters: dict | None = None,
+    response=None,
+    player=None,
+    session_memory=None,
+) -> str:
+    """Read-only diagnostics; screen/browser content requires app approval."""
+    params = parameters or {}
+    mode = str(params.get("mode", "full") or "full").strip().lower()
+    if mode not in {"full", "screen", "browser", "dependencies", "runtime"}:
+        return _diagnostics_unchecked(
+            parameters, response=response, player=player,
+            session_memory=session_memory,
+        )
+
+    if mode in {"full", "screen", "browser"}:
+        from core import computer_use
+        requested_app = str(params.get("target_app") or "").strip()
+        _app_key, _label, executable = computer_use._resolve_app(requested_app)
+        if not executable:
+            return computer_use.with_app_permission(
+                action="diagnose", target_app=requested_app, player=player,
+                run=lambda: _diagnostics_unchecked(
+                    parameters, response=response, player=player,
+                    session_memory=session_memory, approved_app="",
+                ),
+            )
+        return computer_use.with_app_permission(
+            action="diagnose", target_app=executable, player=player,
+            run=lambda: _diagnostics_unchecked(
+                parameters, response=response, player=player,
+                session_memory=session_memory, approved_app=executable,
+            ),
+        )
+
+    return _diagnostics_unchecked(
+        parameters, response=response, player=player,
+        session_memory=session_memory,
+    )
 
 
 TOOL = {
@@ -575,6 +650,10 @@ TOOL = {
             "max_controls": {
                 "type": "INTEGER",
                 "description": "Maximum visible screen controls to inspect (8-60, default 24)"
+            },
+            "target_app": {
+                "type": "STRING",
+                "description": "Optional application name. Screen and browser content is inspected only after this app's on-screen permission is approved."
             },
         },
         "required": [],
