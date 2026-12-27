@@ -126,6 +126,26 @@ class ComputerUsePermissionTests(unittest.TestCase):
                 "Chrome",
             )
 
+    def test_named_click_accepts_target_alias_and_explicit_app_alias(self):
+        import importlib
+        control = importlib.import_module("actions.computer_control")
+        captured = {}
+
+        def gate(**kwargs):
+            captured.update(kwargs)
+            return kwargs["run"]()
+
+        with patch("core.computer_use.with_app_permission", side_effect=gate), \
+             patch.object(control, "_computer_control_impl",
+                          side_effect=lambda params, **kwargs: params.get("description", "")):
+            result = control.computer_control(
+                {"action": "click", "target": "New tab", "app": "Google Chrome"},
+                player=None,
+            )
+
+        self.assertEqual(result, "New tab")
+        self.assertEqual(captured["target_app"], "Google Chrome")
+
     def test_named_screen_action_carries_permission_inferred_app_into_execution(self):
         import importlib
         control = importlib.import_module("actions.computer_control")
@@ -147,6 +167,14 @@ class ComputerUsePermissionTests(unittest.TestCase):
 
         self.assertEqual(result, "chrome.exe")
         self.assertEqual(captured["target_app"], "chrome.exe")
+
+    def test_chrome_display_name_and_executable_share_one_permission_key(self):
+        self.assertEqual(computer_use._app_key("Google Chrome"),
+                         computer_use._app_key("chrome.exe"))
+        self.assertEqual(computer_use._app_key("Microsoft Edge"),
+                         computer_use._app_key("msedge.exe"))
+        self.assertEqual(computer_use._app_key("Mozilla Firefox"),
+                         computer_use._app_key("firefox.exe"))
 
     def test_name_approval_is_reused_when_later_detected_as_exe(self):
         captured = {}
