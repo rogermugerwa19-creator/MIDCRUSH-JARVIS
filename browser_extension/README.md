@@ -1,43 +1,62 @@
-# Optional JERVIS Chrome Deep-Diagnostics Bridge
+# JERVIS Browser Bridge
 
-This Manifest V3 extension is an OPTIONAL add-on for extra Chrome diagnostics.
-It is not required to control Chrome or any other browser. Normal browser
-control uses native Windows UI Automation and the real mouse/keyboard. Native
-diagnostics can inspect visible browser windows without bringing them forward.
+The JERVIS Manifest V3 extension connects JERVIS to the user's existing Chrome
+profile and active tabs. When connected, JERVIS automatically inspects the
+current page before a browser action, uses page-aware controls for supported
+operations, and inspects the page again to verify the result. If the extension
+is unavailable or the page is a protected Chrome-internal surface, JERVIS
+falls back to its native Windows screen, mouse, keyboard and accessibility
+controller. It does not create a second browser profile.
 
-Install this only when you specifically need extra Chrome DOM, JavaScript
-console and network-request evidence. It applies to Chrome only; JERVIS does
-not require a separate extension for Edge, Firefox, Brave, Opera or Vivaldi.
+The bridge is designed for Chrome. Edge, Firefox, Brave, Opera and Vivaldi
+continue through the native desktop controller unless the corresponding
+browser extension support is explicitly added in a future release.
 
-It uses the user's existing Chrome profile and does not create a second profile.
+## Install or refresh the extension
 
-## Optional installation
-
-1. Start JERVIS once so its local bridge server is available.
+1. Start JERVIS so its local bridge server can start.
 2. Open `chrome://extensions` in Chrome.
-3. Turn on **Developer mode**.
-4. Choose **Load unpacked** and select this repository's `browser_extension`
-   folder.
-5. Accept Chrome's extension permissions. The **debugger** permission is used
-   only when JERVIS runs browser diagnostics; it can conflict with an already
-   open DevTools window, in which case JERVIS reports that limitation.
+3. Enable **Developer mode**.
+4. Choose **Load unpacked** and select this repository's
+   `browser_extension` folder.
+5. Accept the extension permissions requested by Chrome.
 6. Keep the extension enabled. Its popup shows whether it is connected.
 
-The extension ID is pinned by the manifest public key. The Python bridge accepts
-requests only from that extension origin and requires a random bearer token
-stored under `%USERPROFILE%\.jarvis_profiles\browser_bridge.token`. The token
-is never committed to GitHub.
+If an older JERVIS browser extension is already installed, load this current
+repository folder and verify that the JERVIS Browser Bridge popup reports
+connected. The extension does not install itself or change Chrome permissions
+without the user's action.
 
-## Optional deep-debugging scope
+## Browser actions
 
-- Inspect current page title, URL, load state, visible text, alerts and controls.
-- Capture Chrome DevTools Protocol HTTP errors, failed requests, JavaScript
-  exceptions and console warnings/errors while a diagnostic session is attached.
-- Read tabs, click uniquely identified visible controls, fill ordinary visible
-  text fields, scroll, navigate, reload, and move between tabs.
-- Never read password, hidden, one-time-code or credential fields; never submit
-  a form as a side effect of typing.
+When connected, the bridge supports:
 
-The extension cannot inject into Chrome internal pages, the Chrome Web Store,
-or browser permission pages. A user must explicitly install and grant its
-permissions. The local bridge binds only to 127.0.0.1.
+- Inspect the active tab's title, URL, load state, visible text, alerts and
+  visible controls before acting.
+- Click uniquely matched visible buttons, links, tabs and controls.
+- Enter text into visible ordinary text fields and verify the field read-back.
+- Scroll, press common keys, navigate, open and close tabs, switch tabs, reload,
+  and move backward or forward.
+- Inspect the page again after an action and report whether the result was
+  verified or remains unconfirmed.
+- Run explicit deep diagnostics for Chrome DevTools HTTP errors, failed
+  requests, JavaScript exceptions and console warnings/errors.
+
+JERVIS asks for confirmation before actions that may send, publish, delete,
+share, purchase, or submit data. Typing into a form does not submit it. The
+extension refuses password, one-time-code, payment-card and other protected
+credential fields.
+
+## Security and limitations
+
+- The local bridge binds only to `127.0.0.1`.
+- Requests require the pinned extension origin and a random bearer token stored
+  outside the repository under
+  `%USERPROFILE%\\.jarvis_profiles\\browser_bridge.token`.
+- The token is never committed to GitHub.
+- Chrome internal pages, the Chrome Web Store and browser permission pages are
+  protected and cannot be scripted by this extension.
+- Deep DevTools capture uses Chrome's debugger permission. It is only used for
+  explicit browser diagnostics, not for every ordinary click or typing action.
+- If the extension is disconnected, JERVIS falls back to visible native desktop
+  control; it must not claim that page-level inspection or verification ran.
