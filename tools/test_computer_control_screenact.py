@@ -267,37 +267,35 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("Visible browser error indicators", result)
         self.assertIn("err_name_not_resolved", result) if "err_name_not_resolved" in result else self.assertIn("this site can't be reached", result)
 
-    def test_browser_bridge_requires_approval_for_consequential_click(self):
+    def test_browser_control_hook_never_routes_actions_through_extension(self):
         fake = SimpleNamespace(
             connected=True,
-            request=lambda operation, args: {
-                "ok": False, "needs_confirmation": True,
-                "error": "This control may submit data."
-            },
+            request=lambda *_args, **_kwargs: self.fail("extension must not control browser input"),
         )
-        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake), \
-             patch.object(browser_control_action, "_request_browser_confirmation",
-                          return_value="confirmation pending") as gate:
-            result = browser_control_action._browser_bridge_action(
-                "smart_click", {"description": "Publish"}
-            )
-        gate.assert_called_once()
-        self.assertEqual(result, "confirmation pending")
-        self.assertIn("This control may submit data", gate.call_args.kwargs["detail"])
-    def test_browser_bridge_page_text_is_marked_untrusted(self):
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+            self.assertIsNone(browser_control_action._browser_bridge_action(
+                "smart_click", {"description": "Search"}
+            ))
+            self.assertIsNone(browser_control_action._browser_bridge_action(
+                "smart_type", {"description": "Search", "text": "hello"}
+            ))
+
+    def test_optional_browser_bridge_diagnostics_marks_page_text_untrusted(self):
         fake = SimpleNamespace(
-            connected=True,
-            request=lambda operation, args: {
+            status=lambda: {"running": True, "connected": True, "error": ""},
+            request=lambda operation, timeout=20.0: {
                 "ok": True,
-                "title": "Test page",
-                "url": "https://example.com/",
-                "page_text": "Example page content",
+                "page": {
+                    "title": "Test page", "url": "https://example.com/",
+                    "ready_state": "complete", "controls": [],
+                    "alerts": [], "page_text": "Example page content",
+                },
+                "devtools": {"events": []},
             },
         )
-        with patch.object(browser_control_action, "_detect_foreground_browser", return_value="chrome"), \
-             patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
-            result = browser_control_action._browser_bridge_action("get_text", {})
-        self.assertIn("<<<UNTRUSTED source=browserpagetext>>>", result)
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
+            result = "\n".join(diagnostics_action._browser_bridge_report())
+        self.assertIn("UNTRUSTED", result)
         self.assertIn("Example page content", result)
 
     def test_browser_bridge_python_and_extension_sources_compile(self):
@@ -323,36 +321,6 @@ class ComputerControlScreenactTests(unittest.TestCase):
         if node:
             worker = ROOT / "browser_extension" / "service_worker.js"
             subprocess.run([node, "--check", str(worker)], check=True, capture_output=True, text=True)
-
-    def test_model_cannot_forge_browser_confirmation_flag(self):
-        calls = []
-        captured = {}
-        class FakeBridge:
-            connected = True
-            def request(self, operation, arguments):
-                calls.append((operation, dict(arguments)))
-                if len(calls) == 1:
-                    return {"ok": False, "needs_confirmation": True,
-                            "error": "POST form needs approval"}
-                return {"ok": True, "clicked": "Publish"}
-
-        def capture_confirmation(**kwargs):
-            captured.update(kwargs)
-            return "confirmation pending"
-
-        with patch("actions.browser_control._detect_foreground_browser",
-                   return_value="chrome"), \
-             patch("core.browser_bridge.BrowserBridge.shared", return_value=FakeBridge()), \
-             patch.object(browser_control_action, "_request_browser_confirmation",
-                          side_effect=capture_confirmation):
-            result = browser_control_action._browser_bridge_action(
-                "smart_click", {"description": "Publish", "confirmed": True}
-            )
-        self.assertEqual(result, "confirmation pending")
-        self.assertFalse(calls[0][1]["confirmed"])
-        approved_result = captured["run"]()
-        self.assertIn("accepted the approved", approved_result)
-        self.assertTrue(calls[1][1]["confirmed"])
 
     def test_close_app_waits_for_ui_confirmation(self):
         with patch.object(
