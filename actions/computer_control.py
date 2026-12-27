@@ -1590,9 +1590,20 @@ def computer_control(
     try:
         from core import computer_use
         if action in computer_use.DESKTOP_ACTIONS:
+            # A focus_window call names its application with app_name,
+            # while screen actions use target_app. Route both through the same
+            # app-scoped permission key; otherwise approval can be inferred
+            # from whichever window happens to be foreground during the HUD
+            # confirmation instead of the application the user named.
+            permission_target_app = (
+                params.get("target_app")
+                or (params.get("app_name") if action == "focus_window" else "")
+                or (params.get("title") if action == "focus_window" else "")
+                or ""
+            )
             return computer_use.with_app_permission(
                 action=action,
-                target_app=str(params.get("target_app", "") or ""),
+                target_app=str(permission_target_app),
                 player=player,
                 run=lambda: _computer_control_impl(
                     params, response=response, player=player,
@@ -1618,7 +1629,7 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
+        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. After focusing an app and receiving approval, pass the same app name in target_app on every subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type call for that task; do not rely on whichever window happens to be foreground. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
         "Type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, take screenshots, and read the current desktop as structured text and controls. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
