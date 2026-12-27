@@ -647,7 +647,7 @@ class PluginManagerOverlay(QWidget):
         else:
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             self._style_toggle(btn, p["enabled"])
-            btn.clicked.connect(lambda _, name=p["name"], b=btn: self._toggle(name, b))
+            btn.clicked.connect(lambda _, name=p["name"], b=btn, s=status_lbl: self._toggle(name, b, s))
         row.addWidget(btn)
         return row
 
@@ -671,11 +671,20 @@ class PluginManagerOverlay(QWidget):
                 QPushButton:hover {{ color: {C.TEXT}; border-color: {C.BORDER_B}; }}
             """)
 
-    def _toggle(self, name: str, btn: QPushButton):
+    def _toggle(self, name: str, btn: QPushButton, status_lbl: QLabel | None = None):
         from memory.config_manager import get_plugin_enabled, save_plugin_enabled
         new_val = not get_plugin_enabled(name)
         save_plugin_enabled(name, new_val)
         self._style_toggle(btn, new_val)
+        if status_lbl is not None:
+            status_lbl.setText("VERIFY AGAIN" if new_val else "DISABLED")
+            status_lbl.setToolTip(
+                "Plugin re-enabled; reopen the hub to refresh its verification state."
+                if new_val else "This plugin is switched off."
+            )
+            status_lbl.setStyleSheet(
+                f"color: {C.PRI if new_val else C.TEXT_DIM}; background: transparent;"
+            )
 
 
 
