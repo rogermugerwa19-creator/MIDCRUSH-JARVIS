@@ -811,7 +811,7 @@ def save_plugin_connection_state(namespace: str, ok: bool, message: str) -> None
         states = {}
     states[str(namespace)] = {
         "status": "connected" if ok else "failed",
-        "message": str(message or "")[:400],
+        "message": ("Connection test passed." if ok else "The last connection test failed. Open Plugin Settings for details."),
         "checked_at": time.time(),
     }
     data["plugin_connection_state"] = states
