@@ -197,6 +197,38 @@ def find_element(
         names = ", ".join(repr(el.label[:50]) for el in exact[:5])
         return None, f"Several controls exactly match {description!r}: {names}. Ask which one.", current
 
+    # Voice planners often add generic UI nouns that are not part of the
+    # accessible name: "Title field", "Search input", "Post title textbox".
+    # Strip only those generic suffix terms, then match the remaining phrase
+    # against the real control name. Role filtering (for screen_type) and the
+    # unique-hit rule still apply, so this cannot select between two Title
+    # fields or turn a short vague word into an arbitrary button.
+    generic_ui_terms = {
+        "field", "input", "textbox", "text box", "entry", "editor",
+        "control", "box",
+    }
+    query_core = " ".join(
+        token for token in query.split() if token not in generic_ui_terms
+    ).strip()
+    if query_core and query_core != query:
+        core_hits = []
+        for el in hits:
+            label = fold(el.label)
+            if not label:
+                continue
+            if query_core == label or query_core.endswith(" " + label):
+                core_hits.append(el)
+        if len(core_hits) == 1:
+            return core_hits[0], "", current
+        if len(core_hits) > 1:
+            names = ", ".join(
+                f"{el.role} {el.label!r}" for el in core_hits[:5]
+            )
+            return None, (
+                f"Several controls could match {description!r}: {names}. "
+                "Ask which one."
+            ), current
+
     # Accept a strong substring or a plausible truncated label, but never
     # treat any single fuzzy hit as proof. A short label such as "New" must
     # not be selected for the request "New Post" merely because it is the
