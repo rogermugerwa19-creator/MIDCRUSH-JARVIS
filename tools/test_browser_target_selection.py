@@ -169,6 +169,8 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
 
     def test_smart_type_requires_a_visible_field_description(self):
         with patch("core.screenact.focus_app", return_value=SimpleNamespace(ok=True, error="")), patch(
+            "core.screenview.look", return_value=SimpleNamespace(app="chrome.exe", title="Google Chrome", pid=42)
+        ), patch(
             "actions.computer_control.computer_control"
         ) as desktop:
             result = browser_control._native_desktop_action(
@@ -184,6 +186,8 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
             return "status=done action=screen_click" if len(calls) == 1 else "status=done action=smart_type"
 
         with patch("core.screenact.focus_app", return_value=SimpleNamespace(ok=True, error="")), patch(
+            "core.screenview.look", return_value=SimpleNamespace(app="chrome.exe", title="Google Chrome", pid=42)
+        ), patch(
             "actions.computer_control.computer_control", side_effect=desktop
         ):
             result = browser_control._native_desktop_action(
