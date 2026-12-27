@@ -35,7 +35,9 @@ class DiagnosticsTests(unittest.TestCase):
             ],
             windows=[("chrome.exe", "Google Chrome")],
         )
-        with patch("core.screenview.look", return_value=view), \
+        with patch("core.computer_use.with_app_permission",
+                   side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch("core.screenview.look", return_value=view), \
              patch.object(diagnostics, "_process_details", return_value=["process ok"]):
             result = diagnostics.diagnostics({"mode": "browser"})
         self.assertIn("Visible browser error indicators", result)
@@ -48,7 +50,9 @@ class DiagnosticsTests(unittest.TestCase):
             degraded=False, scan_ms=10.0, window_rect=(0, 0, 800, 600),
             bounds=(0, 0, 800, 600), reason="", elements=[], windows=[],
         )
-        with patch.object(diagnostics, "_screen_diagnostics",
+        with patch("core.computer_use.with_app_permission",
+                   side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch.object(diagnostics, "_screen_diagnostics",
                           return_value=(["Foreground: python.exe"], view)), \
              patch.object(diagnostics, "_process_details",
                           return_value=["process ok"]), \
@@ -121,7 +125,9 @@ class DiagnosticsTests(unittest.TestCase):
                                  protected=False),
             ],
         )
-        with patch.object(diagnostics, "_screen_diagnostics",
+        with patch("core.computer_use.with_app_permission",
+                   side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch.object(diagnostics, "_screen_diagnostics",
                           return_value=(["Foreground: python.exe"], foreground)), \
              patch.object(diagnostics, "_process_details", return_value=["process ok"]), \
              patch.object(diagnostics, "_browser_process_report",
@@ -183,7 +189,9 @@ class DiagnosticsTests(unittest.TestCase):
         player = SimpleNamespace(tool_catalog=lambda: [
             {"name": "computer_control"}, {"name": "browser_control"}
         ])
-        with patch.object(diagnostics, "_runtime_report",
+        with patch("core.computer_use.with_app_permission",
+                   side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch.object(diagnostics, "_runtime_report",
                           return_value=["Registered tools: 2; browser_control, computer_control"]), \
              patch.object(diagnostics, "_dependencies", return_value=["Mouse: READY"]), \
              patch.object(diagnostics, "_screen_diagnostics",
