@@ -115,6 +115,9 @@ def mirror_brief_switch(enabled: bool) -> None:
     telling the same story, and the fallback path too if routines ever fail."""
     from memory.config_manager import save_brief_enabled
     save_brief_enabled(bool(enabled))
+    # Keep the live routine aligned too: disabling news must not disable the
+    # greeting, and enabling it should restore the news phase immediately.
+    set_builtin_enabled("briefing", bool(enabled))
 
 
 class CallbackHost:
