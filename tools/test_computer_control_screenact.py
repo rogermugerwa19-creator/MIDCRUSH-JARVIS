@@ -110,6 +110,39 @@ class ComputerControlScreenactTests(unittest.TestCase):
         click.assert_called_once_with(target, expect_process="chrome.exe")
         self.assertIn("status=done", result)
 
+    def test_screen_type_dispatches_named_field_typing_without_clearing_by_default(self):
+        with patch("core.screen_agent.screen_type", return_value="typed") as type_field:
+            result = computer_control._computer_control_impl({
+                "action": "screen_type",
+                "description": "Search",
+                "text": "Central City",
+                "target_app": "Chrome",
+            })
+        self.assertEqual(result, "typed")
+        type_field.assert_called_once_with(
+            description="Search",
+            text="Central City",
+            clear_first=False,
+            target_app="Chrome",
+        )
+
+    def test_screen_type_is_app_permission_gated(self):
+        from core import computer_use
+        self.assertIn("screen_type", computer_use.DESKTOP_ACTIONS)
+        with patch(
+            "core.computer_use.with_app_permission",
+            return_value="permission checked",
+        ) as gate:
+            result = computer_control.computer_control({
+                "action": "screen_type",
+                "description": "Search",
+                "text": "hello",
+                "target_app": "Chrome",
+            })
+        self.assertEqual(result, "permission checked")
+        self.assertEqual(gate.call_args.kwargs["action"], "screen_type")
+        self.assertEqual(gate.call_args.kwargs["target_app"], "Chrome")
+
     def test_public_entrypoint_routes_desktop_actions_through_permission_manager(self):
         with patch(
             "core.computer_use.with_app_permission",
