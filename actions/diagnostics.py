@@ -597,17 +597,16 @@ def _diagnostics_unchecked(
                 lines.extend(_browser_window_report(
                     current_view=view, allowed_process=approved_app
                 ))
-                # The extension is retained only as an optional deep-debug path.
-                # Normal browser control and page reading use native Windows APIs.
-                if mode == "browser_debug" or "chrome" in approved_app.casefold():
-                    lines.extend(_browser_bridge_report())
-                else:
-                    lines.append(
-                        "Chrome DevTools bridge was not queried because the approved app is not Chrome."
-                    )
-            elif (mode == "full" and view is not None
-                  and _is_browser_view(view) and "chrome" in approved_app.casefold()):
-                lines.extend(_browser_bridge_report())
+                lines.append(
+                    "Browser diagnosis is native-only: Windows process inventory, "
+                    "visible-window inspection and UI Automation. No browser extension "
+                    "or extension bridge was contacted."
+                )
+            elif (mode == "full" and view is not None and _is_browser_view(view)):
+                lines.append(
+                    "Browser surface detected. Native Windows accessibility and "
+                    "screen diagnostics are available; no extension was contacted."
+                )
         return "\n".join(lines)
     except Exception as exc:
         return outcome.failed(
@@ -671,7 +670,7 @@ def diagnostics(
 TOOL = {
     "name": "diagnostics",
     "description": (
-        "Read-only deep diagnostics for JERVIS, Windows apps and browser surfaces. "
+        "Read-only deep diagnostics for JERVIS, Windows apps and browser surfaces without relying on browser extensions. "
         "Modes full, screen and browser request on-screen approval before reading the selected app's content; browser_debug is the user-invoked read-only browser inspection command and does not ask again; "
         "dependencies and runtime inspect system metadata only. "
         "Use mode='full' after an unexpected failure; mode='browser' to inventory "
