@@ -1,6 +1,12 @@
 """Tests that the legacy Gmail tool shares the Google Workspace OAuth account."""
 from unittest.mock import patch
 
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
 from plugins import gmail_control as gmail
 from plugins import google_workspace as workspace
 
