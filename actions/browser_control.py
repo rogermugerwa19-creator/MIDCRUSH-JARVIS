@@ -593,7 +593,15 @@ def _open_native(url: str, browser_name: Optional[str]) -> str:
                 return _native_outcome(name, url)
             except Exception as e:
                 print(f"[Browser] Native launch failed for {name}: {e}")
-        print(f"[Browser] '{name}' not found — falling back to default browser.")
+        # An explicitly named browser is a hard target, never a preference.
+        # Falling through to os.startfile here silently opened Edge when the
+        # user had asked for Chrome but Chrome could not be resolved.
+        return outcome.failed(
+            "browser_control",
+            f"the requested browser '{name}' could not be found or launched; "
+            "I did not substitute another browser",
+            browser=name,
+        )
 
     if not url:
         return outcome.failed(
@@ -1442,12 +1450,38 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
     target_app = browser or _detect_foreground_browser()
     if not target_app:
         return outcome.failed("browser_control", "No active browser could be identified. I will not guess the system default (which may be a different browser). Bring the intended browser to the front or specify browser='chrome', 'edge', etc.")
+    target_app = _ALIASES.get(str(target_app).lower().strip(), str(target_app).lower().strip())
     focused = screenact.focus_app(target_app)
     if not focused.ok:
         return outcome.failed(
             "browser_control",
             f"Could not focus the user's existing {target_app} window: {focused.error}. "
             "No new browser profile was opened."
+        )
+
+    # A successful focus API call is not proof that the requested browser won.
+    # Read the actual foreground process back before sending any mouse/keyboard
+    # input; in particular, never let a Chrome request drift onto Microsoft Edge.
+    try:
+        actual_view = screenview.look(budget_s=1.2, allow_ocr=False)
+        actual_browser = _browser_from_window(
+            str(getattr(actual_view, "app", "") or ""),
+            str(getattr(actual_view, "title", "") or ""),
+        )
+    except Exception as exc:
+        return outcome.unverified(
+            "browser_control",
+            f"focused {target_app}, but could not verify the foreground browser "
+            f"({type(exc).__name__}: {exc}); no input was sent",
+            browser=target_app,
+        )
+    if actual_browser != target_app:
+        return outcome.failed(
+            "browser_control",
+            f"requested {target_app}, but the foreground window is "
+            f"{actual_browser or 'not a recognised browser'}; no input was sent",
+            requested_browser=target_app,
+            actual_browser=actual_browser or "unknown",
         )
 
     def run(action_name, **values):
@@ -2138,6 +2172,12 @@ TOOL = {
         "results. 'close' and 'close_all' close only windows THIS tool opened; "
         "to close the user's own browser or its windows, use computer_control "
         "action='close_app'. "
+        "IMPORTANT BROWSER TARGET RULE: when the user names a browser (especially "
+        "Chrome or Edge), ALWAYS set the 'browser' parameter to that exact browser. "
+        "Never infer a different browser from the foreground window or system default. "
+        "If the named browser cannot be found or focused and verified, fail clearly; "
+        "never substitute Edge for Chrome or Chrome for Edge. "
+        "When the user does not name a browser, use the current foreground browser. "
         "IMPORTANT: use the user's already-open browser window and its real "
         "signed-in profile. Navigation opens URLs through the operating system "
         "so Chrome reuses its existing profile. Click/type/scroll actions use "
@@ -2185,7 +2225,7 @@ TOOL = {
             },
             "browser": {
                 "type": "STRING",
-                "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. Omit to use the currently active browser."
+                "description": "Explicit target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. REQUIRED whenever the user names a browser. Never substitute another browser. Omit only when the user did not specify one."
             },
             "url": {
                 "type": "STRING",
