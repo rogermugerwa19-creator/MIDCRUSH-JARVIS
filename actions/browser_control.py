@@ -8,7 +8,9 @@ import platform
 import shutil
 import subprocess
 import threading
+import time
 import webbrowser
+from urllib.parse import quote_plus
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -1624,14 +1626,228 @@ def _label_requires_confirmation(label: str) -> bool:
 
 
 def _browser_bridge_action(action: str, params: dict, player=None) -> str | None:
-    """Compatibility hook: browser input is intentionally handled natively.
+    """Use the installed extension to inspect and operate the user's live Chrome tab.
 
-    The Chrome extension is not a control dependency. Existing user browsers
-    are operated through Windows UI Automation and real mouse/keyboard input;
-    JERVIS-owned Playwright sessions use their own session path. The optional
-    extension is reserved for explicit deep diagnostics only.
+    A lightweight page inspection is performed before every supported action.
+    After input, JERVIS inspects again and reports only what the page confirms.
+    The bridge is opportunistic: if Chrome/extension is unavailable, callers
+    retain the native desktop path. No second browser profile is ever created.
     """
-    return None
+    supported = {
+        "go_to", "search", "new_tab", "click", "smart_click", "type",
+        "smart_type", "fill_form", "press", "scroll", "get_text", "get_url",
+        "list_tabs", "switch_tab", "close_tab", "back", "forward", "reload",
+    }
+    if action not in supported:
+        return None
+
+    browser = str(params.get("browser") or "").strip().lower()
+    if not browser:
+        browser = _detect_foreground_browser() or ""
+    browser = _ALIASES.get(browser, browser)
+    # The bundled MV3 bridge is Chrome-specific. Other browsers keep using the
+    # native visible-window controller rather than being misidentified.
+    if browser != "chrome":
+        return None
+
+    try:
+        from core.browser_bridge import BrowserBridge
+        bridge = BrowserBridge.shared()
+        state = bridge.status()
+        if not state.get("running"):
+            started, _message = bridge.start()
+            if not started:
+                return None
+            state = bridge.status()
+
+        # The already-installed extension polls while Chrome is running. Give
+        # it a short reconnect window after JERVIS starts its local bridge.
+        deadline = time.monotonic() + 2.0
+        while not state.get("connected") and time.monotonic() < deadline:
+            time.sleep(0.12)
+            state = bridge.status()
+        if not state.get("connected"):
+            return None
+
+        if action == "list_tabs":
+            tabs_result = bridge.request("list_tabs", timeout=8.0)
+            if not tabs_result.get("ok"):
+                return outcome.failed("browser_control", str(tabs_result.get("error") or "Could not list Chrome tabs."))
+            rows = tabs_result.get("tabs") or []
+            summary = [
+                f"{'*' if row.get('active') else ' '} [{row.get('id')}] "
+                f"{str(row.get('title') or 'Untitled')[:100]} — {str(row.get('url') or '')[:180]}"
+                for row in rows[:40]
+            ]
+            return outcome.done("browser_control", browser="chrome",
+                                tabs="\n".join(summary) if summary else "No tabs reported.")
+
+        # Every action starts with fresh evidence from the user's current tab.
+        before = bridge.request("inspect", timeout=8.0)
+        if not before.get("ok"):
+            # Internal browser pages and extension permission pages cannot be
+            # scripted. Let the visible desktop controller handle those.
+            return None
+        page_before = before
+        page_title = str(before.get("title") or "")
+        page_url = str(before.get("url") or "")
+
+        if action == "get_text":
+            return outcome.done("browser_control", browser="chrome",
+                                page_title=page_title, page_url=page_url,
+                                page_text=str(before.get("page_text") or "")[:10000],
+                                inspected_before_action=True)
+        if action == "get_url":
+            return outcome.done("browser_control", browser="chrome",
+                                url=page_url, page_title=page_title,
+                                source="active Chrome tab inspection")
+
+        operation = action
+        args = {}
+        if action in ("click", "smart_click"):
+            operation = "click"
+            args = {
+                "description": str(params.get("description") or params.get("text") or ""),
+                "selector": str(params.get("selector") or ""),
+            }
+        elif action in ("type", "smart_type"):
+            operation = "type"
+            args = {
+                "description": str(params.get("description") or params.get("text_target") or ""),
+                "selector": str(params.get("selector") or ""),
+                "text": str(params.get("text") or ""),
+                "clear_first": bool(params.get("clear_first", True)),
+            }
+        elif action == "fill_form":
+            fields = params.get("fields") or {}
+            if not isinstance(fields, dict) or not fields:
+                return outcome.failed("browser_control", "fill_form needs a non-empty fields object.")
+            completed = []
+            for label, value in fields.items():
+                typed = bridge.request("type", {
+                    "description": str(label), "text": str(value), "clear_first": True
+                }, timeout=10.0)
+                if not typed.get("ok") or not typed.get("verified"):
+                    return outcome.failed(
+                        "browser_control",
+                        f"Could not verify field {str(label)!r}: "
+                        + str(typed.get("error") or "field read-back did not match."),
+                        completed_fields=completed,
+                    )
+                completed.append(str(label))
+            return outcome.done("browser_control", browser="chrome",
+                                filled_fields=completed, submitted=False,
+                                page_title=page_title)
+        elif action == "press":
+            operation = "press"
+            args = {"key": str(params.get("key") or "Enter")}
+        elif action == "scroll":
+            operation = "scroll"
+            args = {"direction": str(params.get("direction") or "down"),
+                    "amount": int(params.get("amount") or 500)}
+        elif action in ("go_to", "new_tab", "search"):
+            if action == "search":
+                engine = str(params.get("engine") or "google").lower()
+                base = _SEARCH_ENGINES.get(engine, _SEARCH_ENGINES["google"])
+                url = base + quote_plus(str(params.get("query") or ""))
+            else:
+                url = _normalize_url(str(params.get("url") or ""))
+            if not url.startswith(("http://", "https://")):
+                return outcome.failed("browser_control", "A valid HTTP or HTTPS address is required.")
+            operation = "new_tab" if action == "new_tab" else "navigate"
+            args = {"url": url}
+        elif action in ("back", "forward", "reload", "close_tab", "switch_tab"):
+            operation = action
+            if action == "switch_tab":
+                args = {"tab_id": int(params.get("tab_id") or 0)}
+        else:
+            return None
+
+        def execute_and_verify(confirmed: bool = False) -> str:
+            request_args = dict(args)
+            if confirmed:
+                request_args["confirmed"] = True
+            result = bridge.request(operation, request_args, timeout=14.0)
+            if not result.get("ok"):
+                if result.get("needs_confirmation"):
+                    return outcome.failed(
+                        "browser_control",
+                        "The page requires explicit confirmation before this action. "
+                        + str(result.get("error") or ""),
+                    )
+                return outcome.failed(
+                    "browser_control",
+                    f"Chrome {action} failed: " + str(result.get("error") or "unknown bridge error"),
+                    page_title=page_title, page_url=page_url,
+                )
+
+            if operation in ("navigate", "new_tab", "back", "forward", "reload",
+                             "switch_tab", "close_tab"):
+                time.sleep(0.45)
+            after = bridge.request("inspect", timeout=8.0)
+            if not after.get("ok"):
+                return outcome.unverified(
+                    "browser_control",
+                    f"Chrome accepted {action}, but the resulting page could not yet be inspected.",
+                    browser="chrome", action=action, input_delivered=True,
+                    previous_title=page_title, previous_url=page_url,
+                )
+
+            after_title = str(after.get("title") or "")
+            after_url = str(after.get("url") or "")
+            if operation == "type" and not result.get("verified"):
+                return outcome.unverified(
+                    "browser_control", "Text input was delivered but field read-back was not verified.",
+                    browser="chrome", field=result.get("field", ""),
+                )
+            if operation == "scroll":
+                old_scroll = page_before.get("scroll") or {}
+                new_scroll = after.get("scroll") or {}
+                if old_scroll.get("x") == new_scroll.get("x") and old_scroll.get("y") == new_scroll.get("y"):
+                    return outcome.unverified(
+                        "browser_control", "Scroll input was sent but the page position did not change.",
+                        browser="chrome", scroll=new_scroll,
+                    )
+            if operation in ("navigate", "new_tab") and after_url and args.get("url"):
+                if after_url.rstrip("/") != str(args["url"]).rstrip("/"):
+                    return outcome.unverified(
+                        "browser_control", "The browser navigated, but the final address differs from the requested address.",
+                        requested_url=args["url"], final_url=after_url,
+                        page_title=after_title,
+                    )
+            return outcome.done(
+                "browser_control", browser="chrome", action=action,
+                target=result.get("clicked") or result.get("field") or "",
+                page_title=after_title, page_url=after_url,
+                verified=True, preflight_inspection=True,
+            )
+
+        if action in ("click", "smart_click"):
+            label = args.get("description") or args.get("selector") or "the selected control"
+            if _label_requires_confirmation(str(label)):
+                return _request_browser_confirmation(
+                    title="Confirm browser action",
+                    detail="JERVIS wants to activate " + repr(label)
+                    + " in the active Chrome tab. This may send, publish, delete, share or submit data.",
+                    run=lambda: execute_and_verify(confirmed=True),
+                    player=player,
+                )
+        if action == "press" and str(args.get("key", "")).strip().lower() == "enter":
+            page_info = bridge.request("page_info", timeout=6.0)
+            if page_info.get("active_form_method") == "post":
+                return _request_browser_confirmation(
+                    title="Confirm browser submission",
+                    detail="Pressing Enter in the focused Chrome field may submit data.",
+                    run=lambda: execute_and_verify(confirmed=True),
+                    player=player,
+                )
+        return execute_and_verify()
+
+    except Exception as exc:
+        # A bridge outage must not take down browser control. Fall back to the
+        # existing native controller, but retain the failure in the diagnostic log.
+        print(f"[Browser] extension bridge path unavailable: {type(exc).__name__}: {exc}")
+        return None
 
 
 def browser_control(
@@ -1922,7 +2138,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose/debug | switch. Browser control always uses native Windows UI Automation and real mouse/keyboard input for the user's existing browser; JERVIS-owned Playwright sessions use their own session. The optional Chrome extension is never required for browser control and is reserved for additional diagnostics only."
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose/debug | switch. Uses the active browser and signed-in profile. Chrome uses the installed JERVIS bridge for automatic page inspection and verified interaction when connected; other browsers and protected pages use native Windows UI Automation."
             },
             "browser": {
                 "type": "STRING",
