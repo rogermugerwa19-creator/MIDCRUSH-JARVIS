@@ -45,6 +45,13 @@ class ScreenStateDigestTests(unittest.TestCase):
         unchecked = screenview._digest_elements("app", "window", [make_element(checked=False)])
         self.assertNotEqual(unknown, unchecked)
 
+    def test_selected_state_is_exposed_to_screen_reader(self):
+        item = screenview.Element(
+            eid=1, role=screenview.ROLE_LIST_ITEM, name="Report.docx",
+            value="", left=0, top=0, width=100, height=20, selected=True,
+        )
+        self.assertIs(screenview.Element.to_dict(item)["selected"], True)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
