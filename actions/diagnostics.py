@@ -255,6 +255,169 @@ def _browser_bridge_report() -> list[str]:
     return lines
 
 
+_BROWSER_PROCESS_NAMES = {
+    "chrome": {"chrome.exe", "chrome"},
+    "edge": {"msedge.exe", "msedge"},
+    "firefox": {"firefox.exe", "firefox", "waterfox.exe", "librewolf.exe", "zen.exe", "floorp.exe"},
+    "brave": {"brave.exe", "brave"},
+    "opera": {"opera.exe", "opera"},
+    "vivaldi": {"vivaldi.exe", "vivaldi"},
+    "chromium": {"chromium.exe", "chromium"},
+}
+
+
+def _browser_process_report() -> list[str]:
+    """Summarise browser processes without exposing command lines or secrets."""
+    try:
+        import psutil
+        wanted = {
+            name.lower()
+            for names in _BROWSER_PROCESS_NAMES.values()
+            for name in names
+        }
+        grouped: dict[str, list[tuple[int, str]]] = {}
+        for proc in psutil.process_iter(["pid", "name", "status"]):
+            try:
+                info = proc.info
+                name = str(info.get("name") or "").lower()
+                if name not in wanted:
+                    continue
+                family = next(
+                    (family for family, names in _BROWSER_PROCESS_NAMES.items()
+                     if name in names),
+                    "browser",
+                )
+                grouped.setdefault(family, []).append((
+                    int(info.get("pid") or 0),
+                    str(info.get("status") or "unknown"),
+                ))
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+                continue
+            except Exception:
+                continue
+        if not grouped:
+            return ["Browser processes: none of the supported browser processes are running."]
+        rows = ["Running browser processes (process inventory; no focus change performed):"]
+        for family in sorted(grouped):
+            entries = grouped[family]
+            pids = [str(pid) for pid, _status in entries[:8] if pid]
+            rows.append(
+                f"  {family}: {len(entries)} process(es); "
+                f"PIDs={', '.join(pids) if pids else 'unavailable'}"
+            )
+        return rows
+    except Exception as exc:
+        return [
+            "Browser process inventory unavailable: "
+            f"{type(exc).__name__}: {exc}"
+        ]
+
+
+def _browser_window_report(current_view=None, max_windows: int = 4) -> list[str]:
+    """Inspect browser accessibility trees by HWND while leaving focus untouched."""
+    try:
+        from core import screenview
+        candidates = []
+        for pid, process, title in screenview.front_windows(80):
+            process_name = str(process or "").lower()
+            title_name = str(title or "").lower()
+            family = next(
+                (name for name in _BROWSER_PROCESS_NAMES
+                 if process_name in _BROWSER_PROCESS_NAMES[name]
+                 or name in process_name),
+                None,
+            )
+            if family is None and not any(
+                marker in title_name for marker in
+                ("google chrome", "microsoft edge", "mozilla firefox",
+                 "brave", "opera", "vivaldi")
+            ):
+                continue
+            candidates.append((int(pid), str(process or "browser"), str(title or ""), family or "browser"))
+
+        if not candidates:
+            return [
+                "Browser windows: no visible, non-minimised browser window was found.",
+                "JERVIS did not change focus. A minimised or closed window is not inspected."
+            ]
+
+        lines = [
+            "Background-capable browser inspection: visible browser windows are queried "
+            "through Windows UI Automation without activating them."
+        ]
+        for pid, process, title, family in candidates[:max(1, min(int(max_windows), 8))]:
+            try:
+                if (current_view is not None
+                        and int(getattr(current_view, "pid", 0) or 0) == pid
+                        and str(getattr(current_view, "title", "") or "") == title):
+                    view = current_view
+                else:
+                    view = screenview.look(
+                        budget_s=2.5, allow_ocr=False,
+                        target_pid=pid, target_title=title,
+                    )
+                elements = [
+                    el for el in (getattr(view, "elements", []) or [])
+                    if not getattr(el, "protected", False)
+                ]
+                roles = Counter(str(getattr(el, "role", "unknown")) for el in elements)
+                page_text = []
+                for el in elements:
+                    if str(getattr(el, "role", "")).lower() not in {"text", "button", "link", "window", "dialog"}:
+                        continue
+                    value = str(getattr(el, "name", "") or "").strip()
+                    if value and value not in page_text:
+                        page_text.append(value[:180])
+                joined = " | ".join(page_text).lower()
+                markers = [marker for marker in _ERROR_MARKERS if marker in joined]
+                prefix = f"{family} window (pid={pid})"
+                lines.append(
+                    f"{prefix}: title={title[:140]!r}; source={getattr(view, 'source', 'none')}; "
+                    f"degraded={bool(getattr(view, 'degraded', True))}; "
+                    f"accessible_elements={len(elements)}; roles={dict(roles)}"
+                )
+                if markers:
+                    lines.append("  Visible page error indicators: " + ", ".join(markers[:8]))
+                elif page_text:
+                    lines.append("  Visible accessible text: " + " | ".join(page_text[:10]))
+                elif getattr(view, "reason", ""):
+                    lines.append("  Inspection limitation: " + str(view.reason)[:260])
+                else:
+                    lines.append(
+                        "  No readable page text was exposed by this window's accessibility tree."
+                    )
+            except Exception as exc:
+                lines.append(
+                    f"{family} window (pid={pid}) inspection failed: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+        return lines
+    except Exception as exc:
+        return ["Browser window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
+
+
+def _windows_privilege_report() -> list[str]:
+    """Report current token elevation; do not elevate the whole assistant."""
+    if platform.system() != "Windows":
+        return ["Windows elevation: not applicable on this operating system."]
+    try:
+        import ctypes
+        elevated = bool(ctypes.windll.shell32.IsUserAnAdmin())
+        if elevated:
+            return [
+                "Windows privilege: JERVIS is running elevated (administrator token).",
+                "Security note: browser page permissions and protected application boundaries still apply."
+            ]
+        return [
+            "Windows privilege: standard (not elevated) token.",
+            "This is appropriate for normal mouse, keyboard, UI Automation and visible browser diagnostics.",
+            "Request elevation only for a specific operation that returns a verified access-denied error; "
+            "administrator mode does not grant browser DOM or DevTools access."
+        ]
+    except Exception as exc:
+        return ["Windows privilege state unavailable: " + f"{type(exc).__name__}: {exc}"]
+
+
 def _runtime_report(player=None) -> list[str]:
     lines = [
         f"JERVIS runtime: Python {sys.version.split()[0]}; "
