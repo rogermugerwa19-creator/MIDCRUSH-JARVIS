@@ -271,7 +271,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
         ), patch.object(screenact, "type_text", return_value=ok("type")) as send:
             result = computer_control._type("Hello 世界")
         send.assert_called_once_with("Hello 世界", target=None)
-        self.assertEqual(result, "unverified")
+        self.assertIn("status=unverified", result)
 
     def test_smart_type_does_not_clear_when_no_editable_field_is_identified(self):
         with patch.object(computer_control, "_focused_editable", return_value=(None, "no field")) as identify, patch.object(
@@ -291,7 +291,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
         ), patch.object(screenact, "type_text", return_value=ok("type")) as send:
             result = computer_control._smart_type("replacement", clear_first=True)
         send.assert_called_once_with("replacement", target=field, clear_first=True)
-        self.assertEqual(result, "unverified")
+        self.assertIn("status=unverified", result)
 
     def test_clipboard_paste_uses_the_safe_type_path(self):
         with patch.object(computer_control, "_type", return_value="pasted") as send:
@@ -722,15 +722,13 @@ class ComputerControlScreenactTests(unittest.TestCase):
             )
         self.assertIn("status=done", result)
 
-    def test_unavailable_field_readback_falls_back_to_unverified_screen_check(self):
+    def test_unavailable_field_readback_stays_unverified_without_screen_fallback(self):
         with patch.object(screenact, "field_text", return_value=None), patch.object(
-            computer_control, "_actuator_report", return_value="status=unverified"
+            computer_control, "_actuator_report"
         ) as report:
-            result = computer_control._verify_typed_text(
-                "type", "Hello", before=object()
-            )
-        self.assertEqual(result, "status=unverified")
-        report.assert_called_once()
+            result = computer_control._verify_typed_text("type", "Hello")
+        self.assertIn("status=unverified", result)
+        report.assert_not_called()
 
     def test_field_readback_mismatch_never_retries_or_resends_text(self):
         with patch.object(screenact, "field_text", return_value="unchanged") as readback, patch.object(
