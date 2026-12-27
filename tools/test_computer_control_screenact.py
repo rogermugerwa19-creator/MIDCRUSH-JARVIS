@@ -89,7 +89,9 @@ class ComputerControlScreenactTests(unittest.TestCase):
         find.assert_called_once_with(
             "Canvas toolbar button", view=view, allow_vision=True
         )
-        click.assert_called_once_with(point, expect_process="paint.exe")
+        click.assert_called_once_with(
+            point, button="left", clicks=1, expect_process="paint.exe"
+        )
         self.assertIn("status=done", result)
 
     def test_named_screen_click_uses_strict_match_and_process_guard(self):
@@ -107,8 +109,46 @@ class ComputerControlScreenactTests(unittest.TestCase):
              patch.object(screenview, "changed", return_value=True):
             result = computer_control._screen_click("New Post")
         match.assert_called_once_with("New Post", view=view, allow_vision=True)
-        click.assert_called_once_with(target, expect_process="chrome.exe")
+        click.assert_called_once_with(
+            target, button="left", clicks=1, expect_process="chrome.exe"
+        )
         self.assertIn("status=done", result)
+
+    def test_named_screen_double_click_dispatches_to_verified_target(self):
+        with patch.object(computer_control, "_screen_click", return_value="double clicked") as click:
+            result = computer_control._computer_control_impl({
+                "action": "screen_double_click",
+                "description": "Downloads",
+                "target_app": "File Explorer",
+            })
+        self.assertEqual(result, "double clicked")
+        click.assert_called_once_with("Downloads", "File Explorer", "left", 2)
+
+    def test_named_screen_right_click_dispatches_to_verified_target(self):
+        with patch.object(computer_control, "_screen_click", return_value="context menu") as click:
+            result = computer_control._computer_control_impl({
+                "action": "screen_right_click",
+                "description": "Project folder",
+                "target_app": "File Explorer",
+            })
+        self.assertEqual(result, "context menu")
+        click.assert_called_once_with("Project folder", "File Explorer", "right", 1)
+
+    def test_named_double_and_right_click_require_app_permission(self):
+        from core import computer_use
+        for action in ("screen_double_click", "screen_right_click"):
+            with self.subTest(action=action):
+                self.assertIn(action, computer_use.DESKTOP_ACTIONS)
+                with patch(
+                    "core.computer_use.with_app_permission",
+                    return_value="permission checked",
+                ) as gate:
+                    result = computer_control.computer_control({
+                        "action": action, "description": "Downloads",
+                        "target_app": "File Explorer",
+                    })
+                self.assertEqual(result, "permission checked")
+                self.assertEqual(gate.call_args.kwargs["action"], action)
 
     def test_screen_type_dispatches_named_field_typing_without_clearing_by_default(self):
         with patch("core.screen_agent.screen_type", return_value="typed") as type_field:
