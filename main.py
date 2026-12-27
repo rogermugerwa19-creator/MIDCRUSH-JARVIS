@@ -2770,6 +2770,17 @@ class JarvisLive:
         # for host-API enumeration on the Qt thread.
         audio_devices.prefetch()
 
+        # Continuous screen awareness is local-only and read-only. It keeps a
+        # fresh in-memory desktop snapshot while JERVIS waits for commands;
+        # the user can pause it with "stop screen monitoring" at any time.
+        try:
+            from actions.computer_control import start_screen_watch
+            self.ui.write_log("SYS: " + start_screen_watch())
+        except Exception as exc:
+            self.ui.write_log(
+                f"SYS: Continuous screen awareness unavailable: {type(exc).__name__}: {exc}"
+            )
+
         # Start dashboard (optional — needs: pip install fastapi "uvicorn[standard]" cryptography)
         try:
             from dashboard.server import DashboardServer
