@@ -695,5 +695,52 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("Delete", gate.call_args.kwargs["detail"])
 
 
+    def test_typing_verification_uses_actual_focused_field_readback(self):
+        with patch.object(screenact, "field_text", return_value="Hello 世界 from JERVIS") as readback:
+            result = computer_control._verify_typed_text("type", "Hello 世界")
+        readback.assert_called_once_with()
+        self.assertIn("status=done", result)
+        self.assertIn("focused field text read-back", result)
+
+    def test_typing_verification_refuses_to_claim_success_when_text_is_absent(self):
+        with patch.object(screenact, "field_text", return_value="different search"):
+            result = computer_control._verify_typed_text("type", "Central City")
+        self.assertIn("status=unverified", result)
+        self.assertIn("before retrying", result)
+
+    def test_clear_first_typing_requires_exact_field_contents(self):
+        with patch.object(screenact, "field_text", return_value="prefix replacement suffix"):
+            result = computer_control._verify_typed_text(
+                "smart_type", "replacement", clear_first=True
+            )
+        self.assertIn("status=unverified", result)
+
+    def test_clear_first_empty_text_is_verified_only_when_field_is_empty(self):
+        with patch.object(screenact, "field_text", return_value=""):
+            result = computer_control._verify_typed_text(
+                "smart_type", "", clear_first=True
+            )
+        self.assertIn("status=done", result)
+
+    def test_unavailable_field_readback_falls_back_to_unverified_screen_check(self):
+        with patch.object(screenact, "field_text", return_value=None), patch.object(
+            computer_control, "_actuator_report", return_value="status=unverified"
+        ) as report:
+            result = computer_control._verify_typed_text(
+                "type", "Hello", before=object()
+            )
+        self.assertEqual(result, "status=unverified")
+        report.assert_called_once()
+
+    def test_field_readback_mismatch_never_retries_or_resends_text(self):
+        with patch.object(screenact, "field_text", return_value="unchanged") as readback, patch.object(
+            screenact, "type_text"
+        ) as send:
+            result = computer_control._verify_typed_text("type", "new value")
+        self.assertIn("status=unverified", result)
+        readback.assert_called_once_with()
+        send.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
