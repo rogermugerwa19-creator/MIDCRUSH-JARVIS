@@ -504,6 +504,7 @@ class PluginManagerOverlay(QWidget):
     """Plugin hub — discover, enable and configure installed integrations."""
 
     settings_requested = pyqtSignal()
+    access_requested = pyqtSignal()
     _OW = 460
 
     def __init__(self, plugins: list[dict], parent=None):
@@ -564,6 +565,13 @@ class PluginManagerOverlay(QWidget):
         settings_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         settings_btn.clicked.connect(self.settings_requested.emit)
         lay.addWidget(settings_btn)
+
+        access_btn = QPushButton("DESKTOP ACCESS PERMISSIONS")
+        access_btn.setFixedHeight(30)
+        access_btn.setFont(hud_font(8, QFont.Weight.Bold))
+        access_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        access_btn.clicked.connect(self.access_requested.emit)
+        lay.addWidget(access_btn)
 
         close_btn = QPushButton("CLOSE")
         close_btn.setFixedHeight(30)
@@ -650,6 +658,123 @@ class PluginManagerOverlay(QWidget):
         save_plugin_enabled(name, new_val)
         self._style_toggle(btn, new_val)
 
+
+
+class ComputerAccessOverlay(QWidget):
+    """Review and revoke the apps approved for desktop control this session."""
+
+    _OW = 440
+
+    def __init__(self, apps: list[str], parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setStyleSheet(f"""
+            ComputerAccessOverlay {{
+                background: rgba(0, 6, 10, 248);
+                border: 1px solid {C.BORDER_B};
+                border-radius: 4px;
+            }}
+        """)
+        self._apps = list(apps or [])
+        self._list_layout = None
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(20, 16, 20, 16)
+        lay.setSpacing(8)
+
+        title = QLabel("▣  DESKTOP ACCESS")
+        title.setFont(hud_font(12, QFont.Weight.Bold))
+        title.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(title)
+
+        note = QLabel(
+            "Approvals apply only until JERVIS closes. Revoke an app here to "
+            "make its next desktop action ask for permission again."
+        )
+        note.setWordWrap(True)
+        note.setFont(hud_font(8))
+        note.setStyleSheet(f"color: {C.TEXT_MED}; background: transparent;")
+        lay.addWidget(note)
+
+        self._rows = QWidget()
+        self._rows.setStyleSheet("background: transparent;")
+        self._list_layout = QVBoxLayout(self._rows)
+        self._list_layout.setContentsMargins(0, 0, 6, 0)
+        self._list_layout.setSpacing(7)
+        self._rebuild_rows()
+        scroll = QScrollArea()
+        scroll.setWidget(self._rows)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }" + scroll_css())
+        scroll.viewport().setStyleSheet("background: transparent;")
+        scroll.setMinimumHeight(110)
+        lay.addWidget(scroll, 1)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(8)
+        revoke_all = QPushButton("REVOKE ALL")
+        revoke_all.setFixedHeight(30)
+        revoke_all.setFont(hud_font(8, QFont.Weight.Bold))
+        revoke_all.setEnabled(bool(self._apps))
+        revoke_all.setCursor(Qt.CursorShape.PointingHandCursor)
+        revoke_all.clicked.connect(self._revoke_all)
+        actions.addWidget(revoke_all)
+        close_btn = QPushButton("CLOSE")
+        close_btn.setFixedHeight(30)
+        close_btn.setFont(hud_font(8))
+        close_btn.clicked.connect(self.hide)
+        actions.addWidget(close_btn)
+        lay.addLayout(actions)
+        self._revoke_all_button = revoke_all
+        self.adjustSize()
+
+    def _rebuild_rows(self) -> None:
+        while self._list_layout.count():
+            item = self._list_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+            elif item.layout() is not None:
+                child = item.layout()
+                while child.count():
+                    child.takeAt(0)
+
+        if not self._apps:
+            empty = QLabel("No applications currently have desktop approval.")
+            empty.setFont(hud_font(8))
+            empty.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+            self._list_layout.addWidget(empty)
+            return
+
+        for app in self._apps:
+            row = QHBoxLayout()
+            label = QLabel(str(app))
+            label.setFont(hud_font(9))
+            label.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
+            row.addWidget(label, 1)
+            revoke = QPushButton("REVOKE")
+            revoke.setFixedSize(76, 25)
+            revoke.setFont(hud_font(7, QFont.Weight.Bold))
+            revoke.setCursor(Qt.CursorShape.PointingHandCursor)
+            revoke.clicked.connect(lambda _checked=False, key=app: self._revoke(key))
+            row.addWidget(revoke)
+            self._list_layout.addLayout(row)
+        self._list_layout.addStretch(1)
+
+    def _revoke(self, app: str) -> None:
+        from core import computer_use
+        computer_use.revoke_app(app)
+        self._apps = list(computer_use.allowed_apps())
+        self._rebuild_rows()
+        self._revoke_all_button.setEnabled(bool(self._apps))
+
+    def _revoke_all(self) -> None:
+        from core import computer_use
+        computer_use.revoke_all()
+        self._apps = []
+        self._rebuild_rows()
+        self._revoke_all_button.setEnabled(False)
 
 
 class WorkspaceOverlay(QWidget):
@@ -2477,6 +2602,6 @@ def _framed(cls):
     return cls
 
 
-for _cls in (SetupOverlay, CustomizeOverlay, PluginManagerOverlay, ConfirmBanner,
-             AudioDeviceOverlay, MemoryOverlay, PluginSettingsOverlay, RemoteKeyOverlay):
+for _cls in (SetupOverlay, CustomizeOverlay, PluginManagerOverlay, ComputerAccessOverlay,
+             ConfirmBanner, AudioDeviceOverlay, MemoryOverlay, PluginSettingsOverlay, RemoteKeyOverlay):
     _framed(_cls)
