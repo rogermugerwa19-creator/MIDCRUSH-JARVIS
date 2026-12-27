@@ -41,7 +41,7 @@ class DiagnosticsTests(unittest.TestCase):
              patch.object(diagnostics, "_process_details", return_value=["process ok"]):
             result = diagnostics.diagnostics({"mode": "browser"})
         self.assertIn("Visible browser error indicators", result)
-        self.assertIn("Foreground: chrome.exe", result)
+        self.assertIn("Inspected app: chrome.exe", result)
 
 
     def test_browser_mode_checks_extension_even_when_another_app_is_foreground(self):
@@ -58,9 +58,9 @@ class DiagnosticsTests(unittest.TestCase):
                           return_value=["process ok"]), \
              patch.object(diagnostics, "_browser_bridge_report",
                           return_value=["Chrome extension bridge: CONNECTED"]) as bridge:
-            result = diagnostics.diagnostics({"mode": "browser"})
+            result = diagnostics.diagnostics({"mode": "browser_debug"})
         bridge.assert_called_once_with()
-        self.assertIn("independently of desktop foreground focus", result)
+        self.assertIn("Explicit browser-debug command", result)
         self.assertIn("Chrome extension bridge: CONNECTED", result)
         self.assertNotIn("Bring Chrome", result)
 
