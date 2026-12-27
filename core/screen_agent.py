@@ -411,22 +411,49 @@ def screen_type(
         allow_vision=False,
         roles=(screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX),
     )
+    focused_document = False
     if target is None:
-        if "Several controls" in error:
-            return outcome.ask("screen_type", error, app=view.app)
-        return outcome.failed(
-            "screen_type",
-            error or "No accessible text field matched. I will not type into a guessed coordinate.",
-            app=view.app,
-        )
+        # Rich-text editors (for example, browser-based post composers) are
+        # often exposed as a focused UIA Document/Text surface, not an Edit.
+        # Permit typing only when the OS explicitly reports that exact named
+        # surface as focused. Never click a static text label or guess a point.
+        query = fold(str(description or "").strip())
+        focused_text = [
+            element for element in current.elements
+            if element.role == screenview.ROLE_TEXT
+            and element.focused and element.enabled and not element.protected
+        ]
+        exact = [element for element in focused_text if fold(element.label) == query]
+        if len(exact) == 1:
+            target, focused_document = exact[0], True
+            view = current
+        elif len(exact) > 1:
+            return outcome.ask(
+                "screen_type",
+                f"Several focused text surfaces exactly match {description!r}. Specify the intended editor.",
+                app=current.app,
+            )
+        else:
+            if "Several controls" in error:
+                return outcome.ask("screen_type", error, app=view.app)
+            return outcome.failed(
+                "screen_type",
+                error or "No accessible text field or focused document matched. Focus the intended editor first; no text was sent.",
+                app=view.app,
+            )
 
     same_app, focus_error = _foreground_matches(view)
     if not same_app:
         return outcome.failed("screen_type", focus_error, app=view.app)
 
-    result = screenact.type_text(
-        text, target=target, clear_first=bool(clear_first)
-    )
+    if focused_document:
+        # Do not click a focused rich-text document: that would move the caret.
+        # Typing is append/insert only; clear_first is deliberately ignored.
+        result = screenact.type_text(text, target=None, clear_first=False)
+    else:
+        result = screenact.type_text(
+            text, target=target, clear_first=bool(clear_first)
+        )
     if not result.ok:
         return outcome.failed(
             "screen_type", result.error or str(result),
