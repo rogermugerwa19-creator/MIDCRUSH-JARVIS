@@ -1,0 +1,63 @@
+"""Pure helpers for honest plugin connection labels.
+
+A plugin being enabled or having saved settings is not proof that its remote
+service accepted the credentials. Only an explicit successful test is shown as
+CONNECTED, and that result expires after one day.
+"""
+from __future__ import annotations
+
+CONNECTION_TTL_SECONDS = 24 * 60 * 60
+
+
+def connection_summary(enabled: bool, settings: dict | None,
+                       values: dict | None, state: dict | None,
+                       now: float | None = None) -> tuple[str, str]:
+    """Return (short UI status, explanation) without making network requests."""
+    import time
+
+    if not enabled:
+        return "DISABLED", "This plugin is switched off."
+    if not isinstance(settings, dict):
+        return "NOT VERIFIED", "No connection settings or verification action are declared."
+
+    state = state if isinstance(state, dict) else {}
+    checked_at = state.get("checked_at")
+    try:
+        age = float(now if now is not None else time.time()) - float(checked_at)
+    except (TypeError, ValueError):
+        age = None
+
+    if state.get("status") == "connected":
+        if age is not None and 0 <= age <= CONNECTION_TTL_SECONDS:
+            return "CONNECTED", str(state.get("message") or "Connection test passed recently.")
+        return "VERIFY AGAIN", "The previous successful test is older than 24 hours."
+    if state.get("status") == "failed":
+        if age is not None and 0 <= age <= CONNECTION_TTL_SECONDS:
+            return "CONNECTION FAILED", str(state.get("message") or "The last connection test failed.")
+        return "VERIFY AGAIN", "The previous failure is older than 24 hours; run a new test."
+
+    values = values if isinstance(values, dict) else {}
+    fields = settings.get("fields")
+    fields = fields if isinstance(fields, list) else []
+    required = [
+        f for f in fields
+        if isinstance(f, dict) and f.get("required", True) is not False
+        and f.get("optional") is not True
+    ]
+    missing = [
+        str(f.get("label") or f.get("key") or "required setting")
+        for f in required
+        if not str(values.get(str(f.get("key") or "")) or f.get("default") or "").strip()
+    ]
+    action = settings.get("action")
+    can_test = isinstance(action, dict) and callable(action.get("run"))
+
+    if missing:
+        return "NEEDS SETUP", "Missing: " + ", ".join(missing[:3])
+    if can_test and fields:
+        return "READY TO TEST", "Settings are present, but the service has not been verified."
+    if can_test:
+        return "LINK / TEST", "Use the settings panel to link the account and verify access."
+    if fields:
+        return "CONFIGURED", "Settings are present; this plugin does not provide a connection test."
+    return "NOT VERIFIED", "No connection test has been recorded."
