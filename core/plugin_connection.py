@@ -9,6 +9,40 @@ from __future__ import annotations
 CONNECTION_TTL_SECONDS = 24 * 60 * 60
 
 
+def classify_connection_failure(message: str) -> str:
+    """Classify a connector failure without retaining its potentially sensitive text."""
+    text = str(message or "").casefold()
+    if any(term in text for term in (
+        "expired", "invalid token", "rejected", "unauthorized", "unauthorised",
+        "sign-in has expired", "reconnect", "invalid_grant", "token has been revoked",
+    )):
+        return "reauth_required"
+    if any(term in text for term in (
+        "forbidden", "permission", "access denied", "denied access", "insufficient scope",
+        "insufficient permission", "not authorized to access",
+    )):
+        return "permission_denied"
+    if any(term in text for term in (
+        "timeout", "timed out", "connection error", "network", "unreachable",
+        "temporarily unavailable", "service unavailable", "name resolution",
+    )):
+        return "service_unavailable"
+    return "failed"
+
+
+def safe_connection_result(ok: bool, message: str = "") -> str:
+    """Return UI-safe text; never echo raw provider exceptions or response bodies."""
+    if ok:
+        return "Connection verified successfully."
+    category = classify_connection_failure(message)
+    return {
+        "reauth_required": "The saved sign-in was rejected or expired. Reconnect this account in Plugin Settings.",
+        "permission_denied": "The service denied access. Review the account or token permissions in Plugin Settings.",
+        "service_unavailable": "The service or network did not respond. Check connectivity and retry the test.",
+        "failed": "The connection test failed. Check the settings and retry; sensitive provider details were hidden.",
+    }[category]
+
+
 def connection_summary(enabled: bool, settings: dict | None,
                        values: dict | None, state: dict | None,
                        now: float | None = None) -> tuple[str, str]:
