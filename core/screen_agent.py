@@ -300,8 +300,8 @@ def find_target(
         chrome_new_tab = (
             ("chrome" in app_identity or "google chrome" in title_identity)
             and query in {
-                "new tab", "new tab button", "open new tab",
-                "open a new tab", "new tab plus button",
+                "newtab", "newtabbutton", "opennewtab",
+                "openanewtab", "newtabplusbutton",
             }
         )
         if allow_vision and chrome_new_tab:
