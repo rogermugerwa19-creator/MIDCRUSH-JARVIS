@@ -266,9 +266,9 @@ class ComputerControlScreenactTests(unittest.TestCase):
     def test_type_uses_unicode_screenact_typing_only_after_field_identification(self):
         with patch.object(computer_control, "_focused_editable", return_value=(None, "")), patch.object(
             computer_control, "_screen_state", return_value=None
-        ), patch.object(computer_control, "_actuator_report", return_value="unverified"), patch.object(
-            screenact, "type_text", return_value=ok("type")
-        ) as send:
+        ), patch.object(screenact, "field_text", return_value=None), patch.object(
+            computer_control, "_actuator_report", return_value="unverified"
+        ), patch.object(screenact, "type_text", return_value=ok("type")) as send:
             result = computer_control._type("Hello 世界")
         send.assert_called_once_with("Hello 世界", target=None)
         self.assertEqual(result, "unverified")
@@ -286,9 +286,9 @@ class ComputerControlScreenactTests(unittest.TestCase):
         field = object()
         with patch.object(computer_control, "_focused_editable", return_value=(field, "")), patch.object(
             computer_control, "_screen_state", return_value=None
-        ), patch.object(computer_control, "_actuator_report", return_value="unverified"), patch.object(
-            screenact, "type_text", return_value=ok("type")
-        ) as send:
+        ), patch.object(screenact, "field_text", return_value=None), patch.object(
+            computer_control, "_actuator_report", return_value="unverified"
+        ), patch.object(screenact, "type_text", return_value=ok("type")) as send:
             result = computer_control._smart_type("replacement", clear_first=True)
         send.assert_called_once_with("replacement", target=field, clear_first=True)
         self.assertEqual(result, "unverified")
