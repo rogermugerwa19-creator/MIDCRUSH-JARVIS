@@ -888,5 +888,75 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("status=unverified", result)
 
 
+    def test_failed_action_queues_diagnostics_without_running_them_inline(self):
+        from core import computer_use
+        failure = "status=unverified operation=click"
+        with patch.object(computer_control, "_computer_control_impl", return_value=failure), \\
+             patch.object(computer_use, "_resolve_app", return_value=("chrome", "Chrome", "chrome.exe")), \\
+             patch.object(computer_control, "_queue_app_diagnostics",
+                          return_value="queued job_id=DBG-0001") as queued, \\
+             patch("actions.diagnostics._diagnostics_unchecked") as diagnose:
+            result = computer_control._run_with_app_diagnostics(
+                {"action": "click", "target_app": "chrome.exe"},
+                approved_app="chrome.exe",
+            )
+        self.assertIn("queued job_id=DBG-0001", result)
+        queued.assert_called_once_with("chrome.exe", player=None)
+        diagnose.assert_not_called()
+
+    def test_background_diagnostic_queue_starts_one_daemon_worker(self):
+        class FakeQueue:
+            def __init__(self):
+                self.items = []
+            def full(self):
+                return False
+            def put_nowait(self, item):
+                self.items.append(item)
+
+        fake_queue = FakeQueue()
+        with patch.object(computer_control, "_DEBUG_QUEUE", fake_queue), \\
+             patch.object(computer_control, "_DEBUG_THREAD", None), \\
+             patch.object(computer_control, "_DEBUG_JOBS", {}), \\
+             patch.object(computer_control, "_DEBUG_SEQUENCE", 0), \\
+             patch("actions.computer_control.threading.Thread") as thread:
+            thread.return_value.start = lambda: None
+            result = computer_control._queue_app_diagnostics("chrome.exe")
+        self.assertIn("job_id=DBG-0001", result)
+        self.assertEqual(len(fake_queue.items), 1)
+        self.assertEqual(fake_queue.items[0]["status"], "queued")
+        thread.assert_called_once()
+        self.assertTrue(thread.call_args.kwargs["daemon"])
+
+    def test_duplicate_app_diagnostic_is_deduplicated(self):
+        class FakeQueue:
+            def full(self):
+                return False
+            def put_nowait(self, item):
+                raise AssertionError("duplicate job must not be queued")
+
+        jobs = {
+            "DBG-0004": {
+                "id": "DBG-0004", "app": "chrome.exe",
+                "status": "running", "player": None,
+            }
+        }
+        with patch.object(computer_control, "_DEBUG_QUEUE", FakeQueue()), \\
+             patch.object(computer_control, "_DEBUG_JOBS", jobs):
+            result = computer_control._queue_app_diagnostics("CHROME.EXE")
+        self.assertIn("already running", result)
+        self.assertIn("DBG-0004", result)
+
+    def test_background_debug_status_returns_completed_report(self):
+        jobs = {
+            "DBG-0005": {
+                "id": "DBG-0005", "app": "chrome.exe",
+                "status": "done", "report": "UI Automation healthy",
+            }
+        }
+        with patch.object(computer_control, "_DEBUG_JOBS", jobs):
+            result = computer_control._background_debug_status("DBG-0005")
+        self.assertIn("UI Automation healthy", result)
+        self.assertIn("done", result)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
