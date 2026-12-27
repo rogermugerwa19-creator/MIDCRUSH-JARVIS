@@ -735,10 +735,14 @@ class ComputerAccessOverlay(QWidget):
             widget = item.widget()
             if widget is not None:
                 widget.deleteLater()
-            elif item.layout() is not None:
-                child = item.layout()
+                continue
+            child = item.layout()
+            if child is not None:
                 while child.count():
-                    child.takeAt(0)
+                    nested = child.takeAt(0)
+                    nested_widget = nested.widget()
+                    if nested_widget is not None:
+                        nested_widget.deleteLater()
 
         if not self._apps:
             empty = QLabel("No applications currently have desktop approval.")
