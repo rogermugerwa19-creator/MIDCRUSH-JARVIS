@@ -80,6 +80,12 @@ def attach(host, log=print):
             except Exception:
                 brief = True
             seed_defaults(eng, brief)
+            opening = eng.find_builtin("briefing")
+            if opening is not None:
+                eng.update(
+                    opening["id"], enabled=True,
+                    options={"news": bool(brief)},
+                )
             eng.start()
             _engine = eng
         else:
