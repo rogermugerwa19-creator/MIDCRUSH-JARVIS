@@ -352,35 +352,22 @@ def diagnostics(
             screen_lines, view = _screen_diagnostics(
                 max_controls=max(8, min(int(params.get("max_controls", 24)), 60))
             )
-            if mode == "browser" and view is not None:
-                app = str(getattr(view, "app", "") or "").lower()
-                title = str(getattr(view, "title", "") or "").lower()
-                if not any(name in app or name in title for name in _BROWSER_NAMES):
-                    lines.append(
-                        "Browser target warning: the foreground window does not "
-                        "look like a supported browser. Bring Chrome/your browser "
-                        "forward before browser diagnostics."
-                    )
             lines.extend(screen_lines)
             if view is not None:
                 lines.extend(_process_details(int(getattr(view, "pid", 0) or 0)))
-                if mode == "browser" or (mode == "full" and _is_browser_view(view)):
-                    try:
-                        from actions.browser_control import _detect_foreground_browser
-                        active_browser = _detect_foreground_browser()
-                    except Exception:
-                        active_browser = None
-                    if active_browser and active_browser != "chrome":
-                        lines.append(
-                            "Chrome DevTools bridge not used: the detected foreground browser is "
-                            + active_browser + ". No other browser was inspected."
-                        )
-                    elif active_browser == "chrome" or "chrome" in str(getattr(view, "app", "")).lower() or (
-                        mode == "browser" and not _is_browser_view(view)
-                    ):
-                        lines.extend(_browser_bridge_report())
-                    else:
-                        lines.append("Chrome DevTools bridge not used: no Chrome foreground window was identified.")
+
+            # Browser diagnostics target Chrome through its extension, not through
+            # the desktop foreground-window detector. The user may be interacting
+            # with JERVIS or another app while Chrome remains open in the
+            # background; that must not suppress a bridge health check.
+            if mode == "browser":
+                lines.append(
+                    "Browser target: checking the JERVIS Chrome extension independently "
+                    "of desktop foreground focus; the extension inspects Chrome's active tab."
+                )
+                lines.extend(_browser_bridge_report())
+            elif mode == "full" and view is not None and _is_browser_view(view):
+                lines.extend(_browser_bridge_report())
         return "\n".join(lines)
     except Exception as exc:
         return outcome.failed(
