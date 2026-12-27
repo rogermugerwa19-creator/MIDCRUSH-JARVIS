@@ -220,6 +220,23 @@ class ActionSafetyTests(unittest.TestCase):
         self.assertIn("status=unverified", result)
         self.assertIn("typed", result)
 
+    def test_screen_type_refuses_clear_first_on_rich_text_document(self):
+        from core import screenact
+        editor = element(0, "Document", role=screenview.ROLE_TEXT)
+        editor.focused = True
+        current = view([editor])
+        with patch.object(screen_agent, "look", return_value=current), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(None, current, "", "No accessible text field matched.")), \
+             patch.object(screen_agent, "_foreground_matches", return_value=(True, "")), \
+             patch.object(screenact, "type_text") as type_text:
+            result = screen_agent.screen_type(
+                "Document", "replacement", clear_first=True
+            )
+        self.assertIn("status=failed", result)
+        self.assertIn("No text was sent", result)
+        type_text.assert_not_called()
+
     def test_screen_type_refuses_unfocused_document_surface(self):
         from core import screenact
         editor = element(0, "Document", role=screenview.ROLE_TEXT)
