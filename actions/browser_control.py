@@ -1763,11 +1763,11 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
         else:
             return None
 
-        def execute_and_verify(confirmed: bool = False) -> str:
+        def execute_and_verify(confirmed: bool = False, initial_result: dict | None = None) -> str:
             request_args = dict(args)
             if confirmed:
                 request_args["confirmed"] = True
-            result = bridge.request(operation, request_args, timeout=14.0)
+            result = initial_result if initial_result is not None else bridge.request(operation, request_args, timeout=14.0)
             if not result.get("ok"):
                 if result.get("needs_confirmation"):
                     return outcome.failed(
@@ -1824,7 +1824,13 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
 
         if action in ("click", "smart_click"):
             label = args.get("description") or args.get("selector") or "the selected control"
-            if _label_requires_confirmation(str(label)):
+            # Probe once. The extension can detect submit controls and POST
+            # forms even when their visible label is innocuous (for example
+            # "Continue"). A confirmation-required response has not clicked.
+            probe = bridge.request(operation, args, timeout=14.0)
+            if probe.get("needs_confirmation") or _label_requires_confirmation(str(label)):
+                if probe.get("ok"):
+                    return execute_and_verify(initial_result=probe)
                 return _request_browser_confirmation(
                     title="Confirm browser action",
                     detail="JERVIS wants to activate " + repr(label)
@@ -1832,6 +1838,7 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
                     run=lambda: execute_and_verify(confirmed=True),
                     player=player,
                 )
+            return execute_and_verify(initial_result=probe)
         if action == "press" and str(args.get("key", "")).strip().lower() == "enter":
             page_info = bridge.request("page_info", timeout=6.0)
             if page_info.get("active_form_method") == "post":
