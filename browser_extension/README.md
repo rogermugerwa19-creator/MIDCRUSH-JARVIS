@@ -1,9 +1,17 @@
-# JERVIS Chrome Browser Bridge
+# Optional JERVIS Chrome Deep-Diagnostics Bridge
 
-This is a Manifest V3 extension for the user's existing Chrome profile. It does
-not create a second browser profile.
+This Manifest V3 extension is an OPTIONAL add-on for extra Chrome diagnostics.
+It is not required to control Chrome or any other browser. Normal browser
+control uses native Windows UI Automation and the real mouse/keyboard. Native
+diagnostics can inspect visible browser windows without bringing them forward.
 
-## One-time installation
+Install this only when you specifically need extra Chrome DOM, JavaScript
+console and network-request evidence. It applies to Chrome only; JERVIS does
+not require a separate extension for Edge, Firefox, Brave, Opera or Vivaldi.
+
+It uses the user's existing Chrome profile and does not create a second profile.
+
+## Optional installation
 
 1. Start JERVIS once so its local bridge server is available.
 2. Open `chrome://extensions` in Chrome.
@@ -20,7 +28,7 @@ requests only from that extension origin and requires a random bearer token
 stored under `%USERPROFILE%\.jarvis_profiles\browser_bridge.token`. The token
 is never committed to GitHub.
 
-## Debugging scope
+## Optional deep-debugging scope
 
 - Inspect current page title, URL, load state, visible text, alerts and controls.
 - Capture Chrome DevTools Protocol HTTP errors, failed requests, JavaScript
