@@ -61,7 +61,17 @@ def _app_key(value: str = "") -> str:
     raw = str(value or "").strip().replace("\\", "/").rsplit("/", 1)[-1]
     if raw.casefold().endswith(".exe"):
         raw = raw[:-4]
-    return fold(raw)
+    key = fold(raw)
+    # Display names, spoken names and executable names for the same browser
+    # must share one permission grant. Otherwise "Google Chrome" and
+    # "chrome.exe" could repeatedly trigger separate approvals in one session.
+    aliases = {
+        "googlechrome": "chrome",
+        "microsoftedge": "edge",
+        "mozillafirefox": "firefox",
+        "bravebrowser": "brave",
+    }
+    return aliases.get(key, key)
 
 
 def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
