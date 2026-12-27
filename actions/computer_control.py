@@ -1007,7 +1007,12 @@ def _screen_find(description: str, target_app: str = "") -> str:
 
 
 
-def _screen_click(description: str, target_app: str = "") -> str:
+def _screen_click(
+    description: str,
+    target_app: str = "",
+    button: str = "left",
+    clicks: int = 1,
+) -> str:
     """Click one uniquely identified control, refusing stale or ambiguous targets."""
     description = str(description or "").strip()
     if not description:
@@ -1053,7 +1058,11 @@ def _screen_click(description: str, target_app: str = "") -> str:
             target.label if isinstance(target, screenact.Point)
             else _element_label(target)
         )
-        delivered = screenact.click(target, expect_process=view.app)
+        button = "right" if str(button or "left").lower() == "right" else "left"
+        clicks = max(1, min(2, int(clicks or 1)))
+        delivered = screenact.click(
+            target, button=button, clicks=clicks, expect_process=view.app
+        )
         if not delivered.ok:
             return outcome.failed(
                 "computer_control", f"Click refused: {delivered.error}",
@@ -1400,16 +1409,25 @@ def _computer_control_impl(
                 target_app=str(params.get("target_app", "") or ""),
             )
 
-        if action == "screen_click":
+        if action in ("screen_click", "screen_double_click", "screen_right_click"):
             description = str(params.get("description", ""))
+            button = "right" if action == "screen_right_click" else "left"
+            clicks = 2 if action == "screen_double_click" else 1
             if _requires_confirmation(description):
                 return _request_action_confirmation(
                     title="Confirm desktop action",
-                    detail="JERVIS wants to activate " + repr(description) + ". This control may send, publish, delete, share or submit data.",
-                    run=lambda: _screen_click(description, params.get("target_app", "")),
+                    detail="JERVIS wants to " + (
+                        "right-click " if button == "right" else
+                        "double-click " if clicks == 2 else "click "
+                    ) + repr(description) + ". This control may send, publish, delete, share or submit data.",
+                    run=lambda: _screen_click(
+                        description, params.get("target_app", ""), button, clicks
+                    ),
                     player=player,
                 )
-            return _screen_click(description, params.get("target_app", ""))
+            return _screen_click(
+                description, params.get("target_app", ""), button, clicks
+            )
 
         if action == "wait":
             secs = float(params.get("seconds", 1.0))
@@ -1500,7 +1518,7 @@ TOOL = {
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
         "Click, drag, type into a named accessible text field, use hotkeys, scroll, "
-        "take screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
+        "take screenshots, read the current desktop as structured text and controls, find and click, double-click or right-click named controls through the accessibility tree. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
         "and CLOSE an application. Prefer screen_click with a control description "
@@ -1530,7 +1548,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
