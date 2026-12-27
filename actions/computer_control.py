@@ -1537,7 +1537,10 @@ def _computer_control_impl(
             return _clear_field()
 
         if action == "focus_window":
-            return _focus_window(\n                params.get("title", ""),\n                params.get("app_name", "") or params.get("target_app", ""),\n            )
+            return _focus_window(
+                params.get("title", ""),
+                params.get("app_name", "") or params.get("target_app", ""),
+            )
 
         if action in ("close_app", "close_application", "quit_app"):
             app_name = params.get("app_name") or params.get("text") or ""
