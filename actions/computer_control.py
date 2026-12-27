@@ -1391,6 +1391,15 @@ def _computer_control_impl(
                 params.get("seconds", 8.0),
             )
 
+        if action == "screen_type":
+            from core import screen_agent
+            return screen_agent.screen_type(
+                description=str(params.get("description", "")),
+                text=str(params.get("text", "")),
+                clear_first=bool(params.get("clear_first", False)),
+                target_app=str(params.get("target_app", "") or ""),
+            )
+
         if action == "screen_click":
             description = str(params.get("description", ""))
             if _requires_confirmation(description):
@@ -1490,8 +1499,8 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "Click, drag, type, hotkeys, scroll, "
-        "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
+        "Click, drag, type into a named accessible text field, use hotkeys, scroll, "
+        "take screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
         "and CLOSE an application. Prefer screen_click with a control description "
@@ -1521,7 +1530,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | wait_for | random_data | user_data. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
