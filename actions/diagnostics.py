@@ -118,11 +118,19 @@ def _screen_diagnostics(
         from core import screenview
         view = None
         if target_app:
-            wanted = str(target_app).strip().casefold()
+            # App approval identifies an executable, not a window-title substring.
+            # Titles are user-controlled text and can contain another app's name;
+            # substring matching can therefore inspect the wrong process.
+            wanted = (
+                str(target_app).strip().replace(chr(92), "/")
+                .rsplit("/", 1)[-1].casefold()
+            )
             for pid, process, title in screenview.front_windows(80):
-                if (wanted == str(process or "").casefold()
-                        or wanted in str(process or "").casefold()
-                        or wanted in str(title or "").casefold()):
+                process_exe = (
+                    str(process or "").strip().replace(chr(92), "/")
+                    .rsplit("/", 1)[-1].casefold()
+                )
+                if wanted and process_exe == wanted:
                     view = screenview.look(
                         budget_s=3.5, allow_ocr=True,
                         target_pid=int(pid), target_title=str(title or ""),
@@ -130,7 +138,8 @@ def _screen_diagnostics(
                     break
             if view is None:
                 return [
-                    f"Screen inspection refused: the approved app '{target_app}' has no visible window.",
+                    f"Screen inspection refused: no visible window for the approved executable '{wanted}'.",
+                    "Window titles and similarly named executables were not treated as approval.",
                     "No other application's content was inspected.",
                 ], None
         else:
