@@ -1,6 +1,12 @@
 """Calendar compatibility plugin shares Google Workspace OAuth and confirmation."""
 from unittest.mock import patch
 
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
 from plugins import calendar_control as calendar
 from plugins import google_workspace as workspace
 
