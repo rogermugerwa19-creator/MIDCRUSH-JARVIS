@@ -549,7 +549,7 @@ def _application_event_log_report(approved_app: str) -> list[str]:
         from core import screenview
         if getattr(screenview, "_OS", "") != "windows":
             return ["Windows Application event log: available only on Windows."]
-        target_exe = Path(str(approved_app or "")).name.strip()
+        target_exe = str(approved_app or "").replace("\\", "/").rsplit("/", 1)[-1].strip()
         if not target_exe or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", target_exe):
             return ["Windows Application event log: skipped; target executable was not safely identified."]
         script = (
@@ -613,7 +613,7 @@ def _application_window_report(
                 "Foreground accessibility and screen diagnostics remain available on this platform.",
             ]
         approved = str(allowed_process or "").strip().casefold()
-        approved_name = Path(approved).name if approved else ""
+        approved_name = approved.replace("\\", "/").rsplit("/", 1)[-1] if approved else ""
         approved_process = approved_name
         candidates = []
         for pid, process, title in screenview.front_windows(100):
