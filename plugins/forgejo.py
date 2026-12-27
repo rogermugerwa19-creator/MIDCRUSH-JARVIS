@@ -40,9 +40,9 @@ PLUGIN_SETTINGS = {
     "title": "Forgejo / Gitea / Codeberg account",
     "fields": [
         {"key": "instance_url", "label": "Forgejo or Gitea instance URL",
-         "type": "text", "placeholder": "https://codeberg.org"},
+         "type": "text", "optional": True, "placeholder": "https://codeberg.org"},
         {"key": "token", "label": "Personal access token (optional for public repositories)",
-         "type": "password", "secure": True,
+         "type": "password", "secure": True, "optional": True,
          "placeholder": "Read-only repository scope; encrypted locally"},
     ],
     "action": {"label": "CONNECT / TEST FORGEJO", "run": None},
