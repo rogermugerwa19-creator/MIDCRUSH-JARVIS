@@ -103,6 +103,9 @@ jobs:
       - name: Run automatic Chrome inspect-act-verify tests
         run: python tools/test_browser_bridge_control.py
 
+      - name: Run native browser debug and recovery tests
+        run: python tools/test_native_browser_recovery.py
+
       - name: Run diagnostics app-permission tests
         run: python tools/test_diagnostics_permission.py
 
