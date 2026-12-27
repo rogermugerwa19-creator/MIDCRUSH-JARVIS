@@ -36,7 +36,7 @@ class WaitForControlTests(unittest.TestCase):
                           return_value=(target, "", current)):
             result = computer_control._wait_for_screen_element("Continue", timeout=1)
         self.assertIn("status=done", result)
-        self.assertIn("verified=True", result)
+        self.assertIn("verified=true", result)
         self.assertIn("Continue", result)
 
     def test_ambiguous_control_stops_and_asks(self):
