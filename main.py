@@ -667,6 +667,7 @@ class JarvisLive:
         self._turn_done_event: asyncio.Event | None = None
         self._dashboard     = None
         self._briefing_sent    = False          # morning briefing fires once per process
+        self._startup_briefing_pending = bool(get_brief_enabled())
         self._sys_monitor      = SystemMonitor()  # persistent cooldown state
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
@@ -1015,7 +1016,9 @@ class JarvisLive:
         # Locked: nothing is said to whoever sits at the computer by itself.
         if inputlock.held():
             return False
-        if not getattr(self, "_awake", False):
+        if not getattr(self, "_awake", False) and not getattr(
+            self, "_startup_briefing_pending", False
+        ):
             return False
         lock = getattr(self, "_speaking_lock", None)
         if lock is not None:
@@ -1036,6 +1039,8 @@ class JarvisLive:
         if not loop or not self.session:
             raise RuntimeError("the assistant is not connected")
         if name == "briefing":
+            self._startup_briefing_pending = False
+            self._briefing_sent = True
             coro = self._send_startup_briefing(options)
         elif name == "checkin":
             coro = self._routine_checkin(options)
@@ -2941,8 +2946,11 @@ class JarvisLive:
                     # keeps the same rules (first connect only, not asleep).
                     if self._routines is not None:
                         self._routines.session_started(self._awake)
-                    elif not self._briefing_sent and get_brief_enabled() and self._awake:
+                    elif not self._briefing_sent and get_brief_enabled():
+                        # A greeting is part of startup, not a wake-word command.
+                        # Speak it once even if command listening remains asleep.
                         self._briefing_sent = True
+                        self._startup_briefing_pending = False
                         tg.create_task(self._send_startup_briefing())
 
             except KeyboardInterrupt:
