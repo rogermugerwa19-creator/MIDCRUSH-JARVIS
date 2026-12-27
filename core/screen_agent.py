@@ -386,10 +386,28 @@ def screen_click(description: str) -> str:
     )
 
 
-def screen_type(description: str, text: str, clear_first: bool = True) -> str:
-    """Type only into an OS-identified edit field; never guess a password field."""
+def screen_type(
+    description: str,
+    text: str,
+    clear_first: bool = False,
+    target_app: str = "",
+) -> str:
+    """Type into one named OS-identified edit field; never guess a coordinate or password field."""
+    target_app = str(target_app or "").strip()
+    if target_app:
+        focused = screenact.focus_app(target_app)
+        if not focused.ok:
+            return outcome.failed(
+                "screen_type",
+                f"Could not bring {target_app!r} to the foreground: {focused.error}",
+                app=target_app,
+            )
+        time.sleep(0.18)
+
+    current = look()
     target, view, source, error = find_target(
         description,
+        view=current,
         allow_vision=False,
         roles=(screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX),
     )
