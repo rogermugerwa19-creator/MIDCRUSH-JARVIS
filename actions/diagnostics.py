@@ -471,6 +471,30 @@ def _browser_window_report(
         return ["Browser window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
 
 
+def _application_process_ids(approved_app: str, limit: int = 8) -> tuple[list[int], int]:
+    """Find only processes whose executable name matches the approved app."""
+    target = str(approved_app or "").replace("\\\\", "/").rsplit("/", 1)[-1].strip().casefold()
+    if not target:
+        return [], 0
+    try:
+        from core import appidentity
+        if not getattr(appidentity, "_PSUTIL", False):
+            return [], 0
+        matches = []
+        for proc in appidentity.psutil.process_iter(["pid", "name"]):
+            try:
+                name = str((proc.info or {}).get("name") or "").casefold()
+                if name == target:
+                    matches.append(int((proc.info or {}).get("pid") or proc.pid))
+            except (appidentity.psutil.NoSuchProcess, appidentity.psutil.AccessDenied):
+                continue
+            except Exception:
+                continue
+        return matches[:max(1, min(int(limit), 16))], len(matches)
+    except Exception:
+        return [], 0
+
+
 def _application_process_health(pids: list[int]) -> list[str]:
     """Read resource and lifecycle metadata for the approved app's visible PIDs."""
     unique = list(dict.fromkeys(int(pid) for pid in pids if int(pid or 0) > 0))[:8]
@@ -627,14 +651,12 @@ def _application_window_report(
             ):
                 continue
             candidates.append((int(pid), process_name, str(title or "")))
-        if not candidates:
-            return [
-                "Application windows: no visible window was found for the approved app.",
-                "No other application's content was inspected and no focus was changed.",
-            ]
         lines = [
             "Native app inspection: visible windows are queried through Windows UI Automation without activating them."
         ]
+        if not candidates:
+            lines.append("Application windows: no visible window was found for the approved app.")
+            lines.append("No other application's content was inspected and no focus was changed.")
         for pid, process, title in candidates[:max(1, min(int(max_windows), 8))]:
             try:
                 if (
@@ -693,8 +715,17 @@ def _application_window_report(
                     f"App window ({process}, pid={pid}) inspection failed: "
                     f"{type(exc).__name__}: {exc}"
                 )
-        lines.extend(_application_process_health([row[0] for row in candidates]))
-        lines.extend(_application_event_log_report(approved_process or candidates[0][1]))
+        process_ids, process_count = _application_process_ids(
+            approved_process or (candidates[0][1] if candidates else "")
+        )
+        lines.append(
+            f"Approved app process inventory: {process_count} matching process(es); "
+            f"inspected {len(process_ids)}."
+        )
+        lines.extend(_application_process_health(process_ids))
+        lines.extend(_application_event_log_report(
+            approved_process or (candidates[0][1] if candidates else "")
+        ))
         return lines
     except Exception as exc:
         return ["Native application-window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
