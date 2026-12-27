@@ -382,6 +382,17 @@ def _move(x: int, y: int, duration: float = 0.3) -> str:
         int(x), int(y), origin="vision", label="model-selected mouse position"
     )
     try:
+        from core import screen_agent
+        active_view, guard_error = _guard_active_desktop("coordinate mouse movement")
+        if guard_error:
+            return outcome.failed(
+                "computer_control", guard_error, operation="mouse_move"
+            )
+        same_app, focus_error = screen_agent._foreground_matches(active_view)
+        if not same_app:
+            return outcome.failed(
+                "computer_control", focus_error, operation="mouse_move"
+            )
         act = screenact.move_pointer(point, duration=max(0.12, min(1.5, duration)))
         if not getattr(act, "ok", False):
             return outcome.failed(
