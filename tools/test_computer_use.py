@@ -65,7 +65,7 @@ class ComputerUsePermissionTests(unittest.TestCase):
 
             second_run = unittest.mock.Mock(return_value="typed")
             result2 = computer_use.with_app_permission(
-                action="screen_type", target_app="Chrome",
+                action="type", target_app="Chrome",
                 player=None, run=second_run,
             )
 
