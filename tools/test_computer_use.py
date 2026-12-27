@@ -94,6 +94,44 @@ class ComputerUsePermissionTests(unittest.TestCase):
             "Chrome",
         )
 
+    def test_name_approval_is_reused_when_later_detected_as_exe(self):
+        captured = {}
+
+        def ask(**kwargs):
+            captured.update(kwargs)
+            return "[CONFIRMATION_PENDING]"
+
+        with patch("core.screenview.front_windows", return_value=[]), \
+             patch("core.screenview._foreground",
+                   return_value=("python.exe", "JARVIS", 999, 1)), \
+             patch("core.screenview.is_own_pid", return_value=True), \
+             patch("core.confirm.pending_title", return_value=""), \
+             patch("core.confirm.request", side_effect=ask) as request:
+            first_run = unittest.mock.Mock(return_value="focused")
+            result = computer_use.with_app_permission(
+                action="focus_window", target_app="Chrome",
+                player=None, run=first_run,
+            )
+            self.assertIn("CONFIRMATION_PENDING", result)
+            captured["run"]()
+            first_run.assert_called_once()
+
+            # A subsequent screen action may infer the foreground process
+            # instead of receiving target_app from the model. chrome.exe and
+            # the previously approved name Chrome must resolve identically.
+            with patch("core.screenview.front_windows", return_value=[
+                (123, "chrome.exe", "New Tab - Google Chrome")
+            ]):
+                second_run = unittest.mock.Mock(return_value="clicked")
+                second_result = computer_use.with_app_permission(
+                    action="screen_click", target_app="",
+                    player=None, run=second_run,
+                )
+
+        self.assertEqual(second_result, "clicked")
+        second_run.assert_called_once()
+        request.assert_called_once()
+
     def test_permission_for_one_app_does_not_authorize_another(self):
         captured = []
         def ask(**kwargs):
@@ -135,16 +173,16 @@ class ComputerUsePermissionTests(unittest.TestCase):
 
     def test_user_can_revoke_one_approved_app(self):
         with computer_use._LOCK:
-            computer_use._SESSION_ALLOWED.add(computer_use.fold("chrome.exe"))
-            computer_use._SESSION_ALLOWED.add(computer_use.fold("firefox.exe"))
+            computer_use._SESSION_ALLOWED.add(computer_use._app_key("chrome.exe"))
+            computer_use._SESSION_ALLOWED.add(computer_use._app_key("firefox.exe"))
         self.assertTrue(computer_use.revoke_app("Chrome.exe"))
-        self.assertEqual(computer_use.allowed_apps(), (computer_use.fold("firefox.exe"),))
+        self.assertEqual(computer_use.allowed_apps(), (computer_use._app_key("firefox.exe"),))
         self.assertFalse(computer_use.revoke_app("chrome.exe"))
 
     def test_revoke_all_clears_every_session_approval(self):
         with computer_use._LOCK:
             computer_use._SESSION_ALLOWED.update({
-                computer_use.fold("chrome.exe"), computer_use.fold("firefox.exe")
+                computer_use._app_key("chrome.exe"), computer_use._app_key("firefox.exe")
             })
         self.assertEqual(computer_use.revoke_all(), 2)
         self.assertEqual(computer_use.allowed_apps(), ())
