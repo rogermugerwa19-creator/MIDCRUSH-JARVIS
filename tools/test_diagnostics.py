@@ -133,7 +133,15 @@ class DiagnosticsTests(unittest.TestCase):
         with patch("core.screenview.front_windows",
                    return_value=[(222, "notepad.exe", "Untitled - Notepad")]), \
              patch("core.screenview.is_own_pid", return_value=False), \
-             patch("core.screenview.look", return_value=view) as inspect_window:
+             patch("core.screenview.look", return_value=view) as inspect_window, \
+             patch.object(diagnostics, "_application_window_responsiveness",
+                          return_value="window responsiveness: responding"), \
+             patch.object(diagnostics, "_application_process_ids",
+                          return_value=([222], 1)), \
+             patch.object(diagnostics, "_application_process_health",
+                          return_value=["process health ok"]), \
+             patch.object(diagnostics, "_application_event_log_report",
+                          return_value=["event log clean"]):
             rows = diagnostics._application_window_report(
                 current_view=None, allowed_process="notepad.exe"
             )
