@@ -305,7 +305,9 @@ def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False,
     except Exception:
         actual = None
     if actual is None:
-        return _actuator_report(operation, _DeliveredInput(), before)
+        # A generic screen change may be unrelated to the field contents.
+        # Do not let it upgrade an unverified typing result to success.
+        return _actuator_report(operation, _DeliveredInput(), None)
 
     def normal(value):
         return " ".join(str(value or "").split()).casefold()
