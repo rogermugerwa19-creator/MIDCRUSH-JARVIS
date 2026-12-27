@@ -208,7 +208,7 @@ def find_element(
         "control", "box",
     }
     query_words = [
-        fold(token) for token in re.findall(r"\\w+", str(description or ""))
+        fold(token) for token in re.findall(r"\w+", str(description or ""))
     ]
     generic_folded = {fold(term) for term in generic_ui_terms}
     query_core = "".join(
