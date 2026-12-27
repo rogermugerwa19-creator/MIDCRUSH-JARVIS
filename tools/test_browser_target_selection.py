@@ -128,6 +128,33 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
         desktop.assert_not_called()
         self.assertIn("foreground window is edge", result)
 
+    def test_new_tab_in_running_chrome_uses_verified_ctrl_t_not_a_second_launch(self):
+        with patch.object(browser_control._registry, "has", return_value=False), \
+             patch("actions.browser_control.appidentity.running", return_value=True), \
+             patch.object(browser_control, "_native_desktop_action",
+                          return_value="status=done action=hotkey") as native, \
+             patch.object(browser_control, "_open_native") as launch:
+            result = browser_control.browser_control(
+                parameters={"action": "new_tab", "browser": "chrome"}
+            )
+        self.assertIn("status=done", result)
+        native.assert_called_once()
+        self.assertEqual(native.call_args.args[:3], ("new_tab", {}, "chrome"))
+        launch.assert_not_called()
+
+    def test_new_tab_opens_chrome_when_it_is_not_running(self):
+        with patch.object(browser_control._registry, "has", return_value=False), \
+             patch("actions.browser_control.appidentity.running", return_value=False), \
+             patch.object(browser_control, "_open_native",
+                          return_value="status=unverified browser=chrome") as launch, \
+             patch.object(browser_control, "_native_desktop_action") as native:
+            result = browser_control.browser_control(
+                parameters={"action": "new_tab", "browser": "chrome"}
+            )
+        self.assertIn("status=unverified", result)
+        launch.assert_called_once_with("", "chrome")
+        native.assert_not_called()
+
     def test_css_selector_is_refused_for_the_users_ordinary_browser(self):
         with patch("core.screenact.focus_app", return_value=SimpleNamespace(ok=True, error="")), patch(
             "core.screenview.look", return_value=SimpleNamespace(app="chrome.exe", title="Google Chrome", pid=42)
