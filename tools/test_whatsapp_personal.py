@@ -68,12 +68,37 @@ def test_multiple_search_fields_are_not_guessed():
     screenact.click.assert_not_called()
 
 
+
+def test_session_status_requires_signed_in_chat_interface():
+    transport = WA.WhatsAppTransport()
+    signed_in = View([Element("Search or start a new chat", eid=1)])
+    qr_page = View([Element("Scan the QR code", eid=2)])
+    with patch.object(transport, "_view", side_effect=[(signed_in, ""), (qr_page, "")]):
+        assert transport.session_status() == (
+            True, "WhatsApp Personal is linked; the signed-in chat interface is visible."
+        )
+        linked, message = transport.session_status()
+    assert linked is False
+    assert "not linked" in message
+
+
+def test_wait_for_session_opens_existing_profile_and_checks_state():
+    transport = WA.WhatsAppTransport()
+    with patch.object(transport, "open_web", return_value=(None, "opened")) as opened, \
+         patch.object(transport, "session_status", return_value=(True, "linked")) as status:
+        assert transport.wait_for_session(timeout=0) == (True, "linked")
+    opened.assert_called_once_with()
+    status.assert_called_once_with()
+
+
 if __name__ == "__main__":
     tests = [
         test_send_requires_explicit_confirmation_before_desktop_access,
         test_fold_normalizes_whitespace_and_case,
         test_recipient_matching_uses_exact_folded_labels,
         test_multiple_search_fields_are_not_guessed,
+        test_session_status_requires_signed_in_chat_interface,
+        test_wait_for_session_opens_existing_profile_and_checks_state,
     ]
     for test in tests:
         test()
