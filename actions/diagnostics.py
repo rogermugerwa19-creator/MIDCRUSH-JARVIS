@@ -9,6 +9,7 @@ import importlib.util
 import platform
 import shutil
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -226,6 +227,22 @@ def _browser_bridge_report() -> list[str]:
         from core.browser_bridge import BrowserBridge
         bridge = BrowserBridge.shared()
         state = bridge.status()
+        if not state.get("running"):
+            started, start_message = bridge.start()
+            state = bridge.status()
+            if not started:
+                return [
+                    "Optional Chrome DevTools bridge could not start: "
+                    + str(start_message)[:260],
+                    "Native browser diagnostics will continue; no browser control "
+                    "action was performed."
+                ]
+        # An already-installed extension retries while the local bridge is offline.
+        # Give it a short window to reconnect; never install or enable it here.
+        deadline = time.monotonic() + 3.0
+        while not state.get("connected") and time.monotonic() < deadline:
+            time.sleep(0.15)
+            state = bridge.status()
     except Exception as exc:
         return ["Chrome bridge status unavailable: " + str(exc)]
 
@@ -549,10 +566,10 @@ def _diagnostics_unchecked(
     """Build a report after the relevant desktop app has been approved."""
     params = parameters or {}
     mode = str(params.get("mode", "full") or "full").strip().lower()
-    if mode not in {"full", "screen", "browser", "dependencies", "runtime"}:
+    if mode not in {"full", "screen", "browser", "browser_debug", "dependencies", "runtime"}:
         return outcome.failed(
             "diagnostics",
-            "mode must be full, screen, browser, dependencies or runtime",
+            "mode must be full, screen, browser, browser_debug, dependencies or runtime",
         )
 
     try:
@@ -562,7 +579,7 @@ def _diagnostics_unchecked(
         if mode in {"full", "dependencies"}:
             lines.append("Dependency health:")
             lines.extend(_dependencies())
-        if mode in {"full", "screen", "browser"}:
+        if mode in {"full", "screen", "browser", "browser_debug"}:
             screen_lines, view = _screen_diagnostics(
                 max_controls=max(8, min(int(params.get("max_controls", 24)), 60)),
                 target_app=approved_app,
@@ -573,14 +590,16 @@ def _diagnostics_unchecked(
 
             # Native browser diagnostics inventory every visible browser window
             # and inspect its Windows UIA tree by HWND. This does not steal focus.
-            if mode == "browser":
+            if mode in {"browser", "browser_debug"}:
+                if mode == "browser_debug":
+                    lines.append("Explicit browser-debug command: read-only inspection; no clicks, typing, navigation or settings changes were performed.")
                 lines.extend(_browser_process_report())
                 lines.extend(_browser_window_report(
                     current_view=view, allowed_process=approved_app
                 ))
                 # The extension is retained only as an optional deep-debug path.
                 # Normal browser control and page reading use native Windows APIs.
-                if "chrome" in approved_app.casefold():
+                if mode == "browser_debug" or "chrome" in approved_app.casefold():
                     lines.extend(_browser_bridge_report())
                 else:
                     lines.append(
@@ -634,6 +653,15 @@ def diagnostics(
             ),
         )
 
+    # "Debug browser" is the user's explicit instruction to inspect browser
+    # surfaces. Keep this mode read-only and do not interrupt with a second
+    # per-app approval prompt.
+    if mode == "browser_debug":
+        return _diagnostics_unchecked(
+            parameters, response=response, player=player,
+            session_memory=session_memory, approved_app="",
+        )
+
     return _diagnostics_unchecked(
         parameters, response=response, player=player,
         session_memory=session_memory,
@@ -644,7 +672,7 @@ TOOL = {
     "name": "diagnostics",
     "description": (
         "Read-only deep diagnostics for JERVIS, Windows apps and browser surfaces. "
-        "Modes full, screen and browser request on-screen approval before reading the selected app's content; "
+        "Modes full, screen and browser request on-screen approval before reading the selected app's content; browser_debug is the user-invoked read-only browser inspection command and does not ask again; "
         "dependencies and runtime inspect system metadata only. "
         "Use mode='full' after an unexpected failure; mode='browser' to inventory "
         "running browsers and inspect visible browser windows without changing focus; "
@@ -659,7 +687,7 @@ TOOL = {
         "properties": {
             "mode": {
                 "type": "STRING",
-                "description": "full | browser | screen | dependencies | runtime (default full)"
+                "description": "full | browser | browser_debug | screen | dependencies | runtime (default full)"
             },
             "max_controls": {
                 "type": "INTEGER",
