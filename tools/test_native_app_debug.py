@@ -71,8 +71,13 @@ class NativeAppDebugTests(unittest.TestCase):
             SimpleNamespace(pid=72, info={"pid": 72, "name": "NOTEPAD.EXE"}),
             SimpleNamespace(pid=73, info={"pid": 73, "name": "explorer.exe"}),
         ]
+        fake_psutil = SimpleNamespace(
+            process_iter=lambda _attrs: processes,
+            NoSuchProcess=type("NoSuchProcess", (Exception,), {}),
+            AccessDenied=type("AccessDenied", (Exception,), {}),
+        )
         with patch.object(appidentity, "_PSUTIL", True), patch.object(
-            appidentity.psutil, "process_iter", return_value=processes
+            appidentity, "psutil", fake_psutil
         ):
             pids, total = diagnostics._application_process_ids(
                 r"C:\\Windows\\System32\\notepad.exe"
