@@ -51,31 +51,6 @@ PLUGIN = {
 }
 
 
-PLUGIN_SETTINGS = {
-    "namespace": "google_workspace",
-    "title": "GOOGLE WORKSPACE",
-    "fields": [
-        {
-            "key": "client_secret_file",
-            "type": "text",
-            "label": "Google OAuth Desktop client JSON path",
-            "default": "config/client_secret.json",
-            "placeholder": "config/client_secret.json"
-        },
-        {
-            "key": "calendar_id",
-            "type": "text",
-            "label": "Calendar ID",
-            "default": "primary",
-            "placeholder": "primary"
-        }
-    ],
-    "action": {
-        "label": "CHECK GOOGLE CONNECTION",
-        "run": google.check_connection
-    }
-}
-
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     params = parameters or {}
