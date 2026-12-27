@@ -427,9 +427,17 @@ class ComputerControlScreenactTests(unittest.TestCase):
                                  value="", focused=False, protected=False),
             ],
         )
-        with patch("core.screenview.look", return_value=view), \
+        with patch("core.computer_use._resolve_app",
+                   return_value=("chrome", "Chrome", "chrome.exe")), \
+             patch("core.computer_use.with_app_permission",
+                   side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch("core.screenview.front_windows",
+                   return_value=[(123, "chrome.exe", "Google Chrome")]), \
+             patch("core.screenview.look", return_value=view), \
              patch.object(diagnostics_action, "_process_details",
-                          return_value=["process details ok"]):
+                          return_value=["process details ok"]), \
+             patch.object(diagnostics_action, "_browser_bridge_report",
+                          return_value=[]):
             result = diagnostics_action.diagnostics({"mode": "browser"})
         self.assertIn("Visible browser error indicators", result)
         self.assertIn("err_name_not_resolved", result) if "err_name_not_resolved" in result else self.assertIn("this site can't be reached", result)
