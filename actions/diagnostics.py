@@ -678,7 +678,7 @@ def _diagnostics_unchecked(
     if mode not in {"full", "screen", "browser", "browser_debug", "app_debug", "dependencies", "runtime"}:
         return outcome.failed(
             "diagnostics",
-            "mode must be full, screen, browser, browser_debug, dependencies or runtime",
+            "mode must be full, screen, browser, browser_debug, app_debug, dependencies or runtime",
         )
 
     try:
@@ -716,7 +716,8 @@ def _diagnostics_unchecked(
                     "Explicit app-debug command: read-only native inspection; no clicks, typing, app restarts or settings changes were performed."
                 )
                 lines.extend(_application_window_report(
-                    current_view=view, allowed_process=approved_app
+                    current_view=view,
+                    allowed_process=approved_app or str(getattr(view, "app", "") or ""),
                 ))
                 lines.append(
                     "App diagnosis uses native Windows process/window inspection and UI Automation. "
@@ -752,7 +753,7 @@ def diagnostics(
             session_memory=session_memory,
         )
 
-    if mode in {"full", "screen", "browser"}:
+    if mode in {"full", "screen", "browser", "app_debug"}:
         from core import computer_use
         requested_app = str(params.get("target_app") or "").strip()
         _app_key, _label, executable = computer_use._resolve_app(requested_app)
