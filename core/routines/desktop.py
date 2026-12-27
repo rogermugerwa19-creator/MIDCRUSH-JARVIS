@@ -43,8 +43,18 @@ def seed_defaults(engine, brief_enabled: bool) -> None:
         return
     if engine.find_builtin("briefing") is None:
         engine.add(name="Opening briefing", kind="builtin", builtin="briefing",
-                   trigger={"type": "startup"}, system=True, enabled=bool(brief_enabled),
-                   options={"news": True, "news_topic": "top world news today", "extra": ""})
+                   trigger={"type": "startup"}, system=True, enabled=True,
+                   options={"news": bool(brief_enabled), "news_topic": "top world news today", "extra": ""})
+    else:
+        # The user may turn the news briefing off, but JERVIS must still greet
+        # them on launch. Keep the startup routine enabled and make the switch
+        # control only its optional news phase.
+        opening = engine.find_builtin("briefing")
+        if opening is not None:
+            engine.update(
+                opening["id"], enabled=True,
+                options={"news": bool(brief_enabled)},
+            )
     if engine.find_builtin("checkin") is None:
         engine.add(name="Check-in", kind="builtin", builtin="checkin",
                    trigger={"type": "idle", "minutes": 15, "cooldown": 20}, system=True, quiet=True,
@@ -85,7 +95,12 @@ def set_builtin_enabled(name: str, enabled: bool) -> None:
     """The HUD's switch for a built-in routine (MORNING BRIEF) turned it on or off."""
     eng = _engine
     found = eng.find_builtin(name) if eng else None
-    if found and bool(found["enabled"]) != bool(enabled):
+    if not found:
+        return
+    if name == "briefing":
+        # The MORNING BRIEF switch controls news, not the startup greeting.
+        eng.update(found["id"], enabled=True, options={"news": bool(enabled)})
+    elif bool(found["enabled"]) != bool(enabled):
         eng.update(found["id"], enabled=bool(enabled))
 
 
