@@ -443,10 +443,24 @@ def _move_relative(direction: str = "up_down", distance: int = 100) -> str:
         for dx, dy in vectors[direction]:
             tx = max(left, min(right, int(x) + dx))
             ty = max(top, min(bottom, int(y) + dy))
+            # Re-check focus before every segment of a multi-direction movement.
+            from core import screen_agent
+            active_view, guard_error = _guard_active_desktop("relative mouse movement")
+            if guard_error:
+                return outcome.failed(
+                    "computer_control", guard_error, operation="mouse_move"
+                )
+            same_app, focus_error = screen_agent._foreground_matches(active_view)
+            if not same_app:
+                return outcome.failed(
+                    "computer_control", focus_error, operation="mouse_move"
+                )
             point = screenact.Point(
                 tx, ty, origin="vision", label=f"relative mouse move {direction}"
             )
-            last = screenact.move_pointer(point, duration=0.24)
+            last = screenact.move_pointer(
+                point, duration=0.24, expect_process=active_view.app
+            )
             if not getattr(last, "ok", False):
                 return outcome.failed(
                     "computer_control",
@@ -1405,7 +1419,9 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
-        "Then move the cursor to explicit coordinates OR move it relative to its current position (including up_down), click, drag, type, hotkeys, scroll, "
+        "Then move the cursor to explicit coordinates OR move it relative to its current position. "
+        "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
+        "Click, drag, type, hotkeys, scroll, "
         "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
