@@ -72,6 +72,26 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("Focus changed", result)
         click.assert_not_called()
 
+    def test_named_screen_click_can_use_a_verified_vision_target(self):
+        from core import screen_agent
+        point = screenact.Point(250, 180, origin="vision", label="Canvas toolbar button")
+        view = SimpleNamespace(app="paint.exe", pid=123, title="Paint")
+        with patch.object(computer_control, "_screen_context",
+                          return_value=(view, screenact, screenview, "")), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(point, view, "vision", "")) as find, \
+             patch.object(screen_agent, "_foreground_matches",
+                          return_value=(True, "")), \
+             patch.object(screenact, "click", return_value=ok("click")) as click, \
+             patch.object(screenview, "look", return_value=SimpleNamespace()), \
+             patch.object(screenview, "changed", return_value=True):
+            result = computer_control._screen_click("Canvas toolbar button")
+        find.assert_called_once_with(
+            "Canvas toolbar button", view=view, allow_vision=True
+        )
+        click.assert_called_once_with(point, expect_process="paint.exe")
+        self.assertIn("status=done", result)
+
     def test_named_screen_click_uses_strict_match_and_process_guard(self):
         from core import screen_agent
         target = SimpleNamespace(label="New Post", role="button", rect=(10, 10, 80, 30))
