@@ -473,7 +473,7 @@ def _browser_window_report(
 
 def _application_process_ids(approved_app: str, limit: int = 8) -> tuple[list[int], int]:
     """Find only processes whose executable name matches the approved app."""
-    target = str(approved_app or "").replace("\\\\", "/").rsplit("/", 1)[-1].strip().casefold()
+    target = str(approved_app or "").replace("\\", "/").rsplit("/", 1)[-1].strip().casefold()
     if not target:
         return [], 0
     try:
