@@ -35,7 +35,7 @@ class NativeAppDebugTests(unittest.TestCase):
             )
         self.assertTrue(any("Event 1002" in row for row in rows))
         args, kwargs = run.call_args
-        self.assertIn("Get-WinEvent", args[0])
+        self.assertIn("Get-WinEvent", args[0][-1])
         self.assertIn("Id=@(1000,1001,1002,33)", args[0][-1])
         self.assertEqual(kwargs["env"]["JERVIS_DIAG_TARGET"], "notepad.exe")
         self.assertEqual(kwargs["timeout"], 7)
