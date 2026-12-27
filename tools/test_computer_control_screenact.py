@@ -561,14 +561,14 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertIn("Foreground changed", result)
         self.assertEqual(len(moves), 1)
 
-    def test_diagnose_routes_to_deep_screen_diagnostics(self):
+    def test_diagnose_routes_to_native_app_diagnostics(self):
         with patch("actions.diagnostics.diagnostics",
                    return_value="deep screen report") as diagnose:
             result = computer_control.computer_control(
                 {"action": "diagnose"}, player=object()
             )
         diagnose.assert_called_once()
-        self.assertEqual(diagnose.call_args.args[0], {"mode": "screen"})
+        self.assertEqual(diagnose.call_args.args[0], {"mode": "app_debug", "target_app": ""})
         self.assertEqual(result, "deep screen report")
 
 
