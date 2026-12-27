@@ -61,6 +61,44 @@ class NativeAppDebugTests(unittest.TestCase):
             rows = diagnostics._application_event_log_report("notepad.exe")
         self.assertTrue(any("timed out after 7 seconds" in row for row in rows))
 
+
+    def test_process_inventory_matches_executable_basename_only(self):
+        from types import SimpleNamespace
+        from actions import diagnostics
+        from core import appidentity
+        processes = [
+            SimpleNamespace(pid=71, info={"pid": 71, "name": "notepad.exe"}),
+            SimpleNamespace(pid=72, info={"pid": 72, "name": "NOTEPAD.EXE"}),
+            SimpleNamespace(pid=73, info={"pid": 73, "name": "explorer.exe"}),
+        ]
+        with patch.object(appidentity, "_PSUTIL", True), patch.object(
+            appidentity.psutil, "process_iter", return_value=processes
+        ):
+            pids, total = diagnostics._application_process_ids(
+                r"C:\\Windows\\System32\\notepad.exe"
+            )
+        self.assertEqual(pids, [71, 72])
+        self.assertEqual(total, 2)
+
+    def test_app_without_visible_window_still_checks_event_history(self):
+        from actions import diagnostics
+        with patch("core.screenview._OS", "windows"), patch(
+            "core.screenview.front_windows", return_value=[]
+        ), patch.object(
+            diagnostics, "_application_process_ids", return_value=([], 0)
+        ), patch.object(
+            diagnostics, "_application_process_health", return_value=[]
+        ), patch.object(
+            diagnostics, "_application_event_log_report",
+            return_value=["Event 1002: previous app hang found"]
+        ) as events:
+            rows = diagnostics._application_window_report(
+                current_view=None, allowed_process="notepad.exe"
+            )
+        events.assert_called_once_with("notepad.exe")
+        self.assertTrue(any("no visible window" in row for row in rows))
+        self.assertTrue(any("previous app hang found" in row for row in rows))
+
     def test_diagnose_action_routes_to_app_debug(self):
         with patch("actions.diagnostics.diagnostics",
                    return_value="native app debug report") as run:
