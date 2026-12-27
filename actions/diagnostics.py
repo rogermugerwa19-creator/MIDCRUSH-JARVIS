@@ -150,9 +150,10 @@ def _screen_diagnostics(max_controls: int = 24) -> tuple[list[str], object | Non
             )
         elif len(visible_text) <= 2:
             lines.append(
-                "Browser page text is not exposed through the current accessibility "
-                "surface. DOM, console and network diagnostics require the browser "
-                "bridge; do not claim the page was fully inspected."
+                "The current browser window exposes little accessible text. Native "
+                "Windows UI Automation and screen inspection remain the default; "
+                "deep DOM, JavaScript-console and network-request details are a "
+                "separate optional capability."
             )
         else:
             lines.append("Visible page/control text sample: " + " | ".join(visible_text[:12]))
@@ -459,6 +460,9 @@ def _runtime_report(player=None) -> list[str]:
     except Exception as exc:
         lines.append(f"Plugin registry inspection unavailable: {type(exc).__name__}: {exc}")
 
+    lines.extend(_windows_privilege_report())
+    lines.extend(_browser_process_report())
+
     try:
         from core.browser_bridge import BrowserBridge
         bridge = BrowserBridge.shared().status()
@@ -530,10 +534,10 @@ def diagnostics(
             # with JERVIS or another app while Chrome remains open in the
             # background; that must not suppress a bridge health check.
             if mode == "browser":
-                lines.append(
-                    "Browser target: checking the JERVIS Chrome extension independently "
-                    "of desktop foreground focus; the extension inspects Chrome's active tab."
-                )
+                lines.extend(_browser_process_report())
+                lines.extend(_browser_window_report(current_view=view))
+                # The extension is retained only as an optional deep-debug path.
+                # Normal browser control and page reading use native Windows APIs.
                 lines.extend(_browser_bridge_report())
             elif mode == "full" and view is not None and _is_browser_view(view):
                 lines.extend(_browser_bridge_report())
@@ -550,10 +554,11 @@ TOOL = {
     "name": "diagnostics",
     "description": (
         "Read-only deep diagnostics for JERVIS, Windows apps and browser surfaces. "
-        "Use mode='full' after an unexpected failure; mode='browser' for Chrome or "
-        "browser issues; mode='screen' for focus, UI Automation and desktop input "
-        "problems; mode='dependencies' for missing packages; mode='runtime' for "
-        "registered tools and system resources. Reports evidence and likely fault "
+        "Use mode='full' after an unexpected failure; mode='browser' to inventory "
+        "running browsers and inspect visible browser windows without changing focus; "
+        "mode='screen' for focus, UI Automation and desktop input problems; "
+        "mode='dependencies' for missing packages; mode='runtime' for registered "
+        "tools, Windows elevation state and system resources. Reports evidence and likely fault "
         "areas. It never clicks, types, restarts, changes settings or reads protected fields."
     ),
     "brief": "Read-only diagnostics for JERVIS, apps, browsers, screen accessibility and dependencies.",
