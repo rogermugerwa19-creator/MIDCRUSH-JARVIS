@@ -128,13 +128,13 @@ class NativeAppDebugTests(unittest.TestCase):
             {"mode": "app_debug", "target_app": "Notepad"}, player=None
         )
 
-    def test_problem_action_gets_read_only_diagnostics_without_retry(self):
+    def test_problem_action_queues_read_only_diagnostics_without_retry(self):
         with patch.object(
             computer_control, "_computer_control_impl",
             return_value="status=failed operation=screen_click input_delivered=false"
-        ) as action, patch(
-            "actions.diagnostics._diagnostics_unchecked",
-            return_value="JERVIS DIAGNOSTIC REPORT (read-only)"
+        ) as action, patch.object(
+            computer_control, "_queue_app_diagnostics",
+            return_value="Background diagnostics queued; job_id=DBG-0001"
         ) as debug:
             result = computer_control._run_with_app_diagnostics(
                 {"action": "screen_click", "target_app": "notepad.exe"},
@@ -142,11 +142,11 @@ class NativeAppDebugTests(unittest.TestCase):
                 approved_app="notepad.exe",
             )
         action.assert_called_once()
-        debug.assert_called_once()
-        self.assertIn("Native app diagnostics after failed desktop action", result)
-        self.assertIn("JERVIS DIAGNOSTIC REPORT", result)
+        debug.assert_called_once_with("notepad.exe", player=None)
+        self.assertIn("Background diagnostics queued", result)
+        self.assertIn("DBG-0001", result)
 
-    def test_unverified_action_is_diagnosed_but_never_repeated(self):
+    def test_unverified_action_is_queued_for_diagnostics_but_never_repeated(self):
         calls = []
 
         def fail_once(*args, **kwargs):
@@ -154,9 +154,9 @@ class NativeAppDebugTests(unittest.TestCase):
             return "status=unverified operation=screen_click input_delivered=true"
 
         with patch.object(computer_control, "_computer_control_impl",
-                          side_effect=fail_once), patch(
-            "actions.diagnostics._diagnostics_unchecked",
-            return_value="read-only report"
+                          side_effect=fail_once), patch.object(
+            computer_control, "_queue_app_diagnostics",
+            return_value="Background diagnostics queued; job_id=DBG-0002"
         ) as debug:
             result = computer_control._run_with_app_diagnostics(
                 {"action": "screen_click", "target_app": "notepad.exe"},
@@ -164,8 +164,8 @@ class NativeAppDebugTests(unittest.TestCase):
                 approved_app="notepad.exe",
             )
         self.assertEqual(calls, ["action"])
-        debug.assert_called_once()
-        self.assertIn("read-only report", result)
+        debug.assert_called_once_with("notepad.exe", player=None)
+        self.assertIn("DBG-0002", result)
 
     def test_successful_action_does_not_run_diagnostics(self):
         with patch.object(computer_control, "_computer_control_impl",
