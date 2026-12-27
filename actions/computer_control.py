@@ -1638,7 +1638,7 @@ TOOL = {
             },
             "clear_first": {
                 "type": "BOOLEAN",
-                "description": "Clear field before typing (default: true)"
+                "description": "For smart_type, clear the identified field before typing (default true); for screen_type, default false unless explicitly requested."
             },
             "path": {
                 "type": "STRING",
