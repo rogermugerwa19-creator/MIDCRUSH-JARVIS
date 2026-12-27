@@ -21,6 +21,30 @@ def ok(action="test"):
 
 
 class ComputerControlScreenactTests(unittest.TestCase):
+    def setUp(self):
+        # Keep these actuator/dispatch tests focused on their implementation.
+        # Permission-manager behavior is covered by tools/test_computer_use.py.
+        self._permission_bypass = patch(
+            "core.computer_use.with_app_permission",
+            side_effect=lambda **kwargs: kwargs["run"](),
+        )
+        self._permission_bypass.start()
+
+    def tearDown(self):
+        self._permission_bypass.stop()
+
+    def test_public_entrypoint_routes_desktop_actions_through_permission_manager(self):
+        with patch(
+            "core.computer_use.with_app_permission",
+            return_value="permission checked",
+        ) as gate:
+            result = computer_control.computer_control(
+                {"action": "click", "x": 20, "y": 30, "target_app": "Chrome"}
+            )
+        self.assertEqual(result, "permission checked")
+        self.assertEqual(gate.call_args.kwargs["action"], "click")
+        self.assertEqual(gate.call_args.kwargs["target_app"], "Chrome")
+        self.assertTrue(callable(gate.call_args.kwargs["run"]))
     def test_type_uses_unicode_screenact_typing_only_after_field_identification(self):
         with patch.object(computer_control, "_focused_editable", return_value=(None, "")), patch.object(
             computer_control, "_screen_state", return_value=None
