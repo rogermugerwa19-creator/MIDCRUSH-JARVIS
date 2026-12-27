@@ -110,11 +110,22 @@ PLUGIN_SETTINGS["action"]["run"] = _connect
 
 def _updates(limit: int) -> str:
     limit = max(1, min(int(limit), 20))
-    rows = _api("getUpdates", {"limit": limit, "timeout": 0, "allowed_updates": ["message"]})
+    from plugins._secure_store import load_secret, save_secret
+    payload = {"limit": limit, "timeout": 0, "allowed_updates": ["message"]}
+    saved_offset = load_secret("telegram_update_offset")
+    try:
+        if saved_offset is not None and str(saved_offset).isdigit():
+            payload["offset"] = max(0, int(saved_offset))
+    except (TypeError, ValueError):
+        pass
+    rows = _api("getUpdates", payload)
     if not rows:
-        return "No new updates are waiting for this bot. Ask the user to open the bot and send it a message first."
+        return "No new Telegram bot updates are waiting."
     output = []
+    update_ids = []
     for row in rows[-limit:]:
+        if isinstance(row, dict) and isinstance(row.get("update_id"), int):
+            update_ids.append(row["update_id"])
         msg = row.get("message") or {}
         chat = msg.get("chat") or {}
         sender = msg.get("from") or {}
@@ -124,6 +135,11 @@ def _updates(limit: int) -> str:
             f"From: {sender.get('username') or sender.get('first_name') or 'unknown'} | "
             f"Message: {text[:500]}"
         )
+    if update_ids:
+        # Telegram confirms older updates on the next request whose offset is
+        # greater than their update_id. Persist that cursor to avoid replaying
+        # the same inbox messages every time JARVIS checks.
+        save_secret("telegram_update_offset", str(max(update_ids) + 1))
     return "Recent Telegram bot updates:\n" + "\n".join(output)
 
 
