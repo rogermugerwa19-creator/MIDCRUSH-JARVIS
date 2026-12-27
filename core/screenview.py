@@ -923,6 +923,71 @@ def _all_windows_linux() -> list[tuple[str, str]]:
     return found
 
 
+def _window_for_pid_windows(target_pid: int, target_title: str = "") -> tuple[Any, str]:
+    """Find a visible, non-minimised top-level window without activating it.
+
+    Used for read-only diagnostics of a background application. It deliberately
+    does not call SetForegroundWindow, SetActiveWindow or send input.
+    """
+    if _OS != "windows" or not target_pid:
+        return None, ""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+        user32.IsWindowVisible.restype = wintypes.BOOL
+        user32.IsIconic.argtypes = (wintypes.HWND,)
+        user32.IsIconic.restype = wintypes.BOOL
+        user32.GetWindowTextLengthW.argtypes = (wintypes.HWND,)
+        user32.GetWindowTextLengthW.restype = ctypes.c_int
+        user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        user32.GetWindowTextW.restype = ctypes.c_int
+        user32.GetWindowThreadProcessId.argtypes = (
+            wintypes.HWND, ctypes.POINTER(wintypes.DWORD)
+        )
+        user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+        user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
+        user32.GetWindow.restype = wintypes.HWND
+        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        candidates: list[tuple[int, Any, str]] = []
+        wanted = str(target_title or "").strip().casefold()
+
+        def visit(hwnd, _param):
+            try:
+                if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+                    return True
+                # Skip owned popups; inspect the actual top-level app window.
+                if user32.GetWindow(hwnd, 4):  # GW_OWNER
+                    return True
+                pid = wintypes.DWORD(0)
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if int(pid.value) != int(target_pid):
+                    return True
+                length = user32.GetWindowTextLengthW(hwnd)
+                buffer = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buffer, length + 1)
+                title = buffer.value or ""
+                folded = title.casefold()
+                score = 3 if wanted and folded == wanted else (
+                    2 if wanted and (wanted in folded or folded in wanted) else 1
+                )
+                candidates.append((score, hwnd, title))
+            except Exception:
+                pass
+            return True
+
+        user32.EnumWindows(callback_type(visit), 0)
+        if not candidates:
+            return None, ""
+        candidates.sort(key=lambda row: row[0], reverse=True)
+        _score, hwnd, title = candidates[0]
+        return hwnd, title
+    except Exception:
+        return None, ""
+
+
 def _foreground_windows() -> tuple[str, str, int, Any]:
     import ctypes
     from ctypes import wintypes
@@ -2639,7 +2704,8 @@ def missing_packages() -> list[str]:
     return out
 
 
-def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
+def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True,
+         target_pid: int | None = None, target_title: str = "") -> View:
     """Read the screen. Never raises.
 
     The accessibility tree is tried first on every platform. If it is absent,
@@ -2654,12 +2720,39 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True) -> View:
     bounds = _logical_screen()
 
     app, title, pid, handle = _foreground()
+    if target_pid is not None:
+        if _OS == "windows":
+            handle, selected_title = _window_for_pid_windows(
+                int(target_pid), str(target_title or "")
+            )
+            pid = int(target_pid)
+            if selected_title:
+                title = selected_title
+            try:
+                import psutil
+                app = psutil.Process(pid).name()
+            except Exception:
+                app = app or "unknown"
+        else:
+            handle = None
+            pid = int(target_pid)
     view = View(os_name=_OS, app=app, title=title, pid=pid, bounds=bounds)
     # Carried by every reading, including the ones that return early, because
     # "is the right thing open somewhere" has to stay answerable even when the
     # front window is unreadable or is our own.
     view.windows = all_windows()
     view.window_rect = _foreground_rect(handle, pid, scale)
+
+    if target_pid is not None and not handle:
+        view.source = "none"
+        view.degraded = True
+        view.reason = (
+            "the requested background window could not be located or is minimised; "
+            "it was not activated or brought to the foreground"
+        )
+        view.digest = view.stable_digest = f"missing:{int(target_pid)}:{fold(target_title)}"
+        view.scan_ms = (time.monotonic() - started) * 1000.0
+        return view
 
     window_key = f"{fold(app)}|{fold(title)}"
     reason = ""
