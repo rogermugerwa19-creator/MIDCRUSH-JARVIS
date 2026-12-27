@@ -1293,32 +1293,61 @@ def _computer_control_impl(
                 clear_first=params.get("clear_first", True),
             )
 
-        if action in ("click", "left_click", "mouse_click"):
+        def _dispatch_click(button: str, clicks: int) -> str:
+            # Accept both natural named-control calls and explicit coordinates.
+            # This keeps the model from silently failing when it supplies a
+            # visible label with the familiar click/double_click/right_click action.
+            description = str(params.get("description", "") or "").strip()
+            target_app = str(params.get("target_app", "") or "")
+            if description:
+                verb = "right-click" if button == "right" else (
+                    "double-click" if clicks == 2 else "click"
+                )
+                run = lambda: _screen_click(description, target_app, button, clicks)
+                if _requires_confirmation(description):
+                    return _request_action_confirmation(
+                        title="Confirm desktop action",
+                        detail=(
+                            "JERVIS wants to " + verb + " " + repr(description)
+                            + ". This control may send, publish, delete, share or submit data."
+                        ),
+                        run=run,
+                        player=player,
+                    )
+                return run()
+
             x, y = params.get("x"), params.get("y")
-            label = _coordinate_target_label(x, y) if x is not None and y is not None else ""
-            if label:
+            if x is None or y is None:
+                return outcome.failed(
+                    "computer_control",
+                    "click needs either a named control in 'description' or both x and y coordinates; no input was sent.",
+                    operation="click",
+                )
+            label = _coordinate_target_label(x, y)
+            run = lambda: _safe_coordinate_click(x, y, button, clicks)
+            if label and _requires_confirmation(label):
+                verb = "right-click" if button == "right" else (
+                    "double-click" if clicks == 2 else "click"
+                )
                 return _request_action_confirmation(
                     title="Confirm desktop action",
-                    detail="JERVIS wants to click " + repr(label) + ". This control may send, publish, delete, share or submit data.",
-                    run=lambda: _safe_coordinate_click(x, y, "left", 1),
+                    detail=(
+                        "JERVIS wants to " + verb + " " + repr(label)
+                        + ". This control may send, publish, delete, share or submit data."
+                    ),
+                    run=run,
                     player=player,
                 )
-            return _safe_coordinate_click(x, y, "left", 1)
+            return run()
+
+        if action in ("click", "left_click", "mouse_click"):
+            return _dispatch_click("left", 1)
 
         if action == "double_click":
-            x, y = params.get("x"), params.get("y")
-            label = _coordinate_target_label(x, y) if x is not None and y is not None else ""
-            if label:
-                return _request_action_confirmation(
-                    title="Confirm desktop action",
-                    detail="JERVIS wants to double-click " + repr(label) + ". This control may send, publish, delete, share or submit data.",
-                    run=lambda: _safe_coordinate_click(x, y, "left", 2),
-                    player=player,
-                )
-            return _safe_coordinate_click(x, y, "left", 2)
+            return _dispatch_click("left", 2)
 
         if action == "right_click":
-            return _safe_coordinate_click(params.get("x"), params.get("y"), "right", 1)
+            return _dispatch_click("right", 1)
 
         if action in ("move", "mouse_move", "move_mouse", "cursor_move", "move_relative"):
             if params.get("x") is None or params.get("y") is None:
@@ -1517,8 +1546,8 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "Click, double-click and right-click named controls; type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, "
-        "take screenshots, read the current desktop as structured text and controls, find and click, double-click or right-click named controls through the accessibility tree. "
+        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. "
+        "Type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, take screenshots, and read the current desktop as structured text and controls. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
         "and CLOSE an application. Prefer screen_click with a control description "
@@ -1548,7 +1577,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
