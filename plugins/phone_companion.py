@@ -130,7 +130,7 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             offset_minutes = int(offset.total_seconds() // 60) if offset else 0
             from core import confirm
             if confirm.pending_title():
-                return "Another action is awaiting confirmation. Resolve it before scheduling a phone reminder."
+                return "Another action is already awaiting confirmation. Resolve it before scheduling a phone reminder."
 
             def schedule():
                 data = _request("schedule", {
