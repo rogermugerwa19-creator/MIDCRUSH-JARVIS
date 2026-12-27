@@ -250,10 +250,10 @@ class ComputerControlScreenactTests(unittest.TestCase):
 
     def test_actuator_refuses_when_foreground_changes_before_keyboard_input(self):
         view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
-        with patch.object(computer_control, "_guard_active_desktop", return_value=(view, "")), \\
-             patch("core.screen_agent._foreground_matches",
-                   side_effect=[(False, "Focus changed to another application.")]), \\
-             patch.object(computer_control, "_screen_state", return_value=view):
+        with patch.object(computer_control, "_guard_active_desktop", return_value=(view, "")), patch(
+            "core.screen_agent._foreground_matches",
+            side_effect=[(False, "Focus changed to another application.")],
+        ), patch.object(computer_control, "_screen_state", return_value=view):
             callback = unittest.mock.Mock(return_value=ok("press"))
             result = computer_control._run_actuator("hotkey", callback)
         self.assertIn("status=failed", result)
