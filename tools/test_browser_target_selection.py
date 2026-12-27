@@ -139,7 +139,9 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
             )
         self.assertIn("status=done", result)
         native.assert_called_once()
-        self.assertEqual(native.call_args.args[:3], ("new_tab", {}, "chrome"))
+        self.assertEqual(native.call_args.args[:3], (
+            "new_tab", {"action": "new_tab", "browser": "chrome"}, "chrome"
+        ))
         launch.assert_not_called()
 
     def test_new_tab_opens_chrome_when_it_is_not_running(self):
