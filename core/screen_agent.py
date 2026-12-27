@@ -436,9 +436,10 @@ def screen_type(
         else:
             if "Several controls" in error:
                 return outcome.ask("screen_type", error, app=view.app)
+            reason = error or "No accessible text field or focused document matched."
             return outcome.failed(
                 "screen_type",
-                error or "No accessible text field or focused document matched. Focus the intended editor first; no text was sent.",
+                f"{reason} Focus the intended editor first; no text was sent.",
                 app=view.app,
             )
 
