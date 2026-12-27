@@ -5,6 +5,7 @@ import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 SPEC = importlib.util.spec_from_file_location(
     "phone_companion_tested", ROOT / "plugins" / "phone_companion.py"
 )
