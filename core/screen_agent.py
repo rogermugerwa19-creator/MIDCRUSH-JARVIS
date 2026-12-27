@@ -288,6 +288,30 @@ def find_target(
     if element is not None:
         return element, current, "accessibility", ""
     if error and "Several controls" in error:
+        # Chrome can expose the same human-facing name for more than one
+        # control (for example a tab-strip affordance and a page-level item).
+        # "New tab" is a low-risk, visually distinctive browser command: use
+        # the live screenshot to identify Chrome's plus button in the tab
+        # strip instead of asking the user to choose an arbitrary duplicate.
+        # If vision cannot identify it confidently, retain the safe refusal.
+        app_identity = fold(str(current.app or "").rsplit(".", 1)[0])
+        title_identity = fold(str(current.title or ""))
+        query = fold(str(description or "").strip())
+        chrome_new_tab = (
+            ("chrome" in app_identity or "google chrome" in title_identity)
+            and query in {
+                "new tab", "new tab button", "open new tab",
+                "open a new tab", "new tab plus button",
+            }
+        )
+        if allow_vision and chrome_new_tab:
+            point = _vision_point(
+                "the small plus (+) New tab button in Chrome's top tab strip, "
+                "beside the open tabs; not a button or link inside the web page",
+                current,
+            )
+            if point is not None:
+                return point, current, "vision", ""
         return None, current, "", error
     if allow_vision:
         point = _vision_point(description, current)
