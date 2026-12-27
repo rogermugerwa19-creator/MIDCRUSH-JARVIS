@@ -1720,6 +1720,12 @@ def _digest_elements(app: str, title: str, elements: list[Element]) -> str:
         h.update(b"\x03")
         h.update(el.value.encode("utf-8", "ignore"))
         h.update(b"\x04" if el.enabled else b"\x05")
+        # State changes matter even when the control tree is otherwise
+        # identical. Without these bits, selecting a file or toggling a
+        # checkbox looks like "nothing happened" and agents may click again.
+        h.update(b"\x06" if el.checked is True else b"\x07" if el.checked is False else b"\x08")
+        h.update(b"\x09" if el.selected is True else b"\x0a" if el.selected is False else b"\x0b")
+        h.update(b"\x0c" if el.focused else b"\x0d")
     return h.hexdigest()
 
 
@@ -1756,6 +1762,9 @@ def _digest_stable(app: str, title: str, elements: list[Element]) -> str:
         h.update(b"\x02")
         h.update(el.name.encode("utf-8", "ignore"))
         h.update(b"\x03" if el.enabled else b"\x04")
+        # Checked/selected state is stable interaction state, not animation.
+        h.update(b"\x05" if el.checked is True else b"\x06" if el.checked is False else b"\x07")
+        h.update(b"\x08" if el.selected is True else b"\x09" if el.selected is False else b"\x0a")
     return h.hexdigest()
 
 
