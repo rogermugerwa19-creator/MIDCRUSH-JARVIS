@@ -77,15 +77,15 @@ class ComputerControlScreenactTests(unittest.TestCase):
         target = SimpleNamespace(name="Address bar", value="", role="edit", eid=7, rect=(80, 40, 700, 32))
         view = SimpleNamespace(app="chrome.exe", pid=123, title="New tab - Google Chrome")
         with patch.object(computer_control, "_screen_context",
-                          return_value=(view, screenact, screenview, "")), \\
+                          return_value=(view, screenact, screenview, "")), \
              patch.object(screen_agent, "find_target",
-                          return_value=(target, view, "accessibility", "")), \\
+                          return_value=(target, view, "accessibility", "")), \
              patch.object(screen_agent, "_foreground_matches",
-                          side_effect=[(False, "Focus changed to pythonw.exe."), (True, "")]), \\
+                          side_effect=[(False, "Focus changed to pythonw.exe."), (True, "")]), \
              patch.object(computer_control, "_restore_target_focus_after_hud",
-                          return_value=True) as restore, \\
-             patch.object(screenact, "click", return_value=ok("click")) as click, \\
-             patch.object(screenview, "wait_stable", return_value=SimpleNamespace()), \\
+                          return_value=True) as restore, \
+             patch.object(screenact, "click", return_value=ok("click")) as click, \
+             patch.object(screenview, "wait_stable", return_value=SimpleNamespace()), \
              patch.object(screenview, "changed", return_value=True):
             result = computer_control._screen_click("Address bar", "Chrome")
         restore.assert_called_once_with(view, screenact, screenview)
