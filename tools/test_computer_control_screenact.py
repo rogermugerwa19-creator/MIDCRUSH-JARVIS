@@ -114,6 +114,52 @@ class ComputerControlScreenactTests(unittest.TestCase):
         )
         self.assertIn("status=done", result)
 
+    def test_named_click_alias_dispatches_by_description(self):
+        with patch.object(computer_control, "_screen_click", return_value="clicked") as click:
+            result = computer_control._computer_control_impl({
+                "action": "click", "description": "New Post",
+                "target_app": "Chrome",
+            })
+        self.assertEqual(result, "clicked")
+        click.assert_called_once_with("New Post", "Chrome", "left", 1)
+
+    def test_named_double_click_alias_dispatches_by_description(self):
+        with patch.object(computer_control, "_screen_click", return_value="double clicked") as click:
+            result = computer_control._computer_control_impl({
+                "action": "double_click", "description": "Downloads",
+                "target_app": "File Explorer",
+            })
+        self.assertEqual(result, "double clicked")
+        click.assert_called_once_with("Downloads", "File Explorer", "left", 2)
+
+    def test_named_right_click_alias_dispatches_by_description(self):
+        with patch.object(computer_control, "_screen_click", return_value="context menu") as click:
+            result = computer_control._computer_control_impl({
+                "action": "right_click", "description": "Project folder",
+                "target_app": "File Explorer",
+            })
+        self.assertEqual(result, "context menu")
+        click.assert_called_once_with("Project folder", "File Explorer", "right", 1)
+
+    def test_named_click_alias_still_confirms_publish(self):
+        with patch.object(
+            computer_control, "_request_action_confirmation",
+            return_value="confirmation pending",
+        ) as gate, patch.object(computer_control, "_screen_click") as click:
+            result = computer_control._computer_control_impl({
+                "action": "click", "description": "Publish",
+                "target_app": "Chrome",
+            })
+        self.assertEqual(result, "confirmation pending")
+        click.assert_not_called()
+        self.assertIn("Publish", gate.call_args.kwargs["detail"])
+
+    def test_click_without_coordinates_or_description_fails_without_actuation(self):
+        with patch.object(computer_control, "_safe_coordinate_click") as click:
+            result = computer_control._computer_control_impl({"action": "click"})
+        self.assertIn("status=failed", result)
+        click.assert_not_called()
+
     def test_named_screen_double_click_dispatches_to_verified_target(self):
         with patch.object(computer_control, "_screen_click", return_value="double clicked") as click:
             result = computer_control._computer_control_impl({
