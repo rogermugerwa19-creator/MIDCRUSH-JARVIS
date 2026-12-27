@@ -1913,7 +1913,8 @@ class PluginSettingsOverlay(QWidget):
             if not isinstance(field, dict) or not field.get("key"):
                 continue
             key   = field["key"]
-            ftype = (field.get("type") or "text").lower()
+            from core.plugin_settings import field_type
+            ftype = field_type(field)
             label = field.get("label") or key
             default = field.get("default")
             stored  = values.get(key, default)
