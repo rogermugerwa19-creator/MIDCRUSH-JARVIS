@@ -1573,6 +1573,46 @@ def _computer_control_impl(
         return f"computer_control '{action}' failed: {e}"
 
 
+
+def _run_with_app_diagnostics(
+    params: dict,
+    *,
+    response=None,
+    player=None,
+    session_memory=None,
+    approved_app: str = "",
+) -> str:
+    """Run one app-scoped action, then inspect failures without retrying input."""
+    result = _computer_control_impl(
+        params, response=response, player=player,
+        session_memory=session_memory,
+    )
+    action = str((params or {}).get("action", "") or "").strip().lower()
+    if action == "diagnose" or not outcome.is_problem(result):
+        return result
+    try:
+        from actions.diagnostics import _diagnostics_unchecked
+        report = _diagnostics_unchecked(
+            {"mode": "app_debug"},
+            response=response,
+            player=player,
+            session_memory=session_memory,
+            approved_app=approved_app,
+        )
+        return (
+            str(result)
+            + "\n\nNative app diagnostics after failed desktop action "
+            + "(read-only; no input was repeated):\n"
+            + str(report)
+        )
+    except Exception as exc:
+        return (
+            str(result)
+            + f"\n\nNative app diagnostics could not run: {type(exc).__name__}: {exc}"
+        )
+
+
+
 def computer_control(
     parameters: dict,
     response=None,
@@ -1650,9 +1690,10 @@ def computer_control(
                 action=action,
                 target_app=str(permission_target_app),
                 player=player,
-                run=lambda: _computer_control_impl(
+                run=lambda: _run_with_app_diagnostics(
                     params, response=response, player=player,
                     session_memory=session_memory,
+                    approved_app=str(permission_target_app or ""),
                 ),
             )
     except Exception as exc:
@@ -1661,9 +1702,9 @@ def computer_control(
             f"Desktop permission check failed ({type(exc).__name__}: {exc}). Nothing was done.",
             action=action,
         )
-    return _computer_control_impl(
+    return _run_with_app_diagnostics(
         params, response=response, player=player,
-        session_memory=session_memory,
+        session_memory=session_memory, approved_app="",
     )
 
 
@@ -1676,7 +1717,7 @@ TOOL = {
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
         "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label' (target is also accepted as an alias); the same actions also accept explicit x/y coordinates. Always pass target_app or app when the user names the application. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate. If target_app is omitted on a named screen action, the dispatcher carries the last frontmost external app identified for the permission prompt into the actual operation. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. For Chrome requests to click New tab, target the tab-strip plus button at the top of Chrome; if accessibility reports duplicate New tab labels, use the screen agent's visual disambiguation rather than asking the user to choose first or second. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
         "Type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, take screenshots, and read the current desktop as structured text and controls. "
-        "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
+        "For any failed or unverified action in an approved desktop app, JERVIS automatically runs read-only native app diagnostics and appends the evidence; it never blindly repeats the input. action='diagnose' runs the full app/window/control diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
@@ -1705,7 +1746,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
