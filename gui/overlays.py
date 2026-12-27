@@ -590,7 +590,7 @@ class PluginManagerOverlay(QWidget):
 
     def sizeHint(self):
         from PyQt6.QtCore import QSize
-        return QSize(self._OW, 16 + 40 + getattr(self, "_rows_h", 30) + 88 + 16)
+        return QSize(self._OW, 16 + 40 + getattr(self, "_rows_h", 30) + 118 + 16)
 
     def _build_row(self, p: dict) -> QHBoxLayout:
         row = QHBoxLayout(); row.setSpacing(6)
@@ -2350,7 +2350,7 @@ class CompactAssistantWindow(QWidget):
                          Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowTitle(f"{assistant_name} — Mini Orb")
         self.setObjectName("CompactAssistantOrb")
-        self.setFixedSize(104, 104)
+        self.setFixedSize(88, 88)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self._assistant_name = assistant_name
@@ -2455,6 +2455,9 @@ class CompactAssistantWindow(QWidget):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        # Keep the original reactor drawing coordinates but render it as a
+        # compact 88px desktop orb instead of a large floating widget.
+        painter.scale(88.0 / 104.0, 88.0 / 104.0)
         center = QPointF(52.0, 52.0)
         active = self._state in ("LISTENING", "SPEAKING", "WORKING", "THINKING")
         speaking = self._state == "SPEAKING"
