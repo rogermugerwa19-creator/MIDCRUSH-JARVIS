@@ -2320,10 +2320,10 @@ class JarvisLive:
         # The briefing fires before the user has said anything, so the
         # remembered language is the only signal there is. It is a starting
         # point, not a setting: the moment they reply, their language wins.
-        lang_clause = (f" Speak this greeting in {lang}, then follow the "
-                       f"user's own language from their first reply onward."
-                       if lang else "")
-        name_clause = f" Address the user as {name}." if name else ""
+        # Startup language and address follow the user's standing preference:
+        # English by default and "Boss", unless they explicitly request otherwise.
+        lang_clause = " Speak in English unless the user explicitly requests another language."
+        name_clause = " Address the user as Boss."
 
         # Inject last session context if available — pop removes it so it's never repeated
         last = await asyncio.to_thread(pop_last_session)
