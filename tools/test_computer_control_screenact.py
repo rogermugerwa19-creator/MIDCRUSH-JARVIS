@@ -47,7 +47,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
 
     def test_named_screen_click_refuses_if_foreground_changed(self):
         from core import screen_agent
-        target = SimpleNamespace(label="New Post", role="button", rect=(10, 10, 80, 30))
+        target = SimpleNamespace(name="New Post", value="", role="button", eid=2, rect=(10, 10, 80, 30))
         view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
         with patch.object(computer_control, "_screen_context",
                           return_value=(view, screenact, screenview, "")), \
