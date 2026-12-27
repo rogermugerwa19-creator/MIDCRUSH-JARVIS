@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 from core import screen_agent, screenview
 
 
-def element(eid, name, role=screenview.ROLE_BUTTON, enabled=True, protected=False):
+def element(eid, name, role=screenview.ROLE_BUTTON, enabled=True, protected=False, focused=False):
     return screenview.Element(
         eid=eid,
         role=role,
@@ -26,6 +26,7 @@ def element(eid, name, role=screenview.ROLE_BUTTON, enabled=True, protected=Fals
         width=120,
         height=32,
         enabled=enabled,
+        focused=focused,
         protected=protected,
     )
 
@@ -203,8 +204,7 @@ class ActionSafetyTests(unittest.TestCase):
     def test_screen_type_supports_only_the_os_focused_named_rich_text_surface(self):
         from types import SimpleNamespace
         from core import screenact
-        editor = element(0, "Document", role=screenview.ROLE_TEXT)
-        editor.focused = True
+        editor = element(0, "Document", role=screenview.ROLE_TEXT, focused=True)
         current = view([editor])
         delivered = SimpleNamespace(ok=True, error="")
         with patch.object(screen_agent, "look", return_value=current), \
