@@ -1355,7 +1355,8 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control using the real visible mouse pointer and keyboard: move the cursor to explicit coordinates OR move it relative to its current position (including up_down), click, drag, type, hotkeys, scroll, "
+        "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
+        "Then move the cursor to explicit coordinates OR move it relative to its current position (including up_down), click, drag, type, hotkeys, scroll, "
         "screenshots, read the current desktop as structured text and controls, find and click named controls through the accessibility tree. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
@@ -1379,7 +1380,7 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer: type, click, hotkeys, scroll, screenshots, and close_app to close a named application (put its name in 'app_name'). Use open_app to open one."
+        "Controls the computer after on-screen, app-scoped approval (once per app per JARVIS session): type, click, hotkeys, scroll, screenshots, and close_app to close a named application. Keep Windows target apps visible while controlling them."
     ),
     "parameters": {
         "type": "OBJECT",
