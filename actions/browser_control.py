@@ -1527,10 +1527,11 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
     if action == "screenshot":
         return run("screenshot", path=params.get("path"))
 
-    if action in ("back", "forward", "reload", "close_tab"):
+    if action in ("back", "forward", "reload", "close_tab", "new_tab"):
         chord = {
             "back": "alt+left", "forward": "alt+right",
             "reload": "ctrl+r", "close_tab": "ctrl+w",
+            "new_tab": "ctrl+t",
         }[action]
         return run("hotkey", keys=chord)
 
@@ -2022,7 +2023,20 @@ def browser_control(
         else:
             nav_url = params.get("url", "").strip()
 
-        result = _open_native(nav_url, browser)
+        if action == "new_tab" and not nav_url:
+            # Starting chrome.exe again does not reliably create a new tab in
+            # the already-running user's window. Focus and verify the named
+            # browser, then send the actual Ctrl+T shortcut.
+            target = browser or _detect_foreground_browser()
+            if target and appidentity.running(target):
+                result = _native_desktop_action(
+                    "new_tab", params, target, response=response,
+                    player=player, session_memory=session_memory,
+                )
+            else:
+                result = _open_native("", target)
+        else:
+            result = _open_native(nav_url, browser)
         # Remembered unless it outright FAILED. `unverified` is now the normal
         # answer for a native open - the browser does not report back - and
         # treating that as a problem would stop the automation session ever
