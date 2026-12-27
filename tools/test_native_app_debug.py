@@ -13,6 +13,54 @@ from actions import computer_control
 
 
 class NativeAppDebugTests(unittest.TestCase):
+
+    def test_event_log_query_is_scoped_to_approved_executable(self):
+        from actions import diagnostics
+        payload = [{
+            "Id": 1002,
+            "TimeCreated": "2026-12-27T12:00:00",
+            "ProviderName": "Application Hang",
+            "Message": "notepad.exe stopped responding",
+        }]
+        completed = type("Completed", (), {
+            "returncode": 0,
+            "stdout": __import__("json").dumps(payload),
+            "stderr": "",
+        })()
+        with patch("core.screenview._OS", "windows"), patch(
+            "actions.diagnostics.subprocess.run", return_value=completed
+        ) as run:
+            rows = diagnostics._application_event_log_report(
+                r"C:\\Windows\\System32\\notepad.exe"
+            )
+        self.assertTrue(any("Event 1002" in row for row in rows))
+        args, kwargs = run.call_args
+        self.assertIn("Get-WinEvent", args[0])
+        self.assertIn("Id=@(1000,1001,1002,33)", args[0][-1])
+        self.assertEqual(kwargs["env"]["JERVIS_DIAG_TARGET"], "notepad.exe")
+        self.assertEqual(kwargs["timeout"], 7)
+
+    def test_event_log_query_rejects_untrusted_executable_name(self):
+        from actions import diagnostics
+        with patch("core.screenview._OS", "windows"), patch(
+            "actions.diagnostics.subprocess.run"
+        ) as run:
+            rows = diagnostics._application_event_log_report(
+                "notepad.exe; Remove-Item *"
+            )
+        run.assert_not_called()
+        self.assertTrue(any("not safely identified" in row for row in rows))
+
+    def test_event_log_query_timeout_is_reported_without_changes(self):
+        import subprocess
+        from actions import diagnostics
+        with patch("core.screenview._OS", "windows"), patch(
+            "actions.diagnostics.subprocess.run",
+            side_effect=subprocess.TimeoutExpired("powershell.exe", 7),
+        ):
+            rows = diagnostics._application_event_log_report("notepad.exe")
+        self.assertTrue(any("timed out after 7 seconds" in row for row in rows))
+
     def test_diagnose_action_routes_to_app_debug(self):
         with patch("actions.diagnostics.diagnostics",
                    return_value="native app debug report") as run:
