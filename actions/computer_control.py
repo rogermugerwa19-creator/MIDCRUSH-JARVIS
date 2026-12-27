@@ -1594,13 +1594,31 @@ def _run_with_app_diagnostics(
     if action == "diagnose" or not outcome.is_problem(result):
         return result
     try:
+        from core import computer_use
+        diagnostic_app = str(
+            approved_app
+            or (params or {}).get("target_app")
+            or (params or {}).get("app")
+            or ""
+        ).strip()
+        try:
+            _app_key, _app_label, resolved_app = computer_use._resolve_app(diagnostic_app)
+            diagnostic_app = str(resolved_app or diagnostic_app)
+        except Exception:
+            pass
+        if not diagnostic_app:
+            return (
+                str(result)
+                + "\n\nNative app diagnostics were skipped because JERVIS could not "
+                "safely identify which application the failed action targeted."
+            )
         from actions.diagnostics import _diagnostics_unchecked
         report = _diagnostics_unchecked(
             {"mode": "app_debug"},
             response=response,
             player=player,
             session_memory=session_memory,
-            approved_app=approved_app,
+            approved_app=diagnostic_app,
         )
         return (
             str(result)
