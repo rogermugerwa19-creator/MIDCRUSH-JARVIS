@@ -1303,7 +1303,12 @@ class JarvisLive:
         if value:
             self.ui.set_state("SPEAKING")
         elif not self.ui.muted:
-            self.ui.set_state("LISTENING")
+            # A startup greeting may play while wake-word mode keeps command
+            # listening asleep. Do not leave the HUD falsely showing LISTENING.
+            if self._wake_enabled and not self._awake:
+                self.ui.set_state("SLEEPING")
+            else:
+                self.ui.set_state("LISTENING")
 
     def set_push_to_talk(self, enabled: bool) -> str:
         """Turn hold-to-talk on or off. Returns the scope actually achieved."""
