@@ -43,7 +43,7 @@ _APP_DISPLAY_NAMES = {
 def _display_app_name(process: str = "", requested: str = "") -> str:
     """Use a stable app identity in permission prompts, never a changing tab title."""
     raw = str(process or requested or "").strip()
-    executable = raw.replace("\\\\", "/").rsplit("/", 1)[-1]
+    executable = raw.replace("\\", "/").rsplit("/", 1)[-1]
     key = executable.casefold()
     if key in _APP_DISPLAY_NAMES:
         return _APP_DISPLAY_NAMES[key]
