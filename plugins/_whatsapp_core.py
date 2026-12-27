@@ -99,14 +99,57 @@ class WhatsAppTransport:
         except Exception as exc:
             return False, f"Could not open WhatsApp in the user's Chrome profile: {exc}"
 
-    def status(self):
+    def session_status(self):
+        """Return True only when the signed-in chat interface is visible.
+
+        Merely seeing the WhatsApp Web page or its QR-code screen is not proof
+        that a personal account is linked.
+        """
         view, error = self._view()
         if error:
             return None, error
-        labels = [label for _, label in self._labels(view)]
-        if any("whatsapp" in _fold(label) for label in labels) or "whatsapp" in _fold(view.title):
-            return True, "WhatsApp Web is visible in the user's existing Chrome window."
-        return None, "Chrome is in front, but WhatsApp Web is not the active page. Nothing was changed."
+        labels = [_fold(label) for _, label in self._labels(view)]
+        title = _fold(getattr(view, "title", ""))
+        logged_in_markers = (
+            "searchorstartanewchat", "searchchats", "newchat",
+            "archived", "communities", "statusupdates",
+        )
+        if any(marker in label for label in labels for marker in logged_in_markers):
+            return True, "WhatsApp Personal is linked; the signed-in chat interface is visible."
+        qr_markers = (
+            "scantheqrcode", "linkwithphonenumber", "keepyourphoneconnected",
+            "usewhatsapponyourphone",
+        )
+        if any(marker in label for label in labels for marker in qr_markers):
+            return False, "WhatsApp Web is open but is not linked. Scan its QR code using your own WhatsApp phone app."
+        if "whatsapp" not in title and not any("whatsapp" in label for label in labels):
+            return None, "WhatsApp Web is not the active page in Chrome."
+        return None, "WhatsApp Web is open, but its account-link state could not be verified from visible controls."
+
+    def status(self):
+        return self.session_status()
+
+    def wait_for_session(self, timeout=150):
+        """Open WhatsApp Web in the user's Chrome profile and wait for link state."""
+        try:
+            opened, detail = self.open_web()
+            if opened is False:
+                return False, detail
+            deadline = time.monotonic() + max(0, float(timeout))
+            last_detail = detail
+            while True:
+                linked, message = self.session_status()
+                if linked is True or linked is False:
+                    return linked, message
+                last_detail = message or last_detail
+                if time.monotonic() >= deadline:
+                    return False, (
+                        "WhatsApp Personal link status was not verified before the timeout. "
+                        + str(last_detail)
+                    )
+                time.sleep(min(1.0, max(0.05, deadline - time.monotonic())))
+        except Exception as exc:
+            return False, f"WhatsApp Personal link check failed: {type(exc).__name__}: {exc}"
 
     def send_message_to(self, receiver: str, message: str, confirmed=False):
         receiver = str(receiver or "").strip()
