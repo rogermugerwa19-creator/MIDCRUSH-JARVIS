@@ -68,6 +68,7 @@ def _app_key(value: str = "") -> str:
     aliases = {
         "googlechrome": "chrome",
         "microsoftedge": "edge",
+        "msedge": "edge",
         "mozillafirefox": "firefox",
         "bravebrowser": "brave",
     }
