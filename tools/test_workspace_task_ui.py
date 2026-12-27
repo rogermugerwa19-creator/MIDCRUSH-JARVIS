@@ -94,6 +94,24 @@ class StartupBriefingWakeModeTests(unittest.TestCase):
         self.assertTrue(opening["enabled"])
         self.assertFalse(opening["options"]["news"])
 
+
+    def test_morning_brief_toggle_changes_news_not_greeting_enablement(self):
+        from unittest.mock import patch
+        from core.routines import desktop
+        updates = []
+        fake_engine = type("Engine", (), {
+            "find_builtin": lambda self, name: {"id": "briefing-1", "enabled": True},
+            "update": lambda self, rid, **fields: updates.append((rid, fields)),
+        })()
+        with patch.object(desktop, "_engine", fake_engine), patch(
+            "memory.config_manager.save_brief_enabled"
+        ):
+            desktop.mirror_brief_switch(False)
+        self.assertEqual(len(updates), 1)
+        self.assertEqual(updates[0][0], "briefing-1")
+        self.assertTrue(updates[0][1]["enabled"])
+        self.assertFalse(updates[0][1]["options"]["news"])
+
     def test_startup_briefing_runs_when_wake_word_mode_starts_asleep(self):
         import tempfile
         from core.routines.engine import RoutineEngine
