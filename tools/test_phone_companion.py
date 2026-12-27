@@ -90,12 +90,75 @@ def test_briefing_is_requested_from_cloud():
     assert FakeClient.calls[-1][1] == "briefing"
 
 
+
+def test_schedule_reminder_requires_confirmation_before_cloud_write():
+    install_fake_cloud()
+    import core
+    captured = {}
+    fake_confirm = types.ModuleType("core.confirm")
+    fake_confirm.pending_title = lambda: ""
+    fake_confirm.request = lambda **kwargs: captured.update(kwargs) or "confirmation pending"
+    missing = object()
+    old = getattr(core, "confirm", missing)
+    core.confirm = fake_confirm
+    import datetime
+    future = datetime.datetime.now() + datetime.timedelta(days=2)
+    try:
+        result = PLUGIN.run({
+            "operation": "schedule_reminder", "reminder": "Call home",
+            "date": future.strftime("%Y-%m-%d"), "time": "18:30",
+        })
+        assert result == "confirmation pending"
+        assert FakeClient.calls == []
+        assert captured["key"] == "phone_companion_schedule_reminder"
+        assert "Call home" in captured["detail"]
+        assert "18:30" in captured["detail"]
+        assert callable(captured["run"])
+        assert captured["run"]() == "Reminder scheduled."
+        assert FakeClient.calls[-1][1] == "schedule"
+        assert FakeClient.calls[-1][2]["reminder"] == "Call home"
+    finally:
+        if old is missing:
+            del core.confirm
+        else:
+            core.confirm = old
+
+
+def test_schedule_reminder_refuses_when_another_confirmation_is_pending():
+    install_fake_cloud()
+    import core
+    fake_confirm = types.ModuleType("core.confirm")
+    fake_confirm.pending_title = lambda: "Send Gmail"
+    fake_confirm.request = lambda **kwargs: (_ for _ in ()).throw(
+        AssertionError("must not replace the existing confirmation")
+    )
+    missing = object()
+    old = getattr(core, "confirm", missing)
+    core.confirm = fake_confirm
+    import datetime
+    future = datetime.datetime.now() + datetime.timedelta(days=2)
+    try:
+        result = PLUGIN.run({
+            "operation": "schedule_reminder", "reminder": "Call home",
+            "date": future.strftime("%Y-%m-%d"), "time": "18:30",
+        })
+        assert "already awaiting confirmation" in result
+        assert FakeClient.calls == []
+    finally:
+        if old is missing:
+            del core.confirm
+        else:
+            core.confirm = old
+
+
 if __name__ == "__main__":
     for fn in (
         test_status_reads_cloud_and_desktop_state,
         test_jobs_lists_recent_cloud_jobs,
         test_schedule_reminder_validates_before_network_call,
         test_schedule_reminder_uses_cloud_schedule_route,
+        test_schedule_reminder_requires_confirmation_before_cloud_write,
+        test_schedule_reminder_refuses_when_another_confirmation_is_pending,
         test_briefing_is_requested_from_cloud,
     ):
         fn()
