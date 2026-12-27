@@ -614,6 +614,7 @@ def _application_window_report(
             ]
         approved = str(allowed_process or "").strip().casefold()
         approved_name = Path(approved).name if approved else ""
+        approved_process = approved_name
         candidates = []
         for pid, process, title in screenview.front_windows(100):
             process_name = str(process or "").strip()
