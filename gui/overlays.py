@@ -819,8 +819,9 @@ class WorkspaceOverlay(QWidget):
         lay.addWidget(title)
 
         intro = QLabel(
-            "Describe an outcome. JERVIS will break it into steps, use the tools "
-            "available to it, report progress, and ask before consequential actions."
+            "Describe an outcome. Background jobs are durable research and report tasks "
+            "that can run while you continue. Desktop control uses the visible Windows "
+            "desktop and asks for app permission before acting."
         )
         intro.setWordWrap(True)
         intro.setFont(hud_font(9))
@@ -846,7 +847,7 @@ class WorkspaceOverlay(QWidget):
         self._kind = QComboBox()
         self._kind.addItems([
             "General workspace task",
-            "Computer and desktop task",
+            "Computer and desktop task (active session)",
             "Browser and web task",
             "Research and comparison",
             "Files and documents",
@@ -927,7 +928,29 @@ class WorkspaceOverlay(QWidget):
             title.setWordWrap(False)
             title.setFont(hud_font(8))
             title.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
+            events = list(task.get("events") or [])
+            latest_progress = next(
+                (str(event.get("text") or "") for event in reversed(events)
+                 if event.get("kind") in ("progress", "tool") and event.get("text")),
+                "",
+            )
+            used = task.get("used") or {}
+            budget = task.get("budget") or {}
+            rounds_done = max(0, int(used.get("rounds") or 0))
+            rounds_total = max(1, int(budget.get("rounds") or 1))
+            title.setToolTip(
+                (latest_progress[:500] + "\n" if latest_progress else "")
+                + f"Rounds: {rounds_done}/{rounds_total}"
+            )
             row_layout.addWidget(title, 1)
+
+            progress = QProgressBar()
+            progress.setRange(0, rounds_total)
+            progress.setValue(min(rounds_total, rounds_done))
+            progress.setTextVisible(False)
+            progress.setFixedSize(72, 10)
+            progress.setToolTip(f"Task rounds: {rounds_done}/{rounds_total}")
+            row_layout.addWidget(progress)
 
             priority = QComboBox()
             priority.addItems(["low", "normal", "high"])
