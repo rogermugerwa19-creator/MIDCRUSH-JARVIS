@@ -2727,13 +2727,14 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True,
                 int(target_pid), str(target_title or "")
             )
             pid = int(target_pid)
-            if selected_title:
-                title = selected_title
+            title = selected_title
             try:
                 import psutil
                 app = psutil.Process(pid).name()
             except Exception:
-                app = app or "unknown"
+                # Never mislabel a selected background window with the
+                # foreground application's process name.
+                app = "unknown"
         else:
             handle = None
             pid = int(target_pid)
