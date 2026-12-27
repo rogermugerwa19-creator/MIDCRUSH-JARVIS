@@ -618,8 +618,12 @@ class PluginManagerOverlay(QWidget):
         status_lbl.setFont(hud_font(6, QFont.Weight.Bold))
         if connection_status == "CONNECTED":
             status_color = C.GREEN
-        elif connection_status == "CONNECTION FAILED":
+        elif connection_status in ("CONNECTION FAILED", "RECONNECT REQUIRED"):
             status_color = "#ff6b6b"
+        elif connection_status == "CHECK PERMISSIONS":
+            status_color = "#ffb454"
+        elif connection_status == "SERVICE UNAVAILABLE":
+            status_color = "#ffb454"
         elif connection_status in ("DISABLED", "BROKEN"):
             status_color = C.TEXT_DIM
         else:
