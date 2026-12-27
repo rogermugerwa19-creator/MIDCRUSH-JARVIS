@@ -1086,7 +1086,7 @@ def _focused_control_label() -> str:
 
 
 
-def computer_control(
+def _computer_control_impl(
     parameters: dict,
     response=None,
     player=None,
@@ -1311,6 +1311,44 @@ def computer_control(
     except Exception as e:
         print(f"[ComputerControl] ERROR {action}: {e}")
         return f"computer_control '{action}' failed: {e}"
+
+
+def computer_control(
+    parameters: dict,
+    response=None,
+    player=None,
+    session_memory=None,
+) -> str:
+    """Permission-gated entry point for every desktop read or input action.
+
+    The gate asks once per application per JARVIS session. The implementation
+    remains the same after approval; pure data helpers and system diagnostics
+    do not trigger an application-access prompt.
+    """
+    params = parameters or {}
+    action = str(params.get("action", "") or "").lower().strip()
+    try:
+        from core import computer_use
+        if action in computer_use.DESKTOP_ACTIONS:
+            return computer_use.with_app_permission(
+                action=action,
+                target_app=str(params.get("target_app", "") or ""),
+                player=player,
+                run=lambda: _computer_control_impl(
+                    params, response=response, player=player,
+                    session_memory=session_memory,
+                ),
+            )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_control",
+            f"Desktop permission check failed ({type(exc).__name__}: {exc}). Nothing was done.",
+            action=action,
+        )
+    return _computer_control_impl(
+        params, response=response, player=player,
+        session_memory=session_memory,
+    )
 
 
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
