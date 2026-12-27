@@ -126,6 +126,28 @@ class ComputerUsePermissionTests(unittest.TestCase):
                 "Chrome",
             )
 
+    def test_named_screen_action_carries_permission_inferred_app_into_execution(self):
+        import importlib
+        control = importlib.import_module("actions.computer_control")
+        captured = {}
+
+        def gate(**kwargs):
+            captured.update(kwargs)
+            return kwargs["run"]()
+
+        with patch("core.computer_use._resolve_app",
+                   return_value=("chrome", "Google Chrome", "chrome.exe")), \
+             patch("core.computer_use.with_app_permission", side_effect=gate), \
+             patch.object(control, "_computer_control_impl",
+                          side_effect=lambda params, **kwargs: params.get("target_app", "")):
+            result = control.computer_control(
+                {"action": "screen_click", "description": "New tab"},
+                player=None,
+            )
+
+        self.assertEqual(result, "chrome.exe")
+        self.assertEqual(captured["target_app"], "chrome.exe")
+
     def test_name_approval_is_reused_when_later_detected_as_exe(self):
         captured = {}
 
