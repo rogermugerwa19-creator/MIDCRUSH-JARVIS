@@ -94,6 +94,55 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("No browser extension or extension bridge was contacted", result)
         self.assertIn("no clicks, typing, navigation", result)
 
+
+    def test_app_debug_reports_generic_desktop_errors_without_extension(self):
+        view = SimpleNamespace(
+            app="notepad.exe", title="Untitled - Notepad", pid=222,
+            source="uia", degraded=False, scan_ms=12.0,
+            window_rect=(0, 0, 900, 700), bounds=(0, 0, 1920, 1080),
+            reason="", elements=[
+                SimpleNamespace(role="text", name="The application is not responding",
+                                 value="", focused=False, protected=False,
+                                 enabled=True, interactable=False),
+                SimpleNamespace(role="button", name="Wait for the program to respond",
+                                 value="", focused=True, protected=False,
+                                 enabled=True, interactable=True),
+            ], windows=[("notepad.exe", "Untitled - Notepad")],
+        )
+        with patch("core.computer_use.with_app_permission",
+                   side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch.object(diagnostics, "_screen_diagnostics",
+                          return_value=(["Inspected app: notepad.exe"], view)), \
+             patch.object(diagnostics, "_process_details", return_value=["process ok"]), \
+             patch.object(diagnostics, "_application_window_report",
+                          return_value=["App window (notepad.exe): controls=2",
+                                        "Visible application error indicators: is not responding"]) as report, \
+             patch.object(diagnostics, "_browser_bridge_report") as bridge:
+            result = diagnostics.diagnostics({"mode": "app_debug", "target_app": "notepad.exe"})
+        report.assert_called_once()
+        bridge.assert_not_called()
+        self.assertIn("Explicit app-debug command", result)
+        self.assertIn("Visible application error indicators", result)
+        self.assertIn("No browser extension or extension bridge was contacted", result)
+
+    def test_app_debug_inspects_native_windows_without_focus_change(self):
+        view = SimpleNamespace(
+            app="notepad.exe", title="Untitled - Notepad", pid=222,
+            source="uia", degraded=False, reason="", elements=[],
+        )
+        with patch("core.screenview.front_windows",
+                   return_value=[(222, "notepad.exe", "Untitled - Notepad")]), \
+             patch("core.screenview.is_own_pid", return_value=False), \
+             patch("core.screenview.look", return_value=view) as inspect_window:
+            rows = diagnostics._application_window_report(
+                current_view=None, allowed_process="notepad.exe"
+            )
+        inspect_window.assert_called_once_with(
+            budget_s=2.2, allow_ocr=False, target_pid=222,
+            target_title="Untitled - Notepad"
+        )
+        self.assertIn("without activating them", rows[0])
+
     def test_missing_extension_is_optional_and_native_diagnostics_continue(self):
         with patch("core.browser_bridge.BrowserBridge.shared") as shared:
             shared.return_value.status.return_value = {
