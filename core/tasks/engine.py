@@ -492,18 +492,20 @@ class TaskEngine:
             seen: dict[str, str] = {}
             for call in calls:
                 if flags["cancel"] or flags["halt"]:
-                    break
+                    # Preserve the whole tool-call batch in the checkpoint. Calls
+                    # already completed must not be repeated after restart; calls
+                    # not reached must have an explicit result for the model protocol.
+                    results.append({
+                        "id": call["id"],
+                        "name": call["name"],
+                        "result": "Not executed: the task was stopped before this tool call.",
+                    })
+                    continue
                 sig = call["name"] + json.dumps(call.get("args") or {}, sort_keys=True, ensure_ascii=False)
                 if sig not in seen:
                     self._event(tid, "tool", f"{call['name']} {self._arg_hint(call.get('args'))}")
                     seen[sig] = tools.execute(call["name"], call.get("args") or {})
                 results.append({"id": call["id"], "name": call["name"], "result": seen[sig]})
-            if len(results) < len(calls):
-                # Stopped mid-round: drop the unanswered model turn rather than
-                # checkpoint a call with no result, which the next request would reject.
-                turns.pop()
-                self.store.save_turns(tid, turns)
-                continue
             turns.append({"role": "tool", "results": results})
             rounds += 1
             used_s += self._clock() - round_began
