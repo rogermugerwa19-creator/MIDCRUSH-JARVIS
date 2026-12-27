@@ -58,8 +58,11 @@ class DesktopDiagnosticsTests(unittest.TestCase):
              patch.object(screenview, "_is_own_window", return_value=False), \
              patch.object(screenview, "_is_slow", return_value=False), \
              patch.object(screenview, "_scan_windows", return_value=elements) as scan, \
-             patch("psutil.Process",
-                   return_value=SimpleNamespace(name=lambda: "chrome.exe")):
+             patch.dict("sys.modules", {
+                 "psutil": SimpleNamespace(
+                     Process=lambda _pid: SimpleNamespace(name=lambda: "chrome.exe")
+                 )
+             }):
             view = screenview.look(
                 budget_s=1.0, allow_ocr=False,
                 target_pid=123, target_title="My page - Google Chrome",
