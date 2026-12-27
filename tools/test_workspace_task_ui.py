@@ -71,6 +71,29 @@ class WorkspaceTaskUiTests(unittest.TestCase):
         self.assertIn("local observation only", result)
 
 class StartupBriefingWakeModeTests(unittest.TestCase):
+
+    def test_morning_brief_off_still_keeps_startup_greeting_enabled(self):
+        import tempfile
+        from core.routines.desktop import seed_defaults
+        from core.routines.engine import RoutineEngine
+
+        host = type("Host", (), {
+            "ready": lambda self: True,
+            "idle_seconds": lambda self: 0,
+            "builtin": lambda self, name, options: None,
+            "log": lambda self, message: None,
+        })()
+        with tempfile.TemporaryDirectory() as directory:
+            engine = RoutineEngine(
+                Path(directory) / "routines.json", host,
+                autostart=False,
+            )
+            seed_defaults(engine, brief_enabled=False)
+            opening = engine.find_builtin("briefing")
+        self.assertIsNotNone(opening)
+        self.assertTrue(opening["enabled"])
+        self.assertFalse(opening["options"]["news"])
+
     def test_startup_briefing_runs_when_wake_word_mode_starts_asleep(self):
         import tempfile
         from core.routines.engine import RoutineEngine
