@@ -2089,12 +2089,15 @@ TOOL = {
         "Controls the user's browser: open an address, search, click, type, "
         "scroll, read accessible page text, manage tabs, go back and forward. "
         "In a JERVIS-owned Playwright session it can inspect the page DOM. In "
-        "the user's ordinary browser profile it uses native Windows UI "
-        "Automation and visible UI controls. Browser control never depends on "
-        "the Chrome extension for ordinary control. When the user says 'debug browser' "
+        "the user's existing Chromium browser profile it first inspects the live "
+        "page through the installed JERVIS extension, uses page-aware controls "
+        "when connected, and verifies the result. If the extension is unavailable "
+        "or the page is protected, it falls back to native Windows UI Automation "
+        "and real mouse/keyboard input; Firefox and Safari use that native path. "
+        "Never create a second browser profile. When the user says 'debug browser' "
         "or 'diagnose browser', call action='debug' (or 'diagnose'): this is an explicit, "
         "read-only inspection command that checks visible browser windows, accessibility, "
-        "page errors and the optional authenticated Chrome extension diagnostics. It must "
+        "page errors and the authenticated browser extension diagnostics. It must "
         "not ask for a second browser-access approval, and it must never click, type, "
         "navigate, reload or change settings. Deeper console/network capture runs only "
         "if the already-installed and authorized extension is connected. "
@@ -2139,7 +2142,7 @@ TOOL = {
         "that the page is up. 'failed' means nothing happened."
     ),
     "brief": (
-        "Controls the user's existing browser profile using the real desktop mouse and keyboard; opens URLs, clicks visible controls, types, scrolls and reads accessible page text."
+        "Controls the user's existing browser profile; inspects the active Chromium page before actions, verifies results afterward, and falls back to native desktop control when needed."
     ),
     "parameters": {
         "type": "OBJECT",
