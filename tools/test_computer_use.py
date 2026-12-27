@@ -35,7 +35,7 @@ class ComputerUsePermissionTests(unittest.TestCase):
         self.assertIn("CONFIRMATION_PENDING", result)
         run.assert_not_called()
         request.assert_called_once()
-        self.assertIn("Example - Google Chrome", request.call_args.kwargs["title"])
+        self.assertEqual(request.call_args.kwargs["title"], "Allow JARVIS to access Google Chrome?")
         self.assertIn("this JARVIS session", request.call_args.kwargs["detail"])
         self.assertTrue(callable(request.call_args.kwargs["run"]))
 
