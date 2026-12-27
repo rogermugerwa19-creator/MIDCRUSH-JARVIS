@@ -67,6 +67,60 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("native Windows screen capture", joined)
         self.assertNotIn("Load the repository browser_extension folder", joined)
 
+
+    def test_browser_mode_inspects_background_browser_window_without_focus_change(self):
+        foreground = SimpleNamespace(
+            app="python.exe", title="JERVIS", pid=99, source="self",
+            degraded=True, scan_ms=1.0, window_rect=(0, 0, 800, 600),
+            bounds=(0, 0, 800, 600), reason="assistant window is in front",
+            elements=[], windows=[("chrome.exe", "Browser error - Google Chrome")],
+        )
+        browser_view = SimpleNamespace(
+            app="chrome.exe", title="Browser error - Google Chrome", pid=123,
+            source="uia", degraded=False, reason="",
+            elements=[
+                SimpleNamespace(role="text", name="This site can't be reached",
+                                 value="", protected=False),
+                SimpleNamespace(role="button", name="Reload", value="",
+                                 protected=False),
+            ],
+        )
+        with patch.object(diagnostics, "_screen_diagnostics",
+                          return_value=(["Foreground: python.exe"], foreground)), \
+             patch.object(diagnostics, "_process_details", return_value=["process ok"]), \
+             patch.object(diagnostics, "_browser_process_report",
+                          return_value=["chrome: 3 process(es)"]), \
+             patch("core.screenview.front_windows",
+                   return_value=[(123, "chrome.exe", "Browser error - Google Chrome")]), \
+             patch("core.screenview.look", return_value=browser_view) as inspect_window, \
+             patch.object(diagnostics, "_browser_bridge_report",
+                          return_value=["Optional Chrome DevTools bridge: not connected"]):
+            result = diagnostics.diagnostics({"mode": "browser"})
+        inspect_window.assert_called_once_with(
+            budget_s=2.5, allow_ocr=False, target_pid=123,
+            target_title="Browser error - Google Chrome"
+        )
+        self.assertIn("Visible page error indicators", result)
+        self.assertIn("without activating them", result)
+        self.assertIn("chrome: 3 process(es)", result)
+
+    def test_browser_control_does_not_use_extension_for_actions(self):
+        from actions import browser_control
+        self.assertIsNone(browser_control._browser_bridge_action(
+            "smart_click", {"description": "Search"}, player=None
+        ))
+
+    def test_standard_windows_token_is_reported_as_appropriate_for_normal_control(self):
+        import ctypes
+        fake_shell32 = SimpleNamespace(IsUserAnAdmin=lambda: 0)
+        fake_windll = SimpleNamespace(shell32=fake_shell32)
+        with patch.object(diagnostics.platform, "system", return_value="Windows"), \
+             patch.object(ctypes, "windll", fake_windll, create=True):
+            result = "\n".join(diagnostics._windows_privilege_report())
+        self.assertIn("standard (not elevated) token", result)
+        self.assertIn("appropriate for normal mouse", result)
+        self.assertIn("does not grant browser DOM", result)
+
     def test_dependency_mode_does_not_scan_desktop(self):
         with patch.object(diagnostics, "_dependencies", return_value=["Mouse: READY"]), \
              patch.object(diagnostics, "_screen_diagnostics") as scan:
