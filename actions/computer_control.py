@@ -12,6 +12,8 @@ else:
     _WIN_HIDE: dict = {}
 import time
 import random
+import queue
+import threading
 from pathlib import Path
 
 from core import appidentity, outcome
@@ -1743,6 +1745,122 @@ def _computer_control_impl(
 
 
 
+# Failed-action diagnostics run on one bounded daemon worker. They must never
+# hold up the live assistant/tool loop or compete with the user's next command.
+_DEBUG_QUEUE = queue.Queue(maxsize=6)
+_DEBUG_LOCK = threading.RLock()
+_DEBUG_THREAD = None
+_DEBUG_JOBS: dict[str, dict] = {}
+_DEBUG_SEQUENCE = 0
+
+
+def _debug_worker() -> None:
+    """Process app-scoped, read-only diagnostic jobs away from the live loop."""
+    while True:
+        job = _DEBUG_QUEUE.get()
+        try:
+            with _DEBUG_LOCK:
+                current = _DEBUG_JOBS.get(job["id"])
+                if current is not None:
+                    current["status"] = "running"
+            try:
+                from actions.diagnostics import _diagnostics_unchecked
+                report = _diagnostics_unchecked(
+                    {"mode": "app_debug"},
+                    player=job.get("player"),
+                    approved_app=job["app"],
+                )
+                status = "done" if not outcome.is_problem(report) else "failed"
+            except Exception as exc:
+                report = (
+                    "Background app diagnostics failed: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+                status = "failed"
+
+            with _DEBUG_LOCK:
+                current = _DEBUG_JOBS.get(job["id"])
+                if current is not None:
+                    current.update(status=status, report=str(report)[:12000])
+                    current.pop("player", None)
+                # Keep the in-memory history bounded.
+                for old_id in list(_DEBUG_JOBS)[:-20]:
+                    _DEBUG_JOBS.pop(old_id, None)
+
+            player = job.get("player")
+            if player is not None:
+                try:
+                    player.write_log(
+                        f"{'SYS' if status == 'done' else 'ERR'}: Background "
+                        f"diagnostics {status} for {job['app']} (job {job['id']})."
+                    )
+                    player.show_content(
+                        "DESKTOP DEBUG",
+                        f"Application: {job['app']}\nJob: {job['id']}\n"
+                        f"Status: {status}\n\n{str(report)[:3800]}",
+                    )
+                except Exception as notify_error:
+                    print(f"[ComputerControl] diagnostic notification failed: {notify_error}")
+        finally:
+            _DEBUG_QUEUE.task_done()
+
+
+def _queue_app_diagnostics(app: str, player=None) -> str:
+    """Queue one deduplicated app diagnosis and return immediately."""
+    global _DEBUG_THREAD, _DEBUG_SEQUENCE
+    app_name = str(app or "").strip()
+    if not app_name:
+        return "Background diagnostics skipped: the target application was not identified."
+    with _DEBUG_LOCK:
+        for job_id, job in reversed(list(_DEBUG_JOBS.items())):
+            if job.get("app", "").casefold() == app_name.casefold() and job.get("status") in {
+                "queued", "running"
+            }:
+                return (
+                    f"Background diagnostics already {job['status']} for {app_name}; "
+                    f"job_id={job_id}. JERVIS remains available for other commands."
+                )
+        if _DEBUG_QUEUE.full():
+            return (
+                "Background diagnostic queue is full; no diagnostic was started. "
+                "JERVIS remains available for other commands."
+            )
+        _DEBUG_SEQUENCE += 1
+        job_id = f"DBG-{_DEBUG_SEQUENCE:04d}"
+        job = {"id": job_id, "app": app_name, "status": "queued", "player": player}
+        _DEBUG_JOBS[job_id] = job
+        _DEBUG_QUEUE.put_nowait(job)
+        if _DEBUG_THREAD is None or not _DEBUG_THREAD.is_alive():
+            _DEBUG_THREAD = threading.Thread(
+                target=_debug_worker, name="jervis-app-diagnostics", daemon=True
+            )
+            _DEBUG_THREAD.start()
+    return (
+        f"Desktop action needs diagnosis. Read-only diagnostics queued in the "
+        f"background for {app_name}; job_id={job_id}. The command loop is free "
+        "to continue, and the report will appear in the JERVIS activity panel."
+    )
+
+
+def _background_debug_status(job_id: str = "") -> str:
+    """Read the most recent background diagnostic status/report."""
+    with _DEBUG_LOCK:
+        if job_id:
+            job = _DEBUG_JOBS.get(str(job_id).strip())
+        else:
+            job = next(reversed(_DEBUG_JOBS.values()), None) if _DEBUG_JOBS else None
+        if not job:
+            return "No background diagnostic job was found."
+        snapshot = dict(job)
+    status = snapshot.get("status", "unknown")
+    head = f"Diagnostic job {snapshot['id']} for {snapshot['app']}: {status}."
+    if status in {"queued", "running"}:
+        return head + " JERVIS can continue handling other commands."
+    return head + "\n\n" + str(snapshot.get("report") or "No report was produced.")
+
+
+
+
 def _run_with_app_diagnostics(
     params: dict,
     *,
@@ -1778,20 +1896,8 @@ def _run_with_app_diagnostics(
                 + "\n\nNative app diagnostics were skipped because JERVIS could not "
                 "safely identify which application the failed action targeted."
             )
-        from actions.diagnostics import _diagnostics_unchecked
-        report = _diagnostics_unchecked(
-            {"mode": "app_debug"},
-            response=response,
-            player=player,
-            session_memory=session_memory,
-            approved_app=diagnostic_app,
-        )
-        return (
-            str(result)
-            + "\n\nNative app diagnostics after failed desktop action "
-            + "(read-only; no input was repeated):\n"
-            + str(report)
-        )
+        queued = _queue_app_diagnostics(diagnostic_app, player=player)
+        return str(result) + "\n\n" + queued
     except Exception as exc:
         return (
             str(result)
@@ -1814,6 +1920,8 @@ def computer_control(
     """
     params = parameters or {}
     action = str(params.get("action", "") or "").lower().strip()
+    if action == "debug_status":
+        return _background_debug_status(str(params.get("job_id") or ""))
     try:
         from core import computer_use
         if action in computer_use.DESKTOP_ACTIONS:
@@ -1933,7 +2041,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "debug_status | type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
@@ -2030,6 +2138,10 @@ TOOL = {
             "max_elements": {
                 "type": "INTEGER",
                 "description": "Maximum screen controls to return for screen_read (20-300, default 180)"
+            },
+            "job_id": {
+                "type": "STRING",
+                "description": "For debug_status: optional background diagnostic job ID; omit for the latest job."
             },
             "target_app": {
                 "type": "STRING",
