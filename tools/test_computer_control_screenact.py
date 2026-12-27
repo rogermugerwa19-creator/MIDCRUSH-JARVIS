@@ -94,12 +94,12 @@ class ComputerControlScreenactTests(unittest.TestCase):
 
     def test_named_screen_click_uses_strict_match_and_process_guard(self):
         from core import screen_agent
-        target = SimpleNamespace(label="New Post", role="button", rect=(10, 10, 80, 30))
+        target = SimpleNamespace(name="New Post", value="", role="button", eid=2, rect=(10, 10, 80, 30))
         view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
         with patch.object(computer_control, "_screen_context",
                           return_value=(view, screenact, screenview, "")), \
-             patch.object(screen_agent, "find_element",
-                          return_value=(target, "", view)) as match, \
+             patch.object(screen_agent, "find_target",
+                          return_value=(target, view, "accessibility", "")) as match, \
              patch.object(screen_agent, "_foreground_matches",
                           return_value=(True, "")), \
              patch.object(screenact, "click", return_value=ok("click")) as click, \
