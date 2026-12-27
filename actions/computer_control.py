@@ -1479,7 +1479,10 @@ def _computer_control_impl(
 
         if action == "diagnose":
             from actions.diagnostics import diagnostics
-            return diagnostics({"mode": "screen"}, player=player)
+            return diagnostics(
+                {"mode": "app_debug", "target_app": params.get("target_app", "")},
+                player=player,
+            )
 
         if action == "screen_read":
             return _screen_read(
