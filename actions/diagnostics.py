@@ -529,10 +529,8 @@ def diagnostics(
             if view is not None:
                 lines.extend(_process_details(int(getattr(view, "pid", 0) or 0)))
 
-            # Browser diagnostics target Chrome through its extension, not through
-            # the desktop foreground-window detector. The user may be interacting
-            # with JERVIS or another app while Chrome remains open in the
-            # background; that must not suppress a bridge health check.
+            # Native browser diagnostics inventory every visible browser window
+            # and inspect its Windows UIA tree by HWND. This does not steal focus.
             if mode == "browser":
                 lines.extend(_browser_process_report())
                 lines.extend(_browser_window_report(current_view=view))
