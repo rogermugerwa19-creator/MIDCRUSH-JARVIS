@@ -454,6 +454,22 @@ class ComputerControlScreenactTests(unittest.TestCase):
         move.assert_not_called()
 
 
+    def test_focus_verification_checks_actual_foreground_not_filtered_external_stack(self):
+        # front_windows() excludes JERVIS. Chrome being first in that list
+        # does not mean Chrome owns the real foreground while JERVIS is active.
+        with patch("core.screenview._foreground",
+                   return_value=("python.exe", "JERVIS HUD", 999, 1)), \
+             patch("core.screenview.is_own_pid", return_value=True), \
+             patch("core.screenview.front_windows",
+                   return_value=[(123, "chrome.exe", "New Tab - Google Chrome")]):
+            self.assertFalse(screenact._came_forward("Chrome"))
+
+    def test_focus_verification_accepts_chrome_only_when_os_foreground_is_chrome(self):
+        with patch("core.screenview._foreground",
+                   return_value=("chrome.exe", "New Tab - Google Chrome", 123, 2)), \
+             patch("core.screenview.is_own_pid", return_value=False):
+            self.assertTrue(screenact._came_forward("Chrome"))
+
     def test_keyboard_focus_is_handed_back_before_hotkeys(self):
         with patch.object(screenact, "_self_has_keyboard", side_effect=[True, False]), patch.object(
             screenact, "step_aside", return_value=True
