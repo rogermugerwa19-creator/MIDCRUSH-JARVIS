@@ -43,6 +43,8 @@ class ForegroundBrowserDetectionTests(unittest.TestCase):
     def test_native_action_uses_detected_foreground_chrome(self):
         with patch("core.screenact.focus_app",
                    return_value=SimpleNamespace(ok=True)), \
+             patch("core.screenview.look",
+                   return_value=SimpleNamespace(app="chrome.exe", title="Google Chrome", pid=321)), \
              patch("actions.computer_control.computer_control",
                    return_value="reload delivered") as desktop, \
              patch("actions.browser_control._detect_foreground_browser",
