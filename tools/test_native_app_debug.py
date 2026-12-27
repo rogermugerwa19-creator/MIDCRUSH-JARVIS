@@ -99,6 +99,19 @@ class NativeAppDebugTests(unittest.TestCase):
         self.assertTrue(any("no visible window" in row for row in rows))
         self.assertTrue(any("previous app hang found" in row for row in rows))
 
+
+    def test_app_window_inspection_fails_closed_without_approved_identity(self):
+        from actions import diagnostics
+        with patch("core.screenview.front_windows") as windows, patch(
+            "actions.diagnostics.subprocess.run"
+        ) as event_log:
+            rows = diagnostics._application_window_report(
+                current_view=None, allowed_process=""
+            )
+        windows.assert_not_called()
+        event_log.assert_not_called()
+        self.assertTrue(any("could not establish the approved app identity" in row for row in rows))
+
     def test_diagnose_action_routes_to_app_debug(self):
         with patch("actions.diagnostics.diagnostics",
                    return_value="native app debug report") as run:
