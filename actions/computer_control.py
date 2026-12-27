@@ -289,8 +289,7 @@ def _focused_editable():
     return candidates[0], ""
 
 
-def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False,
-                        before=None) -> str:
+def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False) -> str:
     """Verify text in the focused field; never resend uncertain input.
 
     The actuator's success means Windows accepted input events, not that the
@@ -305,9 +304,13 @@ def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False,
     except Exception:
         actual = None
     if actual is None:
-        # A generic screen change may be unrelated to the field contents.
-        # Do not let it upgrade an unverified typing result to success.
-        return _actuator_report(operation, _DeliveredInput(), None)
+        return outcome.unverified(
+            "computer_control",
+            f"{operation} input was delivered, but the focused field could not "
+            "be read back; inspect it before retrying",
+            operation=operation,
+            verification="focused field read-back unavailable",
+        )
 
     def normal(value):
         return " ".join(str(value or "").split()).casefold()
@@ -334,20 +337,12 @@ def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False,
     )
 
 
-class _DeliveredInput:
-    """Minimal successful actuator marker for read-back fallback handling."""
-    ok = True
-    error = ""
-    target = ""
-
-
 def _type(text: str, interval: float = 0.03) -> str:
     from core import screenact
 
     target, error = _focused_editable()
     if error:
         return outcome.failed("computer_control", error)
-    before = _screen_state()
     try:
         act = screenact.type_text(
             str(text if text is not None else ""),
@@ -359,8 +354,7 @@ def _type(text: str, interval: float = 0.03) -> str:
                 getattr(act, "error", "") or "typing input was refused",
                 operation="type",
             )
-        return _verify_typed_text("type", str(text if text is not None else ""),
-                                  before=before)
+        return _verify_typed_text("type", str(text if text is not None else ""))
     except Exception as exc:
         return outcome.failed(
             "computer_control",
@@ -381,7 +375,6 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
     if error:
         return outcome.failed("computer_control", error)
 
-    before = _screen_state()
     try:
         act = screenact.type_text(
             str(text if text is not None else ""),
@@ -396,7 +389,7 @@ def _smart_type(text: str, clear_first: bool = True) -> str:
             )
         return _verify_typed_text(
             "smart_type", str(text if text is not None else ""),
-            clear_first=bool(clear_first), before=before,
+            clear_first=bool(clear_first),
         )
     except Exception as exc:
         return outcome.failed(
