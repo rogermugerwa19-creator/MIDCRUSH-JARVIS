@@ -951,6 +951,8 @@ def _window_for_pid_windows(target_pid: int, target_title: str = "") -> tuple[An
         user32.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
         user32.GetWindow.restype = wintypes.HWND
         callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        user32.EnumWindows.argtypes = (callback_type, wintypes.LPARAM)
+        user32.EnumWindows.restype = wintypes.BOOL
         candidates: list[tuple[int, Any, str]] = []
         wanted = str(target_title or "").strip().casefold()
 
@@ -2713,6 +2715,10 @@ def look(*, budget_s: float = SCAN_BUDGET_S, allow_ocr: bool = True,
     forbidden, empty or too slow, and `allow_ocr` is set and an engine exists,
     OCR fills in with a view that is marked degraded. Failing that, a View
     comes back with degraded=True and a reason a model can read aloud.
+
+    On Windows, `target_pid` plus an optional `target_title` selects a visible
+    top-level window for read-only inspection. It never activates the window or
+    changes desktop focus; this is intended for background diagnostics only.
     """
     ensure_per_monitor_dpi()
     started = time.monotonic()
