@@ -1904,7 +1904,7 @@ TOOL = {
         "only when the selector is known. "
         "For a multi-step page task, perform one bounded action at a time and "
         "read the page again after each action. If a browser action fails or "
-        "the page behaves unexpectedly, call diagnostics with mode='browser' "
+        "the page behaves unexpectedly, call this tool with action='debug' "
         "before retrying; do not guess selectors or repeat blind clicks. "
         "Read the status it returns. 'done' means it was confirmed - for an "
         "open, the url reported back is the page's OWN address, so if it "
