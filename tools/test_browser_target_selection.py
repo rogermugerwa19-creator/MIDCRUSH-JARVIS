@@ -92,6 +92,8 @@ class FakePage:
 class ExistingBrowserRoutingTests(unittest.TestCase):
     def test_smart_click_uses_visible_label_through_shared_screen_agent(self):
         with patch("core.screenact.focus_app", return_value=SimpleNamespace(ok=True, error="")), patch(
+            "core.screenview.look", return_value=SimpleNamespace(app="chrome.exe", title="Google Chrome", pid=42)
+        ), patch(
             "actions.computer_control.computer_control", return_value="status=done action=screen_click"
         ) as desktop:
             result = browser_control._native_desktop_action(
@@ -103,8 +105,33 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
             {"action": "screen_click", "target_app": "chrome", "description": "New Post"},
         )
 
+    def test_explicit_chrome_never_falls_back_to_default_edge(self):
+        with patch.object(browser_control, "_OS", "Windows"), patch.object(
+            browser_control, "_resolve_browser",
+            return_value={"engine": "chromium", "exe": None, "channel": "chrome"},
+        ), patch.object(browser_control, "_find_exe_windows", return_value=None), patch(
+            "os.startfile", create=True
+        ) as default_launch:
+            result = browser_control._open_native("https://example.test", "chrome")
+        self.assertIn("status=failed", result)
+        self.assertIn("did not substitute another browser", result)
+        default_launch.assert_not_called()
+
+    def test_chrome_request_refuses_to_control_edge_after_focus(self):
+        with patch("core.screenact.focus_app", return_value=SimpleNamespace(ok=True, error="")), patch(
+            "core.screenview.look",
+            return_value=SimpleNamespace(app="msedge.exe", title="Microsoft Edge", pid=77),
+        ), patch("actions.computer_control.computer_control") as desktop:
+            result = browser_control._native_desktop_action(
+                "smart_click", {"description": "New tab"}, "chrome"
+            )
+        desktop.assert_not_called()
+        self.assertIn("foreground window is edge", result)
+
     def test_css_selector_is_refused_for_the_users_ordinary_browser(self):
         with patch("core.screenact.focus_app", return_value=SimpleNamespace(ok=True, error="")), patch(
+            "core.screenview.look", return_value=SimpleNamespace(app="chrome.exe", title="Google Chrome", pid=42)
+        ), patch(
             "actions.computer_control.computer_control"
         ) as desktop:
             result = browser_control._native_desktop_action(
