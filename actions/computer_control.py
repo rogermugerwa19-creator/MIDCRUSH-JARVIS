@@ -883,6 +883,51 @@ def _desktop_diagnostics() -> str:
 
 
 
+def _wait_for_screen_element(description: str, target_app: str = "", timeout: float = 8.0) -> str:
+    """Wait for a uniquely identifiable accessible control; never clicks or types."""
+    description = str(description or "").strip()
+    if not description:
+        return outcome.failed("computer_control", "wait_for needs a visible control description.")
+    try:
+        timeout = max(0.5, min(float(timeout), 30.0))
+    except (TypeError, ValueError):
+        timeout = 8.0
+
+    from core import screen_agent
+    deadline = time.monotonic() + timeout
+    last_error = "The screen could not be read."
+    while True:
+        view, _screenact, _screenview, error = _screen_context(target_app)
+        if error:
+            return outcome.failed("computer_control", error, operation="wait_for", target=description)
+        if view is not None and view.source != "none":
+            target, match_error, _ = screen_agent.find_element(description, view)
+            if target is not None:
+                return outcome.done(
+                    "computer_control", operation="wait_for",
+                    target=_element_label(target), role=target.role,
+                    app=view.app, window=view.title, verified=True,
+                    waited_seconds=round(timeout - max(0.0, deadline - time.monotonic()), 2),
+                    instruction="The control is now visible. Inspect the current screen before the next action.",
+                )
+            if "Several controls" in match_error:
+                return outcome.ask(
+                    "computer_control", match_error,
+                    operation="wait_for", target=description, app=view.app,
+                )
+            last_error = match_error or view.reason or "The requested control is not visible yet."
+        else:
+            last_error = (view.reason if view is not None else "") or last_error
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return outcome.unverified(
+                "computer_control",
+                f"Timed out after {timeout:.1f}s waiting for {description!r}. No input was sent; inspect the screen and decide whether to continue.",
+                operation="wait_for", target=description, last_observation=last_error,
+            )
+        time.sleep(min(0.25, remaining))
+
+
 def _screen_read(target_app: str = "", max_elements: int = 180) -> str:
     """Read the current desktop as structured, untrusted screen data."""
     try:
@@ -1331,6 +1376,13 @@ def _computer_control_impl(
                 params.get("description", ""), params.get("target_app", "")
             )
 
+        if action == "wait_for":
+            return _wait_for_screen_element(
+                params.get("description", ""),
+                params.get("target_app", ""),
+                params.get("seconds", 8.0),
+            )
+
         if action == "screen_click":
             description = str(params.get("description", ""))
             if _requires_confirmation(description):
@@ -1437,7 +1489,7 @@ TOOL = {
         "and CLOSE an application. Prefer screen_click with a control description "
         "over guessed x/y coordinates. Supply target_app when the target window "
         "needs to be brought forward. "
-        "Use action='close_app' with 'app_name' whenever the user asks to "
+        "Use action='wait_for' with a visible control description and timeout after navigation or loading; it waits without clicking, then inspect the screen before the next action. Never repeat a click solely because a screen update is slow. Use action='close_app' with 'app_name' whenever the user asks to "
         "close, quit or exit a program - 'close Spotify', 'quit Chrome', "
         "'Ferme Steam', 'Schließ Word', 'Discord'u kapat' - in any language. "
         "Closing a program is ALWAYS this tool, even when a plugin deals with "
@@ -1461,7 +1513,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | clear_field | focus_window | close_app | screen_find | screen_click | random_data | user_data. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "type | smart_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | wait_for | random_data | user_data. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, input availability and visible windows. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
@@ -1542,6 +1594,10 @@ TOOL = {
                     "'New Post', 'Search', or 'Send'. screen_click uses accessibility "
                     "and refuses ambiguous or unclickable targets."
                 )
+            },
+            "timeout": {
+                "type": "NUMBER",
+                "description": "For wait_for: maximum seconds to wait for a named accessible control (0.5-30, default 8)."
             },
             "max_elements": {
                 "type": "INTEGER",
