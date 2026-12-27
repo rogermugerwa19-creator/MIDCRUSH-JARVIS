@@ -644,6 +644,8 @@ TOOL = {
     "name": "diagnostics",
     "description": (
         "Read-only deep diagnostics for JERVIS, Windows apps and browser surfaces. "
+        "Modes full, screen and browser request on-screen approval before reading the selected app's content; "
+        "dependencies and runtime inspect system metadata only. "
         "Use mode='full' after an unexpected failure; mode='browser' to inventory "
         "running browsers and inspect visible browser windows without changing focus; "
         "mode='screen' for focus, UI Automation and desktop input problems; "
