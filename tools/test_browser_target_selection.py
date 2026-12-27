@@ -105,6 +105,30 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
             {"action": "screen_click", "target_app": "chrome", "description": "New Post"},
         )
 
+    def test_native_launch_confirms_blogger_when_visible_window_title_matches(self):
+        windows = [
+            (321, "chrome.exe", "Blogger: Posts - Google Chrome"),
+        ]
+        with patch("core.appidentity.running", return_value=True), patch(
+            "core.screenview.front_windows", return_value=windows
+        ):
+            result = browser_control._native_outcome(
+                "chrome", "https://www.blogger.com/blog/posts/123"
+            )
+        self.assertIn("status=done", result)
+        self.assertIn("verification=", result)
+        self.assertIn("Blogger: Posts", result)
+
+    def test_native_launch_does_not_claim_page_open_from_process_only(self):
+        with patch("core.appidentity.running", return_value=True), patch(
+            "core.screenview.front_windows", return_value=[(321, "chrome.exe", "New Tab - Google Chrome")]
+        ), patch("actions.browser_control.time.sleep", return_value=None):
+            result = browser_control._native_outcome(
+                "chrome", "https://www.blogger.com/blog/posts/123"
+            )
+        self.assertIn("status=unverified", result)
+        self.assertIn("did not confirm the requested site", result)
+
     def test_explicit_chrome_never_falls_back_to_default_edge(self):
         with patch.object(browser_control, "_OS", "Windows"), patch.object(
             browser_control, "_resolve_browser",
