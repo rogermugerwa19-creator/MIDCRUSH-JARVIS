@@ -105,6 +105,36 @@ class NativeAppDebugTests(unittest.TestCase):
         self.assertTrue(any("previous app hang found" in row for row in rows))
 
 
+    def test_app_window_inspection_requires_exact_executable_match(self):
+        from actions import diagnostics
+        from core import screenview
+        windows = [
+            (901, "notepad-helper.exe", "Helper Notes"),
+            (902, "NOTEPAD.EXE", "Notes"),
+        ]
+        with patch("core.screenview._OS", "windows"), patch(
+            "core.screenview.front_windows", return_value=windows
+        ), patch.object(
+            screenview, "is_own_pid", return_value=False
+        ), patch.object(
+            screenview, "look", return_value=SimpleNamespace(
+                elements=[], source="uia", degraded=False, reason=""
+            )
+        ) as inspect, patch.object(
+            diagnostics, "_application_process_ids", return_value=([], 0)
+        ), patch.object(
+            diagnostics, "_application_process_health", return_value=[]
+        ), patch.object(
+            diagnostics, "_application_event_log_report", return_value=[]
+        ):
+            rows = diagnostics._application_window_report(
+                current_view=None, allowed_process="notepad.exe"
+            )
+        self.assertEqual(inspect.call_count, 1)
+        self.assertEqual(inspect.call_args.kwargs["target_pid"], 902)
+        self.assertTrue(any("App window (NOTEPAD.EXE" in row for row in rows))
+        self.assertFalse(any("Helper Notes" in row for row in rows))
+
     def test_app_window_inspection_fails_closed_without_approved_identity(self):
         from actions import diagnostics
         with patch("core.screenview.front_windows") as windows, patch(
