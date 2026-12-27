@@ -38,6 +38,8 @@ jobs:
             core/plugin_loader.py \
             plugins/google_workspace.py \
             tools/test_gmail_control.py \
+            plugins/calendar_control.py \
+            tools/test_calendar_control.py \
             tools/test_plugin_argument_validation.py \
             actions/send_message.py \
             gui/overlays.py \
