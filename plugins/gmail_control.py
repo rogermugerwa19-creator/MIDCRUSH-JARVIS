@@ -1,22 +1,22 @@
-"""Gmail integration for JARVIS.
+"""Gmail compatibility tool backed by the shared Google Workspace account.
 
-Supports message search and draft creation. Sending always goes through the
-human confirmation banner in core.confirm; the model cannot self-confirm it.
+All Gmail operations use the same DPAPI-protected OAuth token and connection
+settings as the Google Workspace plugin. Sending remains confirmation-gated.
 """
 from __future__ import annotations
 
 from core import outcome
-from plugins import _google_core as google
+from plugins import google_workspace as google
 
 
 PLUGIN = {
     "name": "gmail_control",
     "description": (
-        "Access the user's Gmail account after Google Workspace authorization. "
-        "Use action='search' to find messages with Gmail search syntax, action='draft' "
-        "to save an email draft, and action='send' to request sending an email. "
-        "Sending is never immediate: it requires the user's on-screen CONFIRM action. "
-        "Use action='authorize' for the one-time Google sign-in."
+        "Use the Gmail portion of the shared Google Workspace account. "
+        "Use action='search' to find messages, action='draft' to save an email draft, "
+        "and action='send' to request sending an email. Sending always requires "
+        "the user's on-screen CONFIRM action. Use action='authorize' only when "
+        "the user explicitly asks to connect or reconnect Google."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -58,40 +58,32 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     try:
         if action == "authorize":
-            message = google.start_authorization(player=player)
-            if message.startswith("Google sign-in has been opened"):
-                return outcome.started("google_workspace_auth", destination="browser")
-            if message.startswith("Google sign-in is already running"):
-                return message
-            return outcome.failed("gmail_control", message)
+            from memory.config_manager import get_plugin_config
+            ok, message = google._connect(get_plugin_config("google_workspace"))
+            return (
+                outcome.done("gmail_control", result="connected", detail=message)
+                if ok else outcome.failed("gmail_control", message)
+            )
 
         if action == "status":
-            ok, message = google.check_connection()
+            try:
+                google._load_credentials()
+                ok, message = True, "Google Workspace OAuth credentials are valid."
+            except Exception as exc:
+                ok, message = False, str(exc)
             return (
                 outcome.done("gmail_control", result="connected", detail=message)
                 if ok else outcome.failed("gmail_control", message)
             )
 
         if action == "search":
-            return google.search_gmail(
-                params.get("query", ""),
-                max_results=params.get("max_results", 8),
-            )
+            return google._gmail_search(params.get("query", ""))
 
         if action == "draft":
-            return google.create_gmail_draft(
-                params.get("to", ""),
-                params.get("subject", ""),
-                params.get("body", ""),
-            )
+            return google._gmail_draft(params)
 
         if action == "send":
-            return google.request_gmail_send(
-                player,
-                params.get("to", ""),
-                params.get("subject", ""),
-                params.get("body", ""),
-            )
+            return google._gmail_send(params)
 
         return outcome.failed(
             "gmail_control",
