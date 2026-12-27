@@ -859,27 +859,29 @@ def _screen_read(target_app: str = "", max_elements: int = 180) -> str:
 
 
 def _screen_find(description: str, target_app: str = "") -> str:
-    """Find a named control through the active application's accessibility tree."""
+    """Find a uniquely matching accessible control without guessing between hits."""
     description = str(description or "").strip()
     if not description:
         return "NOT_FOUND: no screen element description was supplied."
 
     try:
+        from core import screen_agent
         view, _screenact, _screenview, error = _screen_context(target_app)
         if error:
             return f"NOT_FOUND: {error}"
         if view is None:
             return "NOT_FOUND: the screen could not be read."
 
-        hits = view.find(description, interactable_only=True, limit=5)
-        if hits:
-            el = hits[0]
+        target, match_error, _ = screen_agent.find_element(description, view)
+        if target is not None:
             return (
-                f"FOUND: {_element_label(el)!r}; role={el.role}; "
+                f"FOUND: {_element_label(target)!r}; role={target.role}; "
                 f"app={view.app or 'unknown'}; window={view.title or 'unknown'}; "
-                f"bounds={el.rect}; source={view.source}; element_id={el.eid}. "
+                f"bounds={target.rect}; source={view.source}; element_id={target.eid}. "
                 "Use screen_click with this description to activate the control."
             )
+        if "Several controls" in match_error:
+            return f"AMBIGUOUS: {match_error} No control was selected."
 
         visible = view.find(description, limit=3)
         if visible:
@@ -887,8 +889,8 @@ def _screen_find(description: str, target_app: str = "") -> str:
                 f"{_element_label(el)!r} ({el.role})" for el in visible
             )
             return (
-                f"VISIBLE BUT NOT ACTIONABLE: {labels or description!r}. "
-                "No clickable control was identified, so do not click guessed coordinates."
+                f"VISIBLE BUT NOT ACTIONABLE: {labels}. "
+                "No sufficiently strong clickable match was identified."
             )
 
         detail = f" Screen reader: {view.reason}." if view.reason else ""
@@ -899,6 +901,7 @@ def _screen_find(description: str, target_app: str = "") -> str:
         )
     except Exception as exc:
         return f"NOT_FOUND: screen inspection failed: {type(exc).__name__}: {exc}"
+
 
 
 def _screen_click(description: str, target_app: str = "") -> str:
