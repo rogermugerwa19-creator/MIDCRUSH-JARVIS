@@ -207,16 +207,28 @@ def find_element(
         "field", "input", "textbox", "text box", "entry", "editor",
         "control", "box",
     }
-    query_core = " ".join(
-        token for token in query.split() if token not in generic_ui_terms
-    ).strip()
+    query_words = [
+        fold(token) for token in re.findall(r"\\w+", str(description or ""))
+    ]
+    generic_folded = {fold(term) for term in generic_ui_terms}
+    query_core = "".join(
+        token for token in query_words if token and token not in generic_folded
+    )
     if query_core and query_core != query:
         core_hits = []
         for el in hits:
             label = fold(el.label)
             if not label:
                 continue
-            if query_core == label or query_core.endswith(" " + label):
+            # fold() intentionally removes spaces and punctuation, so compare
+            # the compact phrase and accept a final control name only at a
+            # token boundary in the original request.
+            if query_core == label or any(
+                query_core.endswith("".join(query_words[index:]))
+                and "".join(query_words[index:]) == label
+                for index in range(len(query_words))
+                if query_words[index] and query_words[index] not in generic_folded
+            ):
                 core_hits.append(el)
         if len(core_hits) == 1:
             return core_hits[0], "", current
