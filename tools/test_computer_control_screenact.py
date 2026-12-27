@@ -33,6 +33,52 @@ class ComputerControlScreenactTests(unittest.TestCase):
     def tearDown(self):
         self._permission_bypass.stop()
 
+    def test_named_screen_click_refuses_ambiguous_controls(self):
+        from core import screen_agent
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        with patch.object(computer_control, "_screen_context",
+                          return_value=(view, screenact, screenview, "")), \
+             patch.object(screen_agent, "find_element",
+                          return_value=(None, "Several controls exactly match 'Publish'.", view)), \
+             patch.object(screenact, "click") as click:
+            result = computer_control._screen_click("Publish")
+        self.assertIn("status=ask", result)
+        click.assert_not_called()
+
+    def test_named_screen_click_refuses_if_foreground_changed(self):
+        from core import screen_agent
+        target = SimpleNamespace(label="New Post", role="button", rect=(10, 10, 80, 30))
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        with patch.object(computer_control, "_screen_context",
+                          return_value=(view, screenact, screenview, "")), \
+             patch.object(screen_agent, "find_element",
+                          return_value=(target, "", view)), \
+             patch.object(screen_agent, "_foreground_matches",
+                          return_value=(False, "Focus changed to another application.")), \
+             patch.object(screenact, "click") as click:
+            result = computer_control._screen_click("New Post")
+        self.assertIn("status=failed", result)
+        self.assertIn("Focus changed", result)
+        click.assert_not_called()
+
+    def test_named_screen_click_uses_strict_match_and_process_guard(self):
+        from core import screen_agent
+        target = SimpleNamespace(label="New Post", role="button", rect=(10, 10, 80, 30))
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        with patch.object(computer_control, "_screen_context",
+                          return_value=(view, screenact, screenview, "")), \
+             patch.object(screen_agent, "find_element",
+                          return_value=(target, "", view)) as match, \
+             patch.object(screen_agent, "_foreground_matches",
+                          return_value=(True, "")), \
+             patch.object(screenact, "click", return_value=ok("click")) as click, \
+             patch.object(screenview, "look", return_value=SimpleNamespace()), \
+             patch.object(screenview, "changed", return_value=True):
+            result = computer_control._screen_click("New Post")
+        match.assert_called_once_with("New Post", view)
+        click.assert_called_once_with(target, expect_process="chrome.exe")
+        self.assertIn("status=done", result)
+
     def test_public_entrypoint_routes_desktop_actions_through_permission_manager(self):
         with patch(
             "core.computer_use.with_app_permission",
