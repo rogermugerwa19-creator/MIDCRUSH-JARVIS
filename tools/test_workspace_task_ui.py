@@ -68,7 +68,7 @@ class WorkspaceTaskUiTests(unittest.TestCase):
             result = computer_control.screen_watch_status()
         self.assertIn("chrome.exe", result)
         self.assertIn("New tab", result)
-        self.assertIn("local observation only", result)
+        self.assertIn("does not transmit snapshots on its own", result)
 
 class StartupBriefingWakeModeTests(unittest.TestCase):
 
