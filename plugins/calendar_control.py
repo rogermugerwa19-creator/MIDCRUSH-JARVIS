@@ -6,17 +6,17 @@ HUD action through core.confirm, not a model-supplied confirmation argument.
 from __future__ import annotations
 
 from core import outcome
-from plugins import _google_core as google
+from plugins import google_workspace as google
 
 
 PLUGIN = {
     "name": "calendar_control",
     "description": (
-        "Access the user's Google Calendar after Google Workspace authorization. "
+        "Use the Calendar portion of the shared Google Workspace account. "
         "Use action='list' to read upcoming events, action='create' to request a "
         "new event, and action='delete' to request removing an event by its ID. "
         "Creating and deleting events always requires the user's on-screen CONFIRM "
-        "action. Use action='authorize' for the one-time Google sign-in."
+        "action. Event start and end must include timezone offsets, such as +03:00."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -63,31 +63,6 @@ PLUGIN = {
 }
 
 
-PLUGIN_SETTINGS = {
-    "namespace": "google_workspace",
-    "title": "GOOGLE WORKSPACE",
-    "fields": [
-        {
-            "key": "client_secret_file",
-            "type": "text",
-            "label": "Google OAuth Desktop client JSON path",
-            "default": "config/client_secret.json",
-            "placeholder": "config/client_secret.json"
-        },
-        {
-            "key": "calendar_id",
-            "type": "text",
-            "label": "Calendar ID",
-            "default": "primary",
-            "placeholder": "primary"
-        }
-    ],
-    "action": {
-        "label": "CHECK GOOGLE CONNECTION",
-        "run": google.check_connection
-    }
-}
-
 
 def run(parameters: dict, player=None, session_memory=None) -> str:
     params = parameters or {}
@@ -95,41 +70,37 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
 
     try:
         if action == "authorize":
-            message = google.start_authorization(player=player)
-            if message.startswith("Google sign-in has been opened"):
-                return outcome.started("google_workspace_auth", destination="browser")
-            if message.startswith("Google sign-in is already running"):
-                return message
-            return outcome.failed("calendar_control", message)
+            from memory.config_manager import get_plugin_config
+            ok, message = google._connect(get_plugin_config("google_workspace"))
+            return (
+                outcome.done("calendar_control", result="connected", detail=message)
+                if ok else outcome.failed("calendar_control", message)
+            )
 
         if action == "status":
-            ok, message = google.check_connection()
+            try:
+                google._load_credentials()
+                ok, message = True, "Google Workspace OAuth credentials are valid."
+            except Exception as exc:
+                ok, message = False, str(exc)
             return (
                 outcome.done("calendar_control", result="connected", detail=message)
                 if ok else outcome.failed("calendar_control", message)
             )
 
         if action == "list":
-            return google.list_calendar_events(
-                max_results=params.get("max_results", 8)
-            )
+            return google._calendar_upcoming()
 
         if action == "create":
-            return google.request_calendar_create(
-                player,
-                params.get("summary", ""),
-                params.get("start", ""),
-                params.get("end", ""),
-                timezone_name=params.get("timezone", "Africa/Kampala"),
-                location=params.get("location", ""),
-                description=params.get("event_description", ""),
-            )
+            return google._calendar_create({
+                "event_title": params.get("summary", ""),
+                "event_start": params.get("start", ""),
+                "event_end": params.get("end", ""),
+                "event_description": params.get("event_description", ""),
+            })
 
         if action == "delete":
-            return google.request_calendar_delete(
-                player,
-                params.get("event_id", ""),
-            )
+            return google._calendar_delete({"event_id": params.get("event_id", "")})
 
         return outcome.failed(
             "calendar_control",
