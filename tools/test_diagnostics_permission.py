@@ -35,6 +35,15 @@ class DiagnosticsPermissionTests(unittest.TestCase):
         gate.assert_not_called()
         build.assert_called_once()
 
+    def test_explicit_browser_debug_command_does_not_wait_for_second_approval(self):
+        with patch.object(diagnostics, "_diagnostics_unchecked",
+                          return_value="read-only browser report") as build, \
+             patch("core.computer_use.with_app_permission") as gate:
+            result = diagnostics.diagnostics({"mode": "browser_debug"})
+        self.assertEqual(result, "read-only browser report")
+        gate.assert_not_called()
+        self.assertEqual(build.call_args.kwargs["approved_app"], "")
+
     def test_browser_diagnostics_only_inspect_the_approved_browser(self):
         view = SimpleNamespace(
             app="chrome.exe", title="Google Chrome", source="uia",
