@@ -35,6 +35,10 @@ jobs:
             actions/browser_control.py \
             plugins/_whatsapp_core.py \
             plugins/whatsapp_control.py \
+            core/plugin_loader.py \
+            plugins/google_workspace.py \
+            tools/test_gmail_control.py \
+            tools/test_plugin_argument_validation.py \
             actions/send_message.py \
             gui/overlays.py \
             gui/window.py \
