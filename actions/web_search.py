@@ -4,6 +4,9 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote_plus
+from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 # ── Gemini grounding quota circuit breaker ────────────────────────────────────
 # The google_search grounding tool has its own small quota, separate from plain
@@ -163,6 +166,36 @@ def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
     if not results:
         results = _ddg_search(query, max_results=max_results)
     return results
+
+
+def _google_news_rss(query: str, max_results: int = 8) -> list[dict]:
+    """Dependency-free public RSS fallback when DDG news and Gemini are unavailable."""
+    search = query.strip() or "world news"
+    url = (
+        "https://news.google.com/rss/search?q=" + quote_plus(search)
+        + "&hl=en-US&gl=US&ceid=US:en"
+    )
+    request = Request(url, headers={"User-Agent": "JERVIS-News/1.0"})
+    with urlopen(request, timeout=7) as response:
+        payload = response.read(1_500_000)
+    root = ElementTree.fromstring(payload)
+    rows = []
+    for item in root.findall("./channel/item")[:max(1, min(int(max_results), 20))]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        description = (item.findtext("description") or "").strip()
+        source_node = item.find("source")
+        source = (source_node.text or "").strip() if source_node is not None else ""
+        # RSS descriptions may contain HTML; strip tags without executing markup.
+        import re
+        snippet = re.sub(r"<[^>]*>", " ", description)
+        snippet = re.sub(r"\s+", " ", snippet).strip()
+        if title and link:
+            rows.append({
+                "title": title, "snippet": snippet[:500],
+                "url": link, "source": source,
+            })
+    return rows
 
 
 def _ddg_images(query: str, max_results: int = 12) -> list[dict]:
