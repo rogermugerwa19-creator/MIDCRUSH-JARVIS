@@ -6,6 +6,10 @@ processes, reads protected fields, or exposes credential/configuration values.
 from __future__ import annotations
 
 import importlib.util
+import json
+import os
+import re
+import subprocess
 import platform
 import shutil
 import sys
@@ -467,6 +471,136 @@ def _browser_window_report(
         return ["Browser window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
 
 
+def _application_process_health(pids: list[int]) -> list[str]:
+    """Read resource and lifecycle metadata for the approved app's visible PIDs."""
+    unique = list(dict.fromkeys(int(pid) for pid in pids if int(pid or 0) > 0))[:8]
+    if not unique:
+        return ["Process health: no visible process IDs were available."]
+    try:
+        from core import appidentity
+        if not getattr(appidentity, "_PSUTIL", False):
+            return ["Process health: psutil unavailable; process lifecycle metrics were skipped."]
+        rows = []
+        for pid in unique:
+            try:
+                proc = appidentity.psutil.Process(pid)
+                with proc.oneshot():
+                    name = proc.name()
+                    status = proc.status()
+                    memory = proc.memory_info().rss / (1024 * 1024)
+                    threads = proc.num_threads()
+                    created = time.strftime(
+                        "%Y-%m-%d %H:%M:%S",
+                        time.localtime(proc.create_time()),
+                    )
+                rows.append(
+                    f"Process health ({name}, pid={pid}): status={status}; "
+                    f"memory={memory:.1f} MB; threads={threads}; started={created}"
+                )
+            except Exception as exc:
+                rows.append(
+                    f"Process health (pid={pid}) unavailable: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+        return rows
+    except Exception as exc:
+        return ["Process health unavailable: " + f"{type(exc).__name__}: {exc}"]
+
+
+def _application_window_responsiveness(pid: int, title: str = "") -> str:
+    """Send harmless WM_NULL with a hard timeout; never activates or inputs."""
+    try:
+        from core import screenview
+        if getattr(screenview, "_OS", "") != "windows":
+            return "window responsiveness: Windows-only probe unavailable"
+        hwnd, _selected_title = screenview._window_for_pid_windows(
+            int(pid), str(title or "")
+        )
+        if not hwnd:
+            return "window responsiveness: visible window handle unavailable"
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        result = ctypes.c_size_t()
+        user32.SendMessageTimeoutW.argtypes = (
+            wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
+            wintypes.LPARAM, wintypes.UINT, wintypes.UINT,
+            ctypes.POINTER(ctypes.c_size_t),
+        )
+        user32.SendMessageTimeoutW.restype = wintypes.LPARAM
+        # WM_NULL (0) is a no-op. SMTO_ABORTIFHUNG bounds the wait to 900 ms.
+        delivered = user32.SendMessageTimeoutW(
+            wintypes.HWND(int(hwnd)), 0, 0, 0, 0x0002, 900,
+            ctypes.byref(result),
+        )
+        if delivered:
+            return "window responsiveness: responding to WM_NULL"
+        return (
+            "window responsiveness: Windows did not receive a response within "
+            "900 ms (possible hang; confirm with Event Viewer evidence)"
+        )
+    except Exception as exc:
+        return "window responsiveness probe unavailable: " + f"{type(exc).__name__}: {exc}"
+
+
+def _application_event_log_report(approved_app: str) -> list[str]:
+    """Read recent Windows Application crash/hang records for one approved EXE."""
+    try:
+        from core import screenview
+        if getattr(screenview, "_OS", "") != "windows":
+            return ["Windows Application event log: available only on Windows."]
+        target_exe = Path(str(approved_app or "")).name.strip()
+        if not target_exe or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", target_exe):
+            return ["Windows Application event log: skipped; target executable was not safely identified."]
+        script = (
+            "$targetExe = $env:JERVIS_DIAG_TARGET; "
+            "$events = Get-WinEvent -FilterHashtable @{LogName='Application'; "
+            "Id=@(1000,1001,1002,33); StartTime=(Get-Date).AddDays(-7)} "
+            "-MaxEvents 150 -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.Message -and "
+            "$_.Message.IndexOf($targetExe, [StringComparison]::OrdinalIgnoreCase) -ge 0 } | "
+            "Select-Object -First 8 TimeCreated,Id,ProviderName,LevelDisplayName,Message; "
+            "if ($events) { $events | ConvertTo-Json -Depth 3 -Compress }"
+        )
+        env = os.environ.copy()
+        env["JERVIS_DIAG_TARGET"] = target_exe
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        completed = subprocess.run(
+            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+             "-Command", script],
+            capture_output=True, text=True, timeout=7, check=False,
+            env=env, creationflags=flags,
+        )
+        if completed.returncode != 0:
+            detail = (completed.stderr or "").strip().splitlines()
+            return [
+                "Windows Application event log query was unavailable: "
+                + (detail[-1][:240] if detail else f"PowerShell exit {completed.returncode}")
+            ]
+        raw = (completed.stdout or "").strip()
+        if not raw:
+            return [
+                f"Windows Application event log: no matching crash/hang records "
+                f"for {target_exe} in the last 7 days."
+            ]
+        parsed = json.loads(raw)
+        records = parsed if isinstance(parsed, list) else [parsed]
+        rows = [f"Windows Application event log: {len(records)} matching record(s) for {target_exe} in the last 7 days."]
+        for record in records[:8]:
+            message = re.sub(r"\\s+", " ", str(record.get("Message", "") or "")).strip()
+            rows.append(
+                f"  Event {record.get('Id', '?')} | {record.get('TimeCreated', '?')} | "
+                f"{record.get('ProviderName', 'Windows')}: {message[:650]}"
+            )
+        return rows
+    except subprocess.TimeoutExpired:
+        return ["Windows Application event log query timed out after 7 seconds; no changes were made."]
+    except FileNotFoundError:
+        return ["Windows Application event log unavailable: PowerShell was not found."]
+    except Exception as exc:
+        return ["Windows Application event log unavailable: " + f"{type(exc).__name__}: {exc}"]
+
+
 def _application_window_report(
     current_view=None, max_windows: int = 6, allowed_process: str = ""
 ) -> list[str]:
@@ -540,6 +674,7 @@ def _application_window_report(
                     f"controls={len(elements)}; actionable={len(actionable)}; "
                     f"focused={len(focused)}; roles={dict(roles)}"
                 )
+                lines.append("  " + _application_window_responsiveness(pid, title))
                 if markers:
                     lines.append("  Visible application error indicators: " + ", ".join(markers[:8]))
                 if visible_text:
@@ -557,6 +692,8 @@ def _application_window_report(
                     f"App window ({process}, pid={pid}) inspection failed: "
                     f"{type(exc).__name__}: {exc}"
                 )
+        lines.extend(_application_process_health([row[0] for row in candidates]))
+        lines.extend(_application_event_log_report(approved_process or candidates[0][1]))
         return lines
     except Exception as exc:
         return ["Native application-window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
