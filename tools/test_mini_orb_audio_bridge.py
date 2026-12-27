@@ -56,6 +56,12 @@ class MiniOrbBridgeTests(unittest.TestCase):
         self.assertIn("drawRoundedRect", paint)
         self.assertIn("_audio_level", paint)
 
+    def test_permission_banner_restores_hud_when_mini_orb_is_active(self):
+        main = class_node("gui/window.py", "MainWindow")
+        method = ast.unparse(method_node(main, "_show_confirm_banner"))
+        self.assertIn("if not self.isVisible()", method)
+        self.assertIn("self._leave_compact_mode()", method)
+
     def test_relative_mouse_prompt_explains_coordinate_free_up_down(self):
         source = (ROOT / "actions/computer_control.py").read_text(encoding="utf-8")
         self.assertIn("direction='up_down'", source)
