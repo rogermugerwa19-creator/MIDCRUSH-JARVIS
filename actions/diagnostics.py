@@ -747,7 +747,7 @@ def diagnostics(
     """Read-only diagnostics; explicit browser_debug is user-authorized by the command itself."""
     params = parameters or {}
     mode = str(params.get("mode", "full") or "full").strip().lower()
-    if mode not in {"full", "screen", "browser", "browser_debug", "dependencies", "runtime"}:
+    if mode not in {"full", "screen", "browser", "browser_debug", "app_debug", "dependencies", "runtime"}:
         return _diagnostics_unchecked(
             parameters, response=response, player=player,
             session_memory=session_memory,
