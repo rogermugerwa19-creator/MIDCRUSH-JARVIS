@@ -226,14 +226,39 @@ class ComputerControlScreenactTests(unittest.TestCase):
         self.assertEqual(drag.call_args.kwargs, {"duration": 0.7})
 
     def test_click_uses_guarded_coordinate_target(self):
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
         with patch.object(screenact, "click", return_value=ok("click")) as click, patch.object(
-            computer_control, "_run_actuator", side_effect=lambda operation, callback: callback()
-        ):
+            computer_control, "_guard_active_desktop", return_value=(view, "")
+        ), patch("core.screen_agent._foreground_matches", return_value=(True, "")):
             computer_control._click(120, 240, "right", 2)
         target = click.call_args.args[0]
         self.assertIsInstance(target, screenact.Point)
         self.assertEqual((target.x, target.y), (120, 240))
-        self.assertEqual(click.call_args.kwargs, {"button": "right", "clicks": 2})
+        self.assertEqual(click.call_args.kwargs, {
+            "button": "right", "clicks": 2, "expect_process": "chrome.exe"
+        })
+
+    def test_coordinate_click_refuses_when_active_app_cannot_be_verified(self):
+        with patch.object(screenact, "click") as click, patch.object(
+            computer_control, "_guard_active_desktop",
+            return_value=(None, "Focus could not be verified."),
+        ):
+            result = computer_control._safe_coordinate_click(120, 240)
+        self.assertIn("status=failed", result)
+        self.assertIn("Focus could not be verified", result)
+        click.assert_not_called()
+
+    def test_actuator_refuses_when_foreground_changes_before_keyboard_input(self):
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        with patch.object(computer_control, "_guard_active_desktop", return_value=(view, "")), \\
+             patch("core.screen_agent._foreground_matches",
+                   side_effect=[(False, "Focus changed to another application.")]), \\
+             patch.object(computer_control, "_screen_state", return_value=view):
+            callback = unittest.mock.Mock(return_value=ok("press"))
+            result = computer_control._run_actuator("hotkey", callback)
+        self.assertIn("status=failed", result)
+        self.assertIn("Focus changed", result)
+        callback.assert_not_called()
 
     def test_hotkey_uses_shared_chord_dispatch(self):
         with patch.object(screenact, "press", return_value=ok("press")) as press, patch.object(
