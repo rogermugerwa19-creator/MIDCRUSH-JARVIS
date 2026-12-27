@@ -955,9 +955,8 @@ def _screen_click(description: str, target_app: str = "") -> str:
         if screenview.changed(view, after):
             return outcome.done(
                 "computer_control",
-                "screen changed after the click; inspect the new screen before "
-                "claiming the larger task is complete",
                 target=target_name, app=view.app, verified=True,
+                verification="screen changed after the click; inspect the new screen before claiming the larger task is complete",
             )
         return outcome.unverified(
             "computer_control",
