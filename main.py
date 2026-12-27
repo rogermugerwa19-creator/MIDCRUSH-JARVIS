@@ -667,7 +667,7 @@ class JarvisLive:
         self._turn_done_event: asyncio.Event | None = None
         self._dashboard     = None
         self._briefing_sent    = False          # morning briefing fires once per process
-        self._startup_briefing_pending = bool(get_brief_enabled())
+        self._startup_briefing_pending = True
         self._sys_monitor      = SystemMonitor()  # persistent cooldown state
         self._proactive        = ProactiveEngine()
         self._last_user_speech = time.monotonic()  # updated on every user utterance
@@ -2962,12 +2962,14 @@ class JarvisLive:
                     # keeps the same rules (first connect only, not asleep).
                     if self._routines is not None:
                         self._routines.session_started(self._awake)
-                    elif not self._briefing_sent and get_brief_enabled():
-                        # A greeting is part of startup, not a wake-word command.
-                        # Speak it once even if command listening remains asleep.
+                    elif not self._briefing_sent:
+                        # Always greet on launch. The MORNING BRIEF preference
+                        # controls optional news, not whether JERVIS says hello.
                         self._briefing_sent = True
                         self._startup_briefing_pending = False
-                        tg.create_task(self._send_startup_briefing())
+                        tg.create_task(self._send_startup_briefing(
+                            {"news": bool(get_brief_enabled())}
+                        ))
 
             except KeyboardInterrupt:
                 raise
