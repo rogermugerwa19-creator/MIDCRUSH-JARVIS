@@ -1007,6 +1007,43 @@ def _screen_find(description: str, target_app: str = "") -> str:
 
 
 
+def _restore_target_focus_after_hud(view, screenact, screenview) -> bool:
+    """Recover only when JARVIS itself stole focus during target discovery.
+
+    A named click may spend time reading UI Automation or using the vision
+    fallback. If the HUD/worker window becomes foreground during that read,
+    restore the exact application that was inspected, then verify its PID
+    before allowing the click. Never steal focus back from another user app.
+    """
+    try:
+        _app, _title, pid, _handle = screenview._foreground()
+        if not pid or not screenview.is_own_pid(int(pid)):
+            return False
+
+        target_app = str(getattr(view, "app", "") or "").strip()
+        if not target_app:
+            return False
+
+        focused = screenact.focus_app(target_app)
+        if not getattr(focused, "ok", False):
+            return False
+
+        from core import screen_agent
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            same_app, _error = screen_agent._foreground_matches(view)
+            if same_app:
+                return True
+            _current_app, _current_title, current_pid, _current_handle = screenview._foreground()
+            if not current_pid or not screenview.is_own_pid(int(current_pid)):
+                # The user, not JARVIS, now owns the foreground. Do not override it.
+                return False
+            time.sleep(0.06)
+    except Exception:
+        return False
+    return False
+
+
 def _screen_click(
     description: str,
     target_app: str = "",
@@ -1048,6 +1085,12 @@ def _screen_click(
             )
 
         same_app, focus_error = screen_agent._foreground_matches(current_view)
+        if not same_app and _restore_target_focus_after_hud(
+            current_view, screenact, screenview
+        ):
+            # The HUD/worker briefly took focus while the target was being
+            # located. Re-check the same inspected window before any input.
+            same_app, focus_error = screen_agent._foreground_matches(current_view)
         if not same_app:
             return outcome.failed(
                 "computer_control", focus_error,
