@@ -25,9 +25,12 @@ class ExistingBrowserRoutingTests(unittest.TestCase):
         native.assert_not_called()
         get_session.assert_not_called()
         self.assertIn("Publish", gate.call_args.kwargs["detail"])
-        approved_result = gate.call_args.kwargs["run"]()
+        approved_callback = gate.call_args.kwargs["run"]
+        with patch.object(browser_control, "_native_desktop_action",
+                          return_value="native publish click delivered") as approved_native:
+            approved_result = approved_callback()
         self.assertEqual(approved_result, "native publish click delivered")
-        native.assert_called_once()
+        approved_native.assert_called_once()
 
     def test_interactive_browser_action_uses_desktop_when_no_automation_session(self):
         with patch.object(browser_control._registry, "has", return_value=False), \
