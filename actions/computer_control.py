@@ -1131,6 +1131,71 @@ def _restore_target_focus_after_hud(view, screenact, screenview) -> bool:
     return False
 
 
+def _click_effect_observed(before, after, target, screenview) -> bool:
+    """Require a response attributable to a named UIA control when possible.
+
+    A generic digest change is enough for a screenshot-only point target, but
+    for a named control the control itself (or the app's interactive structure)
+    should react. This avoids reporting success because an unrelated clock,
+    notification, or background label changed.
+    """
+    if not screenview.changed(before, after):
+        return False
+
+    # Vision points have no OS control identity; the live screen change is the
+    # strongest available evidence and remains explicitly weaker than UIA.
+    if isinstance(target, screenact.Point):
+        return True
+
+    before_elements = getattr(before, "elements", None)
+    after_elements = getattr(after, "elements", None)
+    if before_elements is None or after_elements is None:
+        return True  # compatibility with degraded/custom view providers
+
+    role = str(getattr(target, "role", "") or "")
+    name = str(getattr(target, "name", "") or "")
+    if not role or not name:
+        return True
+
+    def norm(value):
+        return " ".join(str(value or "").split()).casefold()
+
+    prior = [
+        element for element in before_elements
+        if norm(getattr(element, "role", "")) == norm(role)
+        and norm(getattr(element, "name", "")) == norm(name)
+    ]
+    current = [
+        element for element in after_elements
+        if norm(getattr(element, "role", "")) == norm(role)
+        and norm(getattr(element, "name", "")) == norm(name)
+    ]
+
+    if getattr(before, "title", "") != getattr(after, "title", ""):
+        return True
+    if not current:
+        # A complete, non-degraded tree that no longer contains the clicked
+        # control is a meaningful response (navigation, dialog or rerender).
+        return not bool(getattr(after, "degraded", True))
+    if prior:
+        fields = ("value", "enabled", "focused", "checked", "selected")
+        for old in prior:
+            for new in current:
+                if any(
+                    getattr(old, field, None) != getattr(new, field, None)
+                    for field in fields
+                ):
+                    return True
+
+    # A change in the interactive control set (new dialog/menu or a changed
+    # set of actionable controls) is a useful app-level response.
+    old_stable = getattr(before, "stable_digest", "")
+    new_stable = getattr(after, "stable_digest", "")
+    if old_stable and new_stable and old_stable != new_stable:
+        return True
+    return False
+
+
 def _screen_click(
     description: str,
     target_app: str = "",
@@ -1210,7 +1275,7 @@ def _screen_click(
         except Exception:
             # Keep the action result honest even if the settling helper is unavailable.
             after = screenview.look(budget_s=1.4, allow_ocr=False)
-        if screenview.changed(view, after):
+        if _click_effect_observed(view, after, target, screenview):
             return outcome.done(
                 "computer_control",
                 target=target_name, app=view.app, verified=True,
