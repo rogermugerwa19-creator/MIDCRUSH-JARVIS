@@ -825,5 +825,68 @@ class ComputerControlScreenactTests(unittest.TestCase):
                 before, after, point, screenview
             ))
 
+    def test_tab_reports_done_only_when_focused_control_changes(self):
+        old = SimpleNamespace(
+            role="edit", name="Search", rect=(10, 10, 200, 30),
+            focused=True,
+        )
+        new = SimpleNamespace(
+            role="button", name="Submit", rect=(10, 50, 80, 30),
+            focused=True,
+        )
+        before = SimpleNamespace(
+            pid=123, app="chrome.exe", degraded=False, elements=[old],
+        )
+        after = SimpleNamespace(
+            pid=123, app="chrome.exe", degraded=False, elements=[new],
+        )
+        with patch.object(screenview, "look", return_value=after):
+            result = computer_control._actuator_report(
+                "press", ok("press"), before, verification_key="tab"
+            )
+        self.assertIn("status=done", result)
+        self.assertIn("focused control changed", result)
+
+    def test_tab_with_unreadable_or_unchanged_focus_stays_unverified(self):
+        old = SimpleNamespace(
+            role="edit", name="Search", rect=(10, 10, 200, 30),
+            focused=True,
+        )
+        before = SimpleNamespace(
+            pid=123, app="chrome.exe", degraded=False, elements=[old],
+        )
+        after = SimpleNamespace(
+            pid=123, app="chrome.exe", degraded=True, elements=[],
+        )
+        with patch.object(screenview, "look", return_value=after):
+            result = computer_control._actuator_report(
+                "press", ok("press"), before, verification_key="tab"
+            )
+        self.assertIn("status=unverified", result)
+
+    def test_tab_focus_change_in_another_application_is_not_success(self):
+        old = SimpleNamespace(
+            role="edit", name="Search", rect=(10, 10, 200, 30),
+            focused=True,
+        )
+        new = SimpleNamespace(
+            role="button", name="Submit", rect=(10, 50, 80, 30),
+            focused=True,
+        )
+        before = SimpleNamespace(
+            pid=123, app="chrome.exe", degraded=False, elements=[old],
+        )
+        after = SimpleNamespace(
+            pid=456, app="notepad.exe", degraded=False, elements=[new],
+        )
+        with patch.object(screenview, "look", return_value=after), patch.object(
+            screenview, "changed", return_value=True
+        ):
+            result = computer_control._actuator_report(
+                "press", ok("press"), before, verification_key="tab"
+            )
+        self.assertIn("status=unverified", result)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
