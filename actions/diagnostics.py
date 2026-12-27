@@ -318,6 +318,11 @@ def _browser_window_report(current_view=None, max_windows: int = 4) -> list[str]
     """Inspect browser accessibility trees by HWND while leaving focus untouched."""
     try:
         from core import screenview
+        if getattr(screenview, "_OS", "") != "windows":
+            return [
+                "Background browser-window UI Automation is currently Windows-only.",
+                "Foreground accessibility and screen diagnostics remain available on this platform."
+            ]
         candidates = []
         for pid, process, title in screenview.front_windows(80):
             process_name = str(process or "").lower()
