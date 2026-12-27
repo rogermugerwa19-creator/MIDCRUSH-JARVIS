@@ -44,8 +44,9 @@ def _base_dir() -> Path:
 
 # ── Continuous local screen awareness ───────────────────────────────────────
 # This observer keeps a short-lived, in-memory accessibility snapshot so JERVIS
-# can inspect the latest desktop state between commands. It does not upload
-# screenshots or screen text to a service, save them to disk, or perform input.
+# can inspect the latest desktop state between commands. It does not transmit
+# snapshots on its own, save them to disk, or perform input. A status request
+# returns a text-only snapshot to the assistant; no image stream is uploaded.
 _SCREEN_WATCH_LOCK = threading.RLock()
 _SCREEN_WATCH_STOP = threading.Event()
 _SCREEN_WATCH_THREAD = None
@@ -128,7 +129,7 @@ def screen_watch_status() -> str:
         lines.append(f"- {item.get('role') or 'text'}: {item.get('name') or ''}")
     if error:
         lines.append("Latest observation warning: " + error)
-    lines.append("This is a local observation only; no screenshot or screen text was uploaded or saved.")
+    lines.append("The observer does not transmit snapshots on its own or save them to disk. This status report is the only text-only screen context returned to JERVIS; no image stream is uploaded.")
     return "\n".join(lines)
 
 
@@ -2115,7 +2116,7 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
-        "Use action='screen_watch' with mode='start', 'stop' or 'status' to maintain a continuous, local-only screen observer. It keeps a short-lived in-memory accessibility snapshot, excludes protected controls, performs no input, and does not upload or save screen content. The observer starts automatically with JERVIS; stop it immediately when the user asks. Before desktop actions, read screen_watch status when monitoring is active so the target is grounded in the latest observed screen. "
+        "Use action='screen_watch' with mode='start', 'stop' or 'status' to maintain a continuous local observer. It polls visible UI/accessibility text every four seconds, keeps a short-lived in-memory snapshot, excludes protected controls, performs no input, and does not transmit snapshots on its own or save them to disk. A status request returns text-only screen context to JERVIS; no image stream is uploaded. The observer starts automatically with JERVIS; stop it immediately when the user asks. Before desktop actions, read screen_watch status when monitoring is active so the target is grounded in the latest observed screen. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
         "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label' (target is also accepted as an alias); the same actions also accept explicit x/y coordinates. Always pass target_app or app when the user names the application. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate. If target_app is omitted on a named screen action, the dispatcher carries the last frontmost external app identified for the permission prompt into the actual operation. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. For Chrome requests to click New tab, target the tab-strip plus button at the top of Chrome; if accessibility reports duplicate New tab labels, use the screen agent's visual disambiguation rather than asking the user to choose first or second. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
