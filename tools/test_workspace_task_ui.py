@@ -41,5 +41,37 @@ class WorkspaceTaskUiTests(unittest.TestCase):
         self.assertIn('origin="workspace"', source)
 
 
+
+class StartupBriefingWakeModeTests(unittest.TestCase):
+    def test_startup_briefing_runs_when_wake_word_mode_starts_asleep(self):
+        import tempfile
+        from core.routines.engine import RoutineEngine
+
+        calls = []
+        host = type("Host", (), {
+            "ready": lambda self: True,
+            "idle_seconds": lambda self: 0,
+            "builtin": lambda self, name, options: calls.append((name, options)),
+            "log": lambda self, message: None,
+        })()
+        with tempfile.TemporaryDirectory() as directory:
+            engine = RoutineEngine(
+                Path(directory) / "routines.json", host,
+                clock=lambda: 1_800_000_000.0,
+                mono=lambda: 100.0,
+                autostart=False,
+            )
+            engine.add(
+                name="Opening briefing", kind="builtin", builtin="briefing",
+                trigger={"type": "startup"}, system=True, enabled=True,
+                options={"news": False},
+            )
+            engine.session_started(awake=False)
+            engine.tick()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], "briefing")
+        self.assertEqual(calls[0][1], {"news": False})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
