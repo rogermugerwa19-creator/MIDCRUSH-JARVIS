@@ -1795,16 +1795,22 @@ def _digest_pixels() -> str:
 
 
 def changed(before: Optional[View], after: Optional[View]) -> bool:
-    """Did anything happen between these two readings?
+    """Return True only when two readable snapshots prove a screen change.
 
-    An unanswerable digest counts as CHANGED, not unchanged. An agent that
-    wrongly believes the screen moved looks again and wastes a moment; one that
-    wrongly believes it did not moves on from a step that never happened.
+    Missing snapshots or fingerprints are NOT evidence of a change. Treating
+    an unreadable screen as changed let callers report a click or keystroke as
+    successful even though the application result had never been observed.
+    A process switch is also ambiguous: it may be an unrelated foreground
+    window, so callers must inspect the new app rather than claim success.
     """
     if before is None or after is None:
-        return True
+        return False
     if not before.digest or not after.digest:
-        return True
+        return False
+    if before.pid and after.pid and int(before.pid) != int(after.pid):
+        return False
+    if before.app and after.app and fold(before.app) != fold(after.app):
+        return False
     return before.digest != after.digest
 
 
