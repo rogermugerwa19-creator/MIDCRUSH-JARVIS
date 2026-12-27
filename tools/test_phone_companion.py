@@ -73,15 +73,31 @@ def test_schedule_reminder_validates_before_network_call():
 
 def test_schedule_reminder_uses_cloud_schedule_route():
     install_fake_cloud()
+    import core
+    captured = {}
+    fake_confirm = types.ModuleType("core.confirm")
+    fake_confirm.pending_title = lambda: ""
+    fake_confirm.request = lambda **kwargs: captured.update(kwargs) or "confirmation pending"
+    missing = object()
+    old = getattr(core, "confirm", missing)
+    core.confirm = fake_confirm
     import datetime
     future = datetime.datetime.now() + datetime.timedelta(days=2)
-    result = PLUGIN.run({"operation": "schedule_reminder", "reminder": "Call home",
-                         "date": future.strftime("%Y-%m-%d"), "time": "18:30"})
-    assert result == "Reminder scheduled."
-    assert FakeClient.calls[-1][1] == "schedule"
-    assert FakeClient.calls[-1][2]["reminder"] == "Call home"
-    assert FakeClient.calls[-1][2]["at"].endswith("18:30")
-    assert "time" not in FakeClient.calls[-1][2]
+    try:
+        result = PLUGIN.run({"operation": "schedule_reminder", "reminder": "Call home",
+                             "date": future.strftime("%Y-%m-%d"), "time": "18:30"})
+        assert result == "confirmation pending"
+        assert FakeClient.calls == []
+        assert captured["run"]() == "Reminder scheduled."
+        assert FakeClient.calls[-1][1] == "schedule"
+        assert FakeClient.calls[-1][2]["reminder"] == "Call home"
+        assert FakeClient.calls[-1][2]["at"].endswith("18:30")
+        assert "time" not in FakeClient.calls[-1][2]
+    finally:
+        if old is missing:
+            del core.confirm
+        else:
+            core.confirm = old
 
 
 def test_briefing_is_requested_from_cloud():
