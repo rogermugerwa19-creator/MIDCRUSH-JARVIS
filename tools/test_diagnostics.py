@@ -44,7 +44,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("Inspected app: chrome.exe", result)
 
 
-    def test_browser_debug_checks_extension_even_when_jervis_is_foreground(self):
+    def test_browser_debug_is_native_only_even_when_jervis_is_foreground(self):
         view = SimpleNamespace(
             app="python.exe", title="JERVIS", pid=99, source="uia",
             degraded=False, scan_ms=10.0, window_rect=(0, 0, 800, 600),
@@ -56,12 +56,11 @@ class DiagnosticsTests(unittest.TestCase):
                           return_value=(["Foreground: python.exe"], view)), \
              patch.object(diagnostics, "_process_details",
                           return_value=["process ok"]), \
-             patch.object(diagnostics, "_browser_bridge_report",
-                          return_value=["Chrome extension bridge: CONNECTED"]) as bridge:
+             patch.object(diagnostics, "_browser_bridge_report") as bridge:
             result = diagnostics.diagnostics({"mode": "browser_debug"})
-        bridge.assert_called_once_with()
+        bridge.assert_not_called()
         self.assertIn("Explicit browser-debug command", result)
-        self.assertIn("Chrome extension bridge: CONNECTED", result)
+        self.assertIn("No browser extension or extension bridge was contacted", result)
         self.assertNotIn("Bring Chrome", result)
 
 
@@ -74,7 +73,7 @@ class DiagnosticsTests(unittest.TestCase):
         gate.assert_not_called()
         self.assertEqual(build.call_args.kwargs["approved_app"], "")
 
-    def test_browser_debug_inspects_browser_windows_and_bridge_read_only(self):
+    def test_browser_debug_inspects_browser_windows_without_extension(self):
         view = SimpleNamespace(
             app="python.exe", title="JERVIS", pid=99, source="self",
             degraded=False, scan_ms=1.0, window_rect=(0, 0, 800, 600),
@@ -87,13 +86,12 @@ class DiagnosticsTests(unittest.TestCase):
                           return_value=["chrome: 2 process(es)"]), \
              patch.object(diagnostics, "_browser_window_report",
                           return_value=["Chrome window inspected without focus change"]), \
-             patch.object(diagnostics, "_browser_bridge_report",
-                          return_value=["Chrome bridge: connected"]) as bridge:
+             patch.object(diagnostics, "_browser_bridge_report") as bridge:
             result = diagnostics._diagnostics_unchecked({"mode": "browser_debug"})
-        bridge.assert_called_once_with()
+        bridge.assert_not_called()
         self.assertIn("Explicit browser-debug command", result)
         self.assertIn("Chrome window inspected without focus change", result)
-        self.assertIn("Chrome bridge: connected", result)
+        self.assertIn("No browser extension or extension bridge was contacted", result)
         self.assertIn("no clicks, typing, navigation", result)
 
     def test_missing_extension_is_optional_and_native_diagnostics_continue(self):
