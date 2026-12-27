@@ -222,8 +222,7 @@ class ActionSafetyTests(unittest.TestCase):
 
     def test_screen_type_refuses_clear_first_on_rich_text_document(self):
         from core import screenact
-        editor = element(0, "Document", role=screenview.ROLE_TEXT)
-        editor.focused = True
+        editor = element(0, "Document", role=screenview.ROLE_TEXT, focused=True)
         current = view([editor])
         with patch.object(screen_agent, "look", return_value=current), \
              patch.object(screen_agent, "find_target",
