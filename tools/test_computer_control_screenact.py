@@ -347,21 +347,50 @@ class ComputerControlScreenactTests(unittest.TestCase):
             def position(self):
                 return (500, 400)
 
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
         moves = []
         with patch.object(computer_control, "_require_pyautogui"), \
              patch.object(computer_control, "pyautogui", FakeMouse()), \
              patch.object(screenview, "virtual_rect",
                           return_value={"left": 0, "top": 0,
                                         "width": 1200, "height": 900}), \
+             patch.object(computer_control, "_guard_active_desktop",
+                          return_value=(view, "")), \
+             patch("core.screen_agent._foreground_matches", return_value=(True, "")), \
              patch.object(
                  screenact, "move_pointer",
-                 side_effect=lambda point, duration=0.24: (
-                     moves.append((point.x, point.y)) or ok("move")
+                 side_effect=lambda point, duration=0.24, expect_process=None: (
+                     moves.append((point.x, point.y, expect_process)) or ok("move")
                  ),
              ):
             result = computer_control._move_relative("up and down", 80)
-        self.assertEqual(moves, [(500, 320), (500, 480), (500, 400)])
+        self.assertEqual(moves, [
+            (500, 320, "chrome.exe"), (500, 480, "chrome.exe"),
+            (500, 400, "chrome.exe"),
+        ])
         self.assertIn("status=done", result)
+
+    def test_relative_mouse_movement_stops_if_focus_changes(self):
+        class FakeMouse:
+            def position(self):
+                return (500, 400)
+
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        moves = []
+        with patch.object(computer_control, "_require_pyautogui"), \
+             patch.object(computer_control, "pyautogui", FakeMouse()), \
+             patch.object(screenview, "virtual_rect",
+                          return_value={"left": 0, "top": 0,
+                                        "width": 1200, "height": 900}), \
+             patch.object(computer_control, "_guard_active_desktop",
+                          return_value=(view, "")), \
+             patch("core.screen_agent._foreground_matches",
+                   side_effect=[(True, ""), (False, "Foreground changed.")]), \
+             patch.object(screenact, "move_pointer",
+                          side_effect=lambda *a, **k: (moves.append(a[0]) or ok("move"))):
+            result = computer_control._move_relative("up_down", 80)
+        self.assertIn("Foreground changed", result)
+        self.assertEqual(len(moves), 1)
 
     def test_diagnose_routes_to_deep_screen_diagnostics(self):
         with patch("actions.diagnostics.diagnostics",
