@@ -809,8 +809,29 @@ def save_plugin_connection_state(namespace: str, ok: bool, message: str) -> None
     states = data.get("plugin_connection_state")
     if not isinstance(states, dict):
         states = {}
+    # Store only a coarse failure category, never the connector's raw error:
+    # OAuth/API errors can contain account identifiers or credential fragments.
+    message_text = str(message or "").casefold()
+    if ok:
+        status = "connected"
+    elif any(term in message_text for term in (
+        "expired", "invalid token", "rejected", "unauthorized", "unauthorised",
+        "sign-in has expired", "reconnect",
+    )):
+        status = "reauth_required"
+    elif any(term in message_text for term in (
+        "forbidden", "permission", "access denied", "denied access", "insufficient scope",
+    )):
+        status = "permission_denied"
+    elif any(term in message_text for term in (
+        "timeout", "timed out", "connection error", "network", "unreachable",
+        "temporarily unavailable",
+    )):
+        status = "service_unavailable"
+    else:
+        status = "failed"
     states[str(namespace)] = {
-        "status": "connected" if ok else "failed",
+        "status": status,
         "message": ("Connection test passed." if ok else "The last connection test failed. Open Plugin Settings for details."),
         "checked_at": time.time(),
     }
