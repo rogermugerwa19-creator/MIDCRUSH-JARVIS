@@ -42,7 +42,7 @@ PLUGIN = {
                 "enum": [
                     "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
                     "drive_search", "sheets_read", "sheets_write", "youtube_channel", "youtube_latest_uploads",
-                    "tasks_list", "tasks_create", "tasks_complete", "calendar_create",
+                    "tasks_list", "tasks_create", "tasks_complete", "calendar_create", "calendar_delete",
                 ],
                 "description": "Google Workspace operation to perform.",
             },
@@ -56,6 +56,7 @@ PLUGIN = {
             "event_start": {"type": "STRING", "description": "RFC3339 event start datetime including timezone offset."},
             "event_end": {"type": "STRING", "description": "RFC3339 event end datetime including timezone offset."},
             "event_description": {"type": "STRING", "description": "Optional event description."},
+            "event_id": {"type": "STRING", "description": "Google Calendar event ID to delete after confirmation."},
             "task_id": {"type": "STRING", "description": "Google Tasks task ID to complete."},
             "task_title": {"type": "STRING", "description": "Title of a task to create."},
             "task_notes": {"type": "STRING", "description": "Optional notes for a task."},
@@ -587,6 +588,38 @@ def _calendar_create(parameters: dict) -> str:
         run=_perform,
     )
 
+def _calendar_delete(parameters: dict) -> str:
+    from core import confirm
+
+    event_id = str(parameters.get("event_id") or "").strip()
+    if not event_id or len(event_id) > 512:
+        return "A valid Google Calendar event_id is required. List upcoming events first to obtain its ID."
+    pending = confirm.pending_title()
+    if pending:
+        return f"Another action is already awaiting confirmation ({pending}). Finish or cancel it first."
+    event = _service("calendar").events().get(
+        calendarId="primary", eventId=event_id
+    ).execute()
+    title = str(event.get("summary") or "(untitled event)")
+    start = event.get("start", {}).get("dateTime") or event.get("start", {}).get("date", "")
+    end = event.get("end", {}).get("dateTime") or event.get("end", {}).get("date", "")
+
+    def _perform():
+        _service("calendar").events().delete(
+            calendarId="primary", eventId=event_id
+        ).execute()
+        return f"Deleted Google Calendar event '{title}' (ID: {event_id})."
+
+    return confirm.request(
+        key="google-calendar-delete", title="Delete Google Calendar event",
+        detail=(
+            f"Event: {title}\nStart: {start}\nEnd: {end}\nEvent ID: {event_id}\n\n"
+            "Press CONFIRM to delete this event, or CANCEL."
+        ),
+        run=_perform,
+    )
+
+
 def run(parameters: dict, player=None, session_memory=None) -> str:
     operation = str(parameters.get("operation") or "").strip()
     try:
@@ -600,6 +633,8 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             return _calendar_upcoming()
         if operation == "calendar_create":
             return _calendar_create(parameters)
+        if operation == "calendar_delete":
+            return _calendar_delete(parameters)
         if operation == "drive_search":
             return _drive_search(str(parameters.get("query") or ""))
         if operation == "sheets_read":
