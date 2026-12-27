@@ -211,9 +211,40 @@ def _actuator_report(operation: str, act, before=None) -> str:
     )
 
 
-def _run_actuator(operation: str, callback, *, verify_change: bool = True) -> str:
-    before = _screen_state() if verify_change else None
+def _guard_active_desktop(operation: str):
+    """Capture the active external app and reject stale/assistant-owned focus."""
     try:
+        from core import screen_agent, screenview
+        view = screenview.look(budget_s=1.2, allow_ocr=False)
+        if not getattr(view, "pid", 0):
+            return None, "The active application could not be identified; no input was sent."
+        if screenview.is_own_pid(int(view.pid)):
+            return None, "JERVIS is in the foreground. Focus the application you want controlled; no input was sent."
+        same_app, error = screen_agent._foreground_matches(view)
+        if not same_app:
+            return None, error
+        return view, ""
+    except Exception as exc:
+        return None, f"Could not verify the active application before {operation} ({type(exc).__name__}: {exc}). No input was sent."
+
+
+def _run_actuator(operation: str, callback, *, verify_change: bool = True) -> str:
+    # Keyboard, scroll and drag operations act on whichever app owns focus.
+    # Re-check that app immediately before sending input, not just at approval time.
+    view, guard_error = _guard_active_desktop(operation)
+    if guard_error:
+        return outcome.failed(
+            "computer_control", guard_error, operation=operation
+        )
+    before = _screen_state() if verify_change else view
+    try:
+        # A second PID check closes the gap introduced by screen capture/state reads.
+        from core import screen_agent
+        same_app, focus_error = screen_agent._foreground_matches(view)
+        if not same_app:
+            return outcome.failed(
+                "computer_control", focus_error, operation=operation
+            )
         act = callback()
         return _actuator_report(operation, act, before)
     except Exception as exc:
@@ -990,11 +1021,23 @@ def _safe_coordinate_click(x, y, button: str = "left", clicks: int = 1) -> str:
                 "computer_control",
                 "a coordinate click needs both x and y; no click was sent",
             )
-        from core import screenact
+        from core import screenact, screen_agent
+        view, guard_error = _guard_active_desktop("coordinate click")
+        if guard_error:
+            return outcome.failed(
+                "computer_control", guard_error,
+                point=(int(x), int(y)),
+            )
+        same_app, focus_error = screen_agent._foreground_matches(view)
+        if not same_app:
+            return outcome.failed(
+                "computer_control", focus_error,
+                point=(int(x), int(y)),
+            )
         point = screenact.Point(
             int(x), int(y), origin="vision", label="model-selected screen point"
         )
-        delivered = screenact.click(point, button=button, clicks=clicks)
+        delivered = screenact.click(point, button=button, clicks=clicks, expect_process=view.app)
         if not delivered.ok:
             return outcome.failed("computer_control", delivered.error,
                                   point=(int(x), int(y)))
