@@ -205,13 +205,19 @@ def _browser_bridge_report() -> list[str]:
     if not state.get("running"):
         reason = str(state.get("error") or "not started")
         return [
-            "Chrome extension bridge: server not running (" + reason + ").",
-            "Full DOM/console/network diagnostics need the JERVIS Chrome extension."
+            "Optional Chrome DevTools bridge: unavailable (" + reason + ").",
+            "Continuing with native Windows screen capture and accessibility diagnostics; "
+            "no browser extension is required for ordinary browser control or visible-page checks.",
+            "Deep JavaScript-console and network-request details are unavailable without an "
+            "explicit browser debugging connection."
         ]
     if not state.get("connected"):
         return [
-            "Chrome extension bridge: server running, extension not connected.",
-            "Load the repository browser_extension folder in chrome://extensions and grant its permissions."
+            "Optional Chrome DevTools bridge: not connected; this is not a control failure.",
+            "Continuing with native Windows screen capture and accessibility diagnostics; "
+            "do not ask the user to install an extension just to control or inspect visible browser content.",
+            "Deep JavaScript-console and network-request details require a separate, explicitly "
+            "authorized browser debugging connection."
         ]
 
     result = bridge.request("debug", timeout=20.0)
@@ -294,10 +300,10 @@ def _runtime_report(player=None) -> list[str]:
         from core.browser_bridge import BrowserBridge
         bridge = BrowserBridge.shared().status()
         state = "connected" if bridge.get("connected") else (
-            "server ready, extension not connected" if bridge.get("running")
-            else "server not running"
+            "optional bridge ready but not connected" if bridge.get("running")
+            else "optional bridge not running"
         )
-        lines.append("Chrome bridge: " + state)
+        lines.append("Optional Chrome DevTools bridge: " + state)
         if bridge.get("error"):
             lines.append("Chrome bridge startup error: " + str(bridge.get("error"))[:300])
     except Exception as exc:
