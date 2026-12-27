@@ -1,0 +1,117 @@
+"""Live Chrome bridge routing and inspect/act/verify regression tests."""
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from actions import browser_control
+
+
+class BrowserBridgeControlTests(unittest.TestCase):
+    def _bridge(self, responses):
+        bridge = Mock()
+        bridge.status.return_value = {"running": True, "connected": True}
+        bridge.request.side_effect = responses
+        return bridge
+
+    def _page(self, title="Search", url="https://example.com/"):
+        return {
+            "ok": True, "title": title, "url": url, "page_text": "Example page",
+            "scroll": {"x": 0, "y": 0}, "controls": [], "alerts": [],
+        }
+
+    def test_chrome_click_inspects_before_and_after_and_does_not_double_click(self):
+        bridge = self._bridge([
+            self._page(),
+            {"ok": True, "clicked": "Search"},
+            self._page(title="Search results", url="https://example.com/results"),
+        ])
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=bridge), \
+             patch.object(browser_control, "_detect_foreground_browser", return_value="chrome"), \
+             patch.object(browser_control.time, "sleep"):
+            result = browser_control._browser_bridge_action(
+                "smart_click", {"description": "Search"}, player=None
+            )
+
+        self.assertIn("status=done", result)
+        self.assertEqual(
+            [call.args[0] for call in bridge.request.call_args_list],
+            ["inspect", "click", "inspect"],
+        )
+        self.assertEqual(bridge.request.call_count, 3)
+
+    def test_submit_control_prompts_then_retries_only_after_confirmation(self):
+        bridge = self._bridge([
+            self._page(),
+            {"ok": False, "needs_confirmation": True, "error": "POST form"},
+            {"ok": True, "clicked": "Continue"},
+            self._page(title="Next page", url="https://example.com/next"),
+        ])
+        def approve(**kwargs):
+            return kwargs["run"]()
+
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=bridge), \
+             patch.object(browser_control, "_detect_foreground_browser", return_value="chrome"), \
+             patch.object(browser_control, "_request_browser_confirmation", side_effect=approve) as gate, \
+             patch.object(browser_control.time, "sleep"):
+            result = browser_control._browser_bridge_action(
+                "smart_click", {"description": "Continue"}, player=None
+            )
+
+        self.assertIn("status=done", result)
+        gate.assert_called_once()
+        click_calls = [
+            call for call in bridge.request.call_args_list if call.args[0] == "click"
+        ]
+        self.assertEqual(len(click_calls), 2)
+        self.assertNotIn("confirmed", click_calls[0].args[1])
+        self.assertTrue(click_calls[1].args[1]["confirmed"])
+
+    def test_text_input_requires_verified_field_readback(self):
+        bridge = self._bridge([
+            self._page(),
+            {"ok": True, "verified": True, "field": "Search", "chars": 6},
+            self._page(),
+        ])
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=bridge), \
+             patch.object(browser_control, "_detect_foreground_browser", return_value="chrome"), \
+             patch.object(browser_control.time, "sleep"):
+            result = browser_control._browser_bridge_action(
+                "smart_type",
+                {"description": "Search", "text": "movies", "clear_first": True},
+                player=None,
+            )
+
+        self.assertIn("status=done", result)
+        self.assertEqual(bridge.request.call_args_list[1].args[0], "type")
+        self.assertTrue(bridge.request.call_args_list[1].args[1]["clear_first"])
+
+    def test_bridge_disconnected_uses_existing_native_fallback(self):
+        bridge = Mock()
+        bridge.status.return_value = {"running": True, "connected": False}
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=bridge), \
+             patch.object(browser_control, "_detect_foreground_browser", return_value="chrome"), \
+             patch.object(browser_control.time, "sleep"):
+            result = browser_control._browser_bridge_action(
+                "smart_click", {"description": "Search"}, player=None
+            )
+        self.assertIsNone(result)
+        bridge.request.assert_not_called()
+
+    def test_non_chrome_browser_keeps_native_controller(self):
+        with patch.object(browser_control, "_detect_foreground_browser", return_value="firefox"), \
+             patch("core.browser_bridge.BrowserBridge.shared") as shared:
+            result = browser_control._browser_bridge_action(
+                "smart_click", {"description": "Search"}, player=None
+            )
+        self.assertIsNone(result)
+        shared.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
