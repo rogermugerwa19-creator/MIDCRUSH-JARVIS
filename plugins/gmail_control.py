@@ -77,7 +77,10 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
             )
 
         if action == "search":
-            return google._gmail_search(params.get("query", ""))
+            return google._gmail_search(
+                params.get("query", ""),
+                max_results=params.get("max_results", 8),
+            )
 
         if action == "draft":
             return google._gmail_draft(params)
