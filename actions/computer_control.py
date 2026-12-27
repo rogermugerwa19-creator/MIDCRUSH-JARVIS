@@ -294,8 +294,8 @@ def _verify_typed_text(operation: str, text: str, *, clear_first: bool = False) 
 
     The actuator's success means Windows accepted input events, not that the
     intended control contains the text. Read-back is attempted once. If the
-    field cannot be read, preserve the honest unverified result from the
-    existing screen-state check rather than guessing or retrying.
+    field cannot be read, preserve an explicitly unverified result rather than
+    guessing from unrelated screen changes or retrying.
     """
     from core import screenact
 
