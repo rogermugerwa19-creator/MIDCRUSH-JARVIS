@@ -549,18 +549,44 @@ def _window_title_matches(actual: str, requested: str) -> bool:
     return bool(actual and requested and requested.strip().casefold() in actual.strip().casefold())
 
 
-def _focus_window(title: str) -> str:
-    """Focus an existing Windows window through Win32 APIs, not PowerShell.
+def _focus_window(title: str = "", app_name: str = "") -> str:
+    """Focus an app by identity; use a title only when one was explicitly supplied.
 
-    Windows may refuse foreground activation when another process owns the
-    foreground lock. Report that failure rather than claiming success.
+    A user should not need to know a changing browser-tab/window title to
+    foreground a known application such as Chrome. The app-identity path
+    enumerates its real windows and verifies which one became foreground.
     """
     os_name = _get_os()
+    title = str(title or "").strip()
+    app_name = str(app_name or "").strip()
 
     if os_name == "windows":
-        if not title or not title.strip():
-            return outcome.failed("computer_control", "a window title is required",
-                                  operation="focus_window")
+        if app_name:
+            try:
+                from core import screenact
+                focused = screenact.focus_app(app_name)
+                if not focused.ok:
+                    return outcome.failed(
+                        "computer_control", focused.error or f"Could not focus {app_name!r}.",
+                        operation="focus_window", target=app_name,
+                    )
+                return outcome.done(
+                    "computer_control", operation="focus_window", target=app_name,
+                    detail=focused.detail or f"Focused and verified {app_name}.",
+                    verification="application identity and foreground read-back",
+                )
+            except Exception as exc:
+                return outcome.failed(
+                    "computer_control",
+                    f"Application focus failed: {type(exc).__name__}: {exc}",
+                    operation="focus_window", target=app_name,
+                )
+        if not title:
+            return outcome.failed(
+                "computer_control",
+                "focus_window needs an app_name (such as Chrome) or an explicit window title.",
+                operation="focus_window",
+            )
         try:
             import ctypes
             from ctypes import wintypes
@@ -1511,7 +1537,7 @@ def _computer_control_impl(
             return _clear_field()
 
         if action == "focus_window":
-            return _focus_window(params.get("title", ""))
+            return _focus_window(\n                params.get("title", ""),\n                params.get("app_name", "") or params.get("target_app", ""),\n            )
 
         if action in ("close_app", "close_application", "quit_app"):
             app_name = params.get("app_name") or params.get("text") or ""
@@ -1625,7 +1651,7 @@ TOOL = {
             "app_name": {
                 "type": "STRING",
                 "description": (
-                    "For close_app: the application to close, named as the "
+                    "For close_app, or for focus_window to focus an existing application by name (e.g. Chrome): the application to target, named as the "
                     "user said it. Any application running on the machine "
                     "works - there is no fixed list. Never leave this empty."
                 )
@@ -1692,7 +1718,7 @@ TOOL = {
             },
             "title": {
                 "type": "STRING",
-                "description": "Window title for focus_window"
+                "description": "Optional exact window title for focus_window; not required when app_name or target_app identifies the application."
             },
             "description": {
                 "type": "STRING",
