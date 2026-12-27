@@ -1580,20 +1580,22 @@ def _wanted(name: str, process: str, title: str) -> bool:
 
 
 def _came_forward(name: str) -> bool:
-    """Is a window answering to this name now the front one?
+    """Verify the ACTUAL OS foreground window, not the filtered window stack.
 
-    Asked of the window stack rather than of the call that raised it. The call
-    is not evidence: on Windows SetForegroundWindow returns success for a
-    window the desktop is not showing, which is how "focus" reported done six
-    times in a row while nothing moved.
+    front_windows() deliberately excludes JERVIS and its helper processes.
+    Its first item is therefore only the top EXTERNAL window. When JERVIS owns
+    the foreground, Chrome can be first in that filtered list even though it
+    is still behind JERVIS. Treating that as proof of focus caused focus_app()
+    to return success without handing the desktop to Chrome.
     """
     try:
         from core import screenview
-        for pid, process, title in screenview.front_windows(1):
-            return _wanted(name, process, title)
+        process, title, pid, _handle = screenview._foreground()
+        if not pid or screenview.is_own_pid(int(pid)):
+            return False
+        return _wanted(name, process, title)
     except Exception:
-        pass
-    return False
+        return False
 
 
 def _name_words(text: str) -> list[str]:
