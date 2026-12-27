@@ -136,6 +136,46 @@ class NativeAppDebugTests(unittest.TestCase):
         self.assertTrue(any("App window (NOTEPAD.EXE" in row for row in rows))
         self.assertFalse(any("Helper Notes" in row for row in rows))
 
+    def test_screen_diagnostics_requires_exact_executable_not_window_title(self):
+        from actions import diagnostics
+        from core import screenview
+        view = SimpleNamespace(
+            app="notepad.exe", title="Untitled - Notepad", pid=902,
+            source="uia", degraded=False, scan_ms=4, window_rect=None,
+            bounds=None, reason="", elements=[]
+        )
+        windows = [
+            (901, "notepad-helper.exe", "Helper - Notepad"),
+            (902, "NOTEPAD.EXE", "Untitled - Notepad"),
+        ]
+        with patch("core.screenview._OS", "windows"), patch.object(
+            screenview, "front_windows", return_value=windows
+        ), patch.object(screenview, "look", return_value=view) as inspect:
+            rows, selected = diagnostics._screen_diagnostics(
+                target_app=r"C:\\Windows\\System32\\notepad.exe"
+            )
+        self.assertIs(selected, view)
+        inspect.assert_called_once()
+        self.assertEqual(inspect.call_args.kwargs["target_pid"], 902)
+        self.assertTrue(any("Inspected app: notepad.exe" in row for row in rows))
+
+    def test_screen_diagnostics_refuses_title_only_match(self):
+        from actions import diagnostics
+        from core import screenview
+        windows = [
+            (901, "notepad-helper.exe", "Helper - Notepad"),
+            (903, "notes.exe", "Notepad - project notes"),
+        ]
+        with patch("core.screenview._OS", "windows"), patch.object(
+            screenview, "front_windows", return_value=windows
+        ), patch.object(screenview, "look") as inspect:
+            rows, selected = diagnostics._screen_diagnostics(
+                target_app="notepad.exe"
+            )
+        self.assertIsNone(selected)
+        inspect.assert_not_called()
+        self.assertTrue(any("no visible window for the approved executable" in row for row in rows))
+
     def test_app_window_inspection_fails_closed_without_approved_identity(self):
         from actions import diagnostics
         with patch("core.screenview.front_windows") as windows, patch(
