@@ -44,7 +44,7 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("Inspected app: chrome.exe", result)
 
 
-    def test_browser_mode_checks_extension_even_when_another_app_is_foreground(self):
+    def test_browser_debug_checks_extension_even_when_jervis_is_foreground(self):
         view = SimpleNamespace(
             app="python.exe", title="JERVIS", pid=99, source="uia",
             degraded=False, scan_ms=10.0, window_rect=(0, 0, 800, 600),
