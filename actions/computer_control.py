@@ -214,7 +214,11 @@ def _actuator_report(operation: str, act, before=None) -> str:
 def _guard_active_desktop(operation: str):
     """Capture the active external app and reject stale/assistant-owned focus."""
     try:
-        from core import screen_agent, screenview
+        from core import screen_agent, screenact, screenview
+        # Voice commands often arrive while the JARVIS HUD owns focus. Hand
+        # focus back to the last external app using the existing safe helper.
+        if not screenact.ensure_external_focus():
+            return None, "JERVIS could not return focus to the previous application; no input was sent."
         view = screenview.look(budget_s=1.2, allow_ocr=False)
         if not getattr(view, "pid", 0):
             return None, "The active application could not be identified; no input was sent."
