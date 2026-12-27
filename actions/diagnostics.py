@@ -50,6 +50,19 @@ _ERROR_MARKERS = (
     "502 bad gateway",
     "503 service unavailable",
     "404 not found",
+    "application has stopped working",
+    "is not responding",
+    "not responding",
+    "fatal error",
+    "unhandled exception",
+    "unexpected error",
+    "failed to load",
+    "cannot open",
+    "could not open",
+    "access is denied",
+    "out of memory",
+    "the application was unable to start",
+    "side-by-side configuration is incorrect",
 )
 
 
@@ -454,6 +467,102 @@ def _browser_window_report(
         return ["Browser window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
 
 
+def _application_window_report(
+    current_view=None, max_windows: int = 6, allowed_process: str = ""
+) -> list[str]:
+    """Inspect visible desktop-app windows through native UI Automation only."""
+    try:
+        from core import screenview
+        if getattr(screenview, "_OS", "") != "windows":
+            return [
+                "Background application-window inspection is currently Windows-only.",
+                "Foreground accessibility and screen diagnostics remain available on this platform.",
+            ]
+        approved = str(allowed_process or "").strip().casefold()
+        approved_name = Path(approved).name if approved else ""
+        candidates = []
+        for pid, process, title in screenview.front_windows(100):
+            process_name = str(process or "").strip()
+            if not process_name or screenview.is_own_pid(int(pid or 0)):
+                continue
+            if approved_name and (
+                process_name.casefold() != approved_name
+                and approved_name not in process_name.casefold()
+                and process_name.casefold() not in approved_name
+            ):
+                continue
+            candidates.append((int(pid), process_name, str(title or "")))
+        if not candidates:
+            return [
+                "Application windows: no visible window was found for the approved app.",
+                "No other application's content was inspected and no focus was changed.",
+            ]
+        lines = [
+            "Native app inspection: visible windows are queried through Windows UI Automation without activating them."
+        ]
+        for pid, process, title in candidates[:max(1, min(int(max_windows), 8))]:
+            try:
+                if (
+                    current_view is not None
+                    and int(getattr(current_view, "pid", 0) or 0) == pid
+                    and str(getattr(current_view, "title", "") or "") == title
+                ):
+                    view = current_view
+                else:
+                    view = screenview.look(
+                        budget_s=2.2, allow_ocr=False,
+                        target_pid=pid, target_title=title,
+                    )
+                elements = [
+                    el for el in (getattr(view, "elements", []) or [])
+                    if not getattr(el, "protected", False)
+                ]
+                roles = Counter(str(getattr(el, "role", "unknown")) for el in elements)
+                actionable = [
+                    el for el in elements
+                    if getattr(el, "enabled", False)
+                    and getattr(el, "interactable", False)
+                ]
+                focused = [el for el in elements if getattr(el, "focused", False)]
+                visible_text = []
+                for el in elements:
+                    value = str(
+                        getattr(el, "name", "") or getattr(el, "value", "") or ""
+                    ).strip()
+                    if value and value not in visible_text:
+                        visible_text.append(value[:160])
+                joined = " | ".join(visible_text).casefold()
+                markers = [m for m in _ERROR_MARKERS if m in joined]
+                lines.append(
+                    f"App window ({process}, pid={pid}): title={title[:140]!r}; "
+                    f"backend={getattr(view, 'source', 'none')}; "
+                    f"degraded={bool(getattr(view, 'degraded', True))}; "
+                    f"controls={len(elements)}; actionable={len(actionable)}; "
+                    f"focused={len(focused)}; roles={dict(roles)}"
+                )
+                if markers:
+                    lines.append("  Visible application error indicators: " + ", ".join(markers[:8]))
+                if visible_text:
+                    lines.append("  Visible control/text sample: " + " | ".join(visible_text[:10]))
+                if not elements and getattr(view, "reason", ""):
+                    lines.append("  Inspection limitation: " + str(view.reason)[:240])
+                if focused:
+                    labels = [
+                        str(getattr(el, "name", "") or getattr(el, "value", "") or el.role)[:70]
+                        for el in focused[:4]
+                    ]
+                    lines.append("  Focused controls: " + ", ".join(labels))
+            except Exception as exc:
+                lines.append(
+                    f"App window ({process}, pid={pid}) inspection failed: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+        return lines
+    except Exception as exc:
+        return ["Native application-window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
+
+
+
 def _windows_privilege_report() -> list[str]:
     """Report current token elevation; do not elevate the whole assistant."""
     if platform.system() != "Windows":
@@ -566,7 +675,7 @@ def _diagnostics_unchecked(
     """Build a report after the relevant desktop app has been approved."""
     params = parameters or {}
     mode = str(params.get("mode", "full") or "full").strip().lower()
-    if mode not in {"full", "screen", "browser", "browser_debug", "dependencies", "runtime"}:
+    if mode not in {"full", "screen", "browser", "browser_debug", "app_debug", "dependencies", "runtime"}:
         return outcome.failed(
             "diagnostics",
             "mode must be full, screen, browser, browser_debug, dependencies or runtime",
@@ -579,7 +688,7 @@ def _diagnostics_unchecked(
         if mode in {"full", "dependencies"}:
             lines.append("Dependency health:")
             lines.extend(_dependencies())
-        if mode in {"full", "screen", "browser", "browser_debug"}:
+        if mode in {"full", "screen", "browser", "browser_debug", "app_debug"}:
             screen_lines, view = _screen_diagnostics(
                 max_controls=max(8, min(int(params.get("max_controls", 24)), 60)),
                 target_app=approved_app,
@@ -601,6 +710,17 @@ def _diagnostics_unchecked(
                     "Browser diagnosis is native-only: Windows process inventory, "
                     "visible-window inspection and UI Automation. No browser extension "
                     "or extension bridge was contacted."
+                )
+            elif mode == "app_debug":
+                lines.append(
+                    "Explicit app-debug command: read-only native inspection; no clicks, typing, app restarts or settings changes were performed."
+                )
+                lines.extend(_application_window_report(
+                    current_view=view, allowed_process=approved_app
+                ))
+                lines.append(
+                    "App diagnosis uses native Windows process/window inspection and UI Automation. "
+                    "No browser extension or extension bridge was contacted."
                 )
             elif (mode == "full" and view is not None and _is_browser_view(view)):
                 lines.append(
@@ -670,12 +790,12 @@ def diagnostics(
 TOOL = {
     "name": "diagnostics",
     "description": (
-        "Read-only deep diagnostics for JERVIS, Windows apps and browser surfaces without relying on browser extensions. "
+        "Read-only deep diagnostics for JERVIS, any visible Windows desktop app, and browser surfaces without relying on browser extensions. "
         "Modes full, screen and browser request on-screen approval before reading the selected app's content; browser_debug is the user-invoked read-only browser inspection command and does not ask again; "
-        "dependencies and runtime inspect system metadata only. "
+        "app_debug inspects the approved desktop app and its visible windows through native Windows UI Automation; dependencies and runtime inspect system metadata only. "
         "Use mode='full' after an unexpected failure; mode='browser' to inventory "
         "running browsers and inspect visible browser windows without changing focus; "
-        "mode='screen' for focus, UI Automation and desktop input problems; "
+        "mode='screen' for focus, UI Automation and desktop input problems; mode='app_debug' for read-only app/window/control/error diagnosis; "
         "mode='dependencies' for missing packages; mode='runtime' for registered "
         "tools, Windows elevation state and system resources. Reports evidence and likely fault "
         "areas. It never clicks, types, restarts, changes settings or reads protected fields."
@@ -686,7 +806,7 @@ TOOL = {
         "properties": {
             "mode": {
                 "type": "STRING",
-                "description": "full | browser | browser_debug | screen | dependencies | runtime (default full)"
+                "description": "full | browser | browser_debug | app_debug | screen | dependencies | runtime (default full)"
             },
             "max_controls": {
                 "type": "INTEGER",
@@ -694,7 +814,7 @@ TOOL = {
             },
             "target_app": {
                 "type": "STRING",
-                "description": "Optional application name. Screen and browser content is inspected only after this app's on-screen permission is approved."
+                "description": "Optional application name. App content is inspected only after this app's on-screen permission is approved."
             },
         },
         "required": [],
