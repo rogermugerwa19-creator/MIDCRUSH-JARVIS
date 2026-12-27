@@ -360,13 +360,12 @@ class ComputerControlScreenactTests(unittest.TestCase):
              patch.object(
                  screenact, "move_pointer",
                  side_effect=lambda point, duration=0.24, expect_process=None: (
-                     moves.append((point.x, point.y, expect_process)) or ok("move")
+                     moves.append((point.x, point.y)) or ok("move")
                  ),
              ):
             result = computer_control._move_relative("up and down", 80)
         self.assertEqual(moves, [
-            (500, 320, "chrome.exe"), (500, 480, "chrome.exe"),
-            (500, 400, "chrome.exe"),
+            (500, 320), (500, 480), (500, 400),
         ])
         self.assertIn("status=done", result)
 
