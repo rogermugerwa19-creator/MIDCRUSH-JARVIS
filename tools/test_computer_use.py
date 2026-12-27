@@ -110,19 +110,21 @@ class ComputerUsePermissionTests(unittest.TestCase):
                 player=None,
             )
 
-        self.assertIn("CONFIRMATION_PENDING", result)
-        self.assertEqual(gate.call_args.kwargs["action"], "screen_click")
-        self.assertEqual(gate.call_args.kwargs["target_app"], "Chrome")
-        approved_result = gate.call_args.kwargs["run"]()
-        self.assertEqual(approved_result, "clicked")
-        self.assertEqual(
-            implementation.call_args.args[0]["action"],
-            "screen_click",
-        )
-        self.assertEqual(
-            implementation.call_args.args[0]["target_app"],
-            "Chrome",
-        )
+            self.assertIn("CONFIRMATION_PENDING", result)
+            self.assertEqual(gate.call_args.kwargs["action"], "screen_click")
+            self.assertEqual(gate.call_args.kwargs["target_app"], "Chrome")
+            # Resolve while the fake implementation is still patched, just as
+            # the real confirmation worker runs after the user approves.
+            approved_result = gate.call_args.kwargs["run"]()
+            self.assertEqual(approved_result, "clicked")
+            self.assertEqual(
+                implementation.call_args.args[0]["action"],
+                "screen_click",
+            )
+            self.assertEqual(
+                implementation.call_args.args[0]["target_app"],
+                "Chrome",
+            )
 
     def test_name_approval_is_reused_when_later_detected_as_exe(self):
         captured = {}
