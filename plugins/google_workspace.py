@@ -195,10 +195,14 @@ def _service(name: str):
     return build(name, versions[name], credentials=_load_credentials(), cache_discovery=False)
 
 
-def _gmail_search(query: str) -> str:
+def _gmail_search(query: str, max_results: int = 10) -> str:
+    try:
+        max_results = max(1, min(15, int(max_results)))
+    except (TypeError, ValueError):
+        max_results = 10
     api = _service("gmail")
     result = api.users().messages().list(
-        userId="me", q=query or "in:anywhere", maxResults=10
+        userId="me", q=query or "in:anywhere", maxResults=max_results
     ).execute()
     messages = result.get("messages", [])
     if not messages:
