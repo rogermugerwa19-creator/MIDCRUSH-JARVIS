@@ -128,11 +128,27 @@ def run(parameters: dict, player=None, session_memory=None) -> str:
                 return "That reminder time has already passed on this computer."
             offset = datetime.datetime.now().astimezone().utcoffset()
             offset_minutes = int(offset.total_seconds() // 60) if offset else 0
-            data = _request("schedule", {
-                "action": "add", "reminder": reminder,
-                "at": f"{date} {clock}", "tz_offset_min": offset_minutes,
-            })
-            return str(data.get("result") or "The cloud server returned no scheduling result.")
+            from core import confirm
+            if confirm.pending_title():
+                return "Another action is awaiting confirmation. Resolve it before scheduling a phone reminder."
+
+            def schedule():
+                data = _request("schedule", {
+                    "action": "add", "reminder": reminder,
+                    "at": f"{date} {clock}", "tz_offset_min": offset_minutes,
+                })
+                return str(data.get("result") or "The cloud server returned no scheduling result.")
+
+            return confirm.request(
+                key="phone_companion_schedule_reminder",
+                title="Schedule phone reminder?",
+                detail=(
+                    f"Reminder: {reminder}\nDate: {date}\nTime: {clock} (local computer time)\n"
+                    f"UTC offset: {offset_minutes:+d} minutes\n\n"
+                    "Press CONFIRM to add this reminder to JARVIS Cloud, or CANCEL."
+                ),
+                run=schedule,
+            )
         if operation == "briefing":
             data = _request("briefing", {"action": "now"})
             return "Phone briefing requested from JARVIS Cloud." if data.get("ok") else str(data)
