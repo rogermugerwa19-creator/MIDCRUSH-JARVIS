@@ -37,9 +37,13 @@ class DiagnosticsTests(unittest.TestCase):
         )
         with patch("core.computer_use.with_app_permission",
                    side_effect=lambda **kwargs: kwargs["run"]()), \
+             patch("core.screenview.front_windows",
+                   return_value=[(1234, "chrome.exe", "Google Chrome")]), \
              patch("core.screenview.look", return_value=view), \
              patch.object(diagnostics, "_process_details", return_value=["process ok"]):
-            result = diagnostics.diagnostics({"mode": "browser"})
+            result = diagnostics.diagnostics({
+                "mode": "browser", "target_app": "chrome.exe"
+            })
         self.assertIn("Visible browser error indicators", result)
         self.assertIn("Inspected app: chrome.exe", result)
 
