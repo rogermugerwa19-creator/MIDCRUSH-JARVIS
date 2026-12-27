@@ -78,7 +78,6 @@ class RoutineEngine:
         self._lock = threading.RLock()
         self._doc = self._load()
         self._session_at: float | None = None
-        self._startup_awake = False
         self._startup_done: set[str] = set()
         self._idle_last: dict[str, float] = {}
         self._stop = threading.Event()
@@ -149,12 +148,10 @@ class RoutineEngine:
 
     def session_started(self, awake: bool) -> None:
         """The assistant connected. Only the first connect of a run counts as
-        starting: a reconnect is not a new morning. Coming up asleep (wake-word
-        mode) skips the startup routines — a briefing then would be talking in
-        its sleep."""
+        starting: a reconnect is not a new morning. The opening greeting may
+        speak in wake-word mode while command listening remains in standby."""
         if self._session_at is None:
             self._session_at = self._mono()
-            self._startup_awake = bool(awake)
         # Startup greeting is independent of wake-word command-listening state.
         # The host still checks that the session is connected and not locked.
         self._wake.set()
