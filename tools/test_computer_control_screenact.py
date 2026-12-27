@@ -33,6 +33,17 @@ class ComputerControlScreenactTests(unittest.TestCase):
     def tearDown(self):
         self._permission_bypass.stop()
 
+    def test_screen_find_reports_ambiguous_controls_instead_of_first_hit(self):
+        from core import screen_agent
+        view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
+        with patch.object(computer_control, "_screen_context",
+                          return_value=(view, screenact, screenview, "")), \
+             patch.object(screen_agent, "find_element",
+                          return_value=(None, "Several controls exactly match 'Search'.", view)):
+            result = computer_control._screen_find("Search")
+        self.assertIn("AMBIGUOUS", result)
+        self.assertIn("No control was selected", result)
+
     def test_named_screen_click_refuses_ambiguous_controls(self):
         from core import screen_agent
         view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
