@@ -2159,7 +2159,8 @@ class PluginSettingsOverlay(QWidget):
             action_button.setEnabled(True)
             sec = next((s for s in self._sections
                         if (s.get("namespace") or s.get("plugin")) == ns), None)
-            action_button.setText(str((sec or {}).get("action", {}).get("label") or "TEST"))
+            action_meta = (sec or {}).get("action") or {}
+            action_button.setText(str(action_meta.get("label") or "TEST"))
 
 
 class RemoteKeyOverlay(QWidget):
