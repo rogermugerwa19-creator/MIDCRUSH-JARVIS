@@ -2089,11 +2089,11 @@ TOOL = {
         "Controls the user's browser: open an address, search, click, type, "
         "scroll, read accessible page text, manage tabs, go back and forward. "
         "In a JERVIS-owned Playwright session it can inspect the page DOM. In "
-        "the user's existing Chromium browser profile it first inspects the live "
+        "the user's existing Chrome profile it first inspects the live "
         "page through the installed JERVIS extension, uses page-aware controls "
         "when connected, and verifies the result. If the extension is unavailable "
         "or the page is protected, it falls back to native Windows UI Automation "
-        "and real mouse/keyboard input; Firefox and Safari use that native path. "
+        "and real mouse/keyboard input; all other browsers use that native path. "
         "Never create a second browser profile. When the user says 'debug browser' "
         "or 'diagnose browser', call action='debug' (or 'diagnose'): this is an explicit, "
         "read-only inspection command that checks visible browser windows, accessibility, "
@@ -2142,7 +2142,7 @@ TOOL = {
         "that the page is up. 'failed' means nothing happened."
     ),
     "brief": (
-        "Controls the user's existing browser profile; inspects the active Chromium page before actions, verifies results afterward, and falls back to native desktop control when needed."
+        "Controls the user's existing browser profile; inspects the active Chrome page before actions, verifies results afterward, and falls back to native desktop control when needed."
     ),
     "parameters": {
         "type": "OBJECT",
