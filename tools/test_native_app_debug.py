@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import sys
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest.mock import patch
