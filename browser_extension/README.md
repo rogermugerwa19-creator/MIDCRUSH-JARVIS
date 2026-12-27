@@ -1,21 +1,22 @@
 # JERVIS Browser Bridge
 
-The JERVIS Manifest V3 extension connects JERVIS to the user's existing
-Chromium browser profile and active tabs (Chrome, Edge, Brave, Opera and Vivaldi). When connected, JERVIS automatically inspects the
+The JERVIS Manifest V3 extension connects JERVIS to the user's existing Chrome
+profile and active tabs. When connected, JERVIS automatically inspects the
 current page before a browser action, uses page-aware controls for supported
 operations, and inspects the page again to verify the result. If the extension
 is unavailable or the page is a protected Chrome-internal surface, JERVIS
 falls back to its native Windows screen, mouse, keyboard and accessibility
 controller. It does not create a second browser profile.
 
-The same extension can be loaded in Chrome, Edge, Brave, Opera and Vivaldi.
-Firefox and Safari continue through the native desktop controller because
-this extension relies on Chromium extension APIs.
+This pinned bridge is for Chrome only. Edge, Firefox, Brave, Opera, Vivaldi
+and Safari continue through the native desktop controller. The bridge is
+intentionally bound to Chrome so commands cannot be consumed by a different
+browser's extension instance.
 
 ## Install or refresh the extension
 
 1. Start JERVIS so its local bridge server can start.
-2. Open the browser's extensions page (for Chrome, `chrome://extensions`; for Edge, `edge://extensions`).
+2. Open `chrome://extensions` in Chrome.
 3. Enable **Developer mode**.
 4. Choose **Load unpacked** and select this repository's
    `browser_extension` folder.
@@ -23,8 +24,8 @@ this extension relies on Chromium extension APIs.
 6. Keep the extension enabled. Its popup shows whether it is connected.
 
 If an older JERVIS browser extension is already installed, load this current
-repository folder in each Chromium browser you want JERVIS to control and
-verify that the JERVIS Browser Bridge popup reports connected. The extension does not install itself or change Chrome permissions
+repository folder in Chrome and verify that the JERVIS Browser Bridge popup
+reports connected. The extension does not install itself or change Chrome permissions
 without the user's action.
 
 ## Browser actions
@@ -56,7 +57,7 @@ credential fields.
 - The token is never committed to GitHub.
 - Chrome internal pages, the Chrome Web Store and browser permission pages are
   protected and cannot be scripted by this extension.
-- Deep DevTools capture uses the Chromium browser's debugger permission. It is only used for
+- Deep DevTools capture uses Chrome's debugger permission. It is only used for
   explicit browser diagnostics, not for every ordinary click or typing action.
 - If the extension is disconnected, JERVIS falls back to visible native desktop
   control; it must not claim that page-level inspection or verification ran.
