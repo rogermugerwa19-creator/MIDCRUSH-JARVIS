@@ -20,7 +20,7 @@ _LOCK = threading.RLock()
 # These actions inspect or operate the user's desktop. Pure data helpers and
 # system-only diagnostics are intentionally outside this permission boundary.
 DESKTOP_ACTIONS = frozenset({
-    "screen_read", "screen_find", "screen_click", "screenshot",
+    "screen_read", "screen_find", "screen_click", "screenshot", "diagnose",
     "click", "mouse_click", "double_click", "right_click",
     "type", "smart_type", "hotkey", "press", "scroll",
     "move", "mouse_move", "drag", "mouse_drag",
