@@ -144,6 +144,37 @@ class ActionSafetyTests(unittest.TestCase):
         self.assertIn("status=ask", result)
         self.assertIn("NOTHING was done", result)
 
+    def test_click_refuses_if_foreground_changes_after_target_lookup(self):
+        from core import screenact
+        current = view([element(0, "New Post")])
+        with patch.object(
+            screen_agent, "find_target",
+            return_value=(current.elements[0], current, "accessibility", ""),
+        ), patch.object(
+            screen_agent.screenview, "_foreground",
+            return_value=("other-app.exe", "Other Window", 456, 2),
+        ), patch.object(screenact, "click") as click:
+            result = screen_agent.screen_click("New Post")
+        self.assertIn("status=failed", result)
+        self.assertIn("Focus changed", result)
+        click.assert_not_called()
+
+    def test_type_refuses_if_foreground_changes_after_target_lookup(self):
+        from core import screenact
+        field = element(0, "Search", role=screenview.ROLE_EDIT)
+        current = view([field])
+        with patch.object(
+            screen_agent, "find_target",
+            return_value=(field, current, "accessibility", ""),
+        ), patch.object(
+            screen_agent.screenview, "_foreground",
+            return_value=("other-app.exe", "Other Window", 456, 2),
+        ), patch.object(screenact, "type_text") as type_text:
+            result = screen_agent.screen_type("Search", "test query")
+        self.assertIn("status=failed", result)
+        self.assertIn("Focus changed", result)
+        type_text.assert_not_called()
+
     def test_screen_type_never_uses_vision_fallback(self):
         current = view([])
         with patch.object(
