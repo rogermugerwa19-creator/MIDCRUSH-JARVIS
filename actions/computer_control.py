@@ -41,6 +41,111 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+
+# ── Continuous local screen awareness ───────────────────────────────────────
+# This observer keeps a short-lived, in-memory accessibility snapshot so JERVIS
+# can inspect the latest desktop state between commands. It does not upload
+# screenshots or screen text to a service, save them to disk, or perform input.
+_SCREEN_WATCH_LOCK = threading.RLock()
+_SCREEN_WATCH_STOP = threading.Event()
+_SCREEN_WATCH_THREAD = None
+_SCREEN_WATCH_SNAPSHOT: dict = {}
+_SCREEN_WATCH_ERROR = ""
+_SCREEN_WATCH_INTERVAL = 4.0
+
+
+def _screen_watch_loop() -> None:
+    global _SCREEN_WATCH_SNAPSHOT, _SCREEN_WATCH_ERROR
+    from core import screenview
+    while not _SCREEN_WATCH_STOP.is_set():
+        try:
+            view = screenview.look(budget_s=1.2, allow_ocr=True)
+            controls = []
+            for element in list(getattr(view, "elements", []) or [])[:100]:
+                if bool(getattr(element, "protected", False)):
+                    continue
+                label = str(getattr(element, "name", "") or "").strip()
+                if not label:
+                    continue
+                controls.append({
+                    "role": str(getattr(element, "role", "") or "")[:32],
+                    "name": label[:160],
+                    "enabled": bool(getattr(element, "enabled", False)),
+                })
+            snapshot = {
+                "captured_at": time.time(),
+                "app": str(getattr(view, "app", "") or "")[:120],
+                "title": str(getattr(view, "title", "") or "")[:240],
+                "pid": int(getattr(view, "pid", 0) or 0),
+                "source": str(getattr(view, "source", "") or "")[:40],
+                "degraded": bool(getattr(view, "degraded", False)),
+                "controls": controls,
+            }
+            with _SCREEN_WATCH_LOCK:
+                _SCREEN_WATCH_SNAPSHOT = snapshot
+                _SCREEN_WATCH_ERROR = ""
+        except Exception as exc:
+            with _SCREEN_WATCH_LOCK:
+                _SCREEN_WATCH_ERROR = f"{type(exc).__name__}: {exc}"[:240]
+        _SCREEN_WATCH_STOP.wait(_SCREEN_WATCH_INTERVAL)
+
+
+def start_screen_watch() -> str:
+    global _SCREEN_WATCH_THREAD
+    with _SCREEN_WATCH_LOCK:
+        if _SCREEN_WATCH_THREAD is not None and _SCREEN_WATCH_THREAD.is_alive():
+            return "Continuous local screen awareness is already active."
+        _SCREEN_WATCH_STOP.clear()
+        _SCREEN_WATCH_THREAD = threading.Thread(
+            target=_screen_watch_loop, daemon=True, name="JERVIS-ScreenAwareness"
+        )
+        _SCREEN_WATCH_THREAD.start()
+    return "Continuous local screen awareness started. It observes the visible desktop locally, keeps only a short-lived in-memory snapshot, and does not upload or save screen content."
+
+
+def stop_screen_watch() -> str:
+    _SCREEN_WATCH_STOP.set()
+    return "Continuous local screen awareness stopped. No further screen snapshots will be collected."
+
+
+def screen_watch_status() -> str:
+    with _SCREEN_WATCH_LOCK:
+        active = bool(_SCREEN_WATCH_THREAD is not None and _SCREEN_WATCH_THREAD.is_alive()
+                      and not _SCREEN_WATCH_STOP.is_set())
+        snapshot = dict(_SCREEN_WATCH_SNAPSHOT)
+        error = _SCREEN_WATCH_ERROR
+    if not active:
+        return "Continuous local screen awareness is stopped."
+    if not snapshot:
+        return "Continuous local screen awareness is starting; no screen snapshot is ready yet."
+    age = max(0.0, time.time() - float(snapshot.get("captured_at") or time.time()))
+    lines = [
+        f"Continuous local screen awareness is active; snapshot age {age:.1f}s.",
+        f"Foreground: {snapshot.get('app') or 'unknown'} — {snapshot.get('title') or 'untitled'} (pid {snapshot.get('pid') or 0}).",
+        f"Reader: {snapshot.get('source') or 'unknown'}; degraded={bool(snapshot.get('degraded'))}.",
+    ]
+    for item in snapshot.get("controls", [])[:45]:
+        lines.append(f"- {item.get('role') or 'text'}: {item.get('name') or ''}")
+    if error:
+        lines.append("Latest observation warning: " + error)
+    lines.append("This is a local observation only; no screenshot or screen text was uploaded or saved.")
+    return "\n".join(lines)
+
+
+def _screen_watch_action(params: dict) -> str:
+    mode = str(params.get("mode") or "status").strip().lower()
+    if mode in {"start", "on", "enable"}:
+        return start_screen_watch()
+    if mode in {"stop", "off", "disable", "pause"}:
+        return stop_screen_watch()
+    if mode in {"status", "read", "inspect"}:
+        return screen_watch_status()
+    return outcome.failed(
+        "computer_control",
+        "screen_watch mode must be start, stop, or status",
+    )
+
+
 _BASE         = _base_dir()
 _CONFIG_PATH  = _BASE / "config" / "api_keys.json"
 _MEMORY_PATH  = _BASE / "memory" / "long_term.json"
@@ -1922,6 +2027,8 @@ def computer_control(
     action = str(params.get("action", "") or "").lower().strip()
     if action == "debug_status":
         return _background_debug_status(str(params.get("job_id") or ""))
+    if action == "screen_watch":
+        return _screen_watch_action(params)
     try:
         from core import computer_use
         if action in computer_use.DESKTOP_ACTIONS:
@@ -2008,6 +2115,7 @@ TOOL = {
     "name": "computer_control",
     "description": (
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
+        "Use action='screen_watch' with mode='start', 'stop' or 'status' to maintain a continuous, local-only screen observer. It keeps a short-lived in-memory accessibility snapshot, excludes protected controls, performs no input, and does not upload or save screen content. The observer starts automatically with JERVIS; stop it immediately when the user asks. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
         "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label' (target is also accepted as an alias); the same actions also accept explicit x/y coordinates. Always pass target_app or app when the user names the application. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate. If target_app is omitted on a named screen action, the dispatcher carries the last frontmost external app identified for the permission prompt into the actual operation. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. For Chrome requests to click New tab, target the tab-strip plus button at the top of Chrome; if accessibility reports duplicate New tab labels, use the screen agent's visual disambiguation rather than asking the user to choose first or second. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
@@ -2041,7 +2149,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "debug_status (optional job_id retrieves background diagnostic results) | type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "screen_watch (mode=start|stop|status controls continuous local screen awareness; no screenshots are uploaded or saved) | debug_status (optional job_id retrieves background diagnostic results) | type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
