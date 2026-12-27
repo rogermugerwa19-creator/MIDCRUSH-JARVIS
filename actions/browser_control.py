@@ -1663,9 +1663,12 @@ def browser_control(
         _log(player, result)
         return result
 
-    if action == "diagnose":
+    if action in {"diagnose", "debug"}:
         from actions.diagnostics import diagnostics
-        result = diagnostics({"mode": "browser"}, player=player)
+        # The user's direct "debug browser" command is explicit consent for
+        # read-only browser inspection. Do not ask for a second app-access
+        # confirmation; diagnostics never clicks, types, navigates or edits.
+        result = diagnostics({"mode": "browser_debug"}, player=player)
         _log(player, result)
         return result
 
@@ -1864,8 +1867,13 @@ TOOL = {
         "In a JERVIS-owned Playwright session it can inspect the page DOM. In "
         "the user's ordinary browser profile it uses native Windows UI "
         "Automation and visible UI controls. Browser control never depends on "
-        "the Chrome extension; deep console and network diagnostics are optional "
-        "and require an explicitly authorized debugging connection. "
+        "the Chrome extension for ordinary control. When the user says 'debug browser' "
+        "or 'diagnose browser', call action='debug' (or 'diagnose'): this is an explicit, "
+        "read-only inspection command that checks visible browser windows, accessibility, "
+        "page errors and the optional authenticated Chrome extension diagnostics. It must "
+        "not ask for a second browser-access approval, and it must never click, type, "
+        "navigate, reload or change settings. Deeper console/network capture runs only "
+        "if the already-installed and authorized extension is connected. "
         "NOT FOR PLAYING A VIDEO OR SONG - on YouTube too, and in Chrome or any "
         "browser: that is video_player (where='browser' for the user's own "
         "browser); it finds the video itself instead of leaving a page of "
@@ -1914,7 +1922,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose | switch. Browser control always uses native Windows UI Automation and real mouse/keyboard input for the user's existing browser; JERVIS-owned Playwright sessions use their own session. The optional Chrome extension is never required for browser control and is reserved for additional diagnostics only."
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose/debug | switch. Browser control always uses native Windows UI Automation and real mouse/keyboard input for the user's existing browser; JERVIS-owned Playwright sessions use their own session. The optional Chrome extension is never required for browser control and is reserved for additional diagnostics only."
             },
             "browser": {
                 "type": "STRING",
