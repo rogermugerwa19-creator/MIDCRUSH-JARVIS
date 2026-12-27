@@ -1867,6 +1867,7 @@ class PluginSettingsOverlay(QWidget):
         self._widgets: dict[tuple, object] = {}    # (namespace, key) -> input widget
         self._types:   dict[tuple, str]    = {}     # (namespace, key) -> field type
         self._status_labels: dict[str, QLabel] = {} # namespace -> status QLabel
+        self._action_buttons: dict[str, QPushButton] = {} # namespace -> in-flight test button
         self._test_done.connect(self._on_test_done)
 
         self._fs = (f"QLineEdit {{ background: #000d12; color: {C.TEXT}; "
@@ -2021,6 +2022,7 @@ class PluginSettingsOverlay(QWidget):
                 QPushButton:hover {{ background: {C.PRI_GHO}; border-color: {C.PRI}; }}
             """)
             ab.clicked.connect(lambda _=False, n=ns: self._run_action(n))
+            self._action_buttons[ns] = ab
             form.addWidget(ab)
 
         status = self._lbl("", 8, color=C.TEXT_DIM)
@@ -2079,6 +2081,9 @@ class PluginSettingsOverlay(QWidget):
                 )
             values[key] = protected
         save_plugin_config(ns, values)
+        # Any credential/config edit invalidates the previous verification.
+        from memory.config_manager import clear_plugin_connection_state
+        clear_plugin_connection_state(ns)
 
     def _save_all(self):
         for sec in self._sections:
@@ -2116,6 +2121,10 @@ class PluginSettingsOverlay(QWidget):
         if lbl:
             lbl.setText("Testing…")
             lbl.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        action_button = self._action_buttons.get(ns)
+        if action_button:
+            action_button.setEnabled(False)
+            action_button.setText("TESTING…")
 
         def worker():
             try:
@@ -2134,15 +2143,23 @@ class PluginSettingsOverlay(QWidget):
         lbl = self._status_labels.get(ns)
         if not lbl:
             return
+        from core.plugin_connection import safe_connection_result
+        safe_message = safe_connection_result(ok, msg)
         try:
             from memory.config_manager import save_plugin_connection_state
             save_plugin_connection_state(ns, ok, msg)
-        except Exception as exc:
-            msg = f"{msg} (status could not be saved: {exc})"
+        except Exception:
+            safe_message = "Test finished, but its status could not be saved. Retry later."
             ok = False
-        lbl.setText(msg)
+        lbl.setText(safe_message)
         color = C.PRI if ok else "#ff6b6b"
         lbl.setStyleSheet(f"color: {color}; background: transparent;")
+        action_button = self._action_buttons.get(ns)
+        if action_button:
+            action_button.setEnabled(True)
+            sec = next((s for s in self._sections
+                        if (s.get("namespace") or s.get("plugin")) == ns), None)
+            action_button.setText(str((sec or {}).get("action", {}).get("label") or "TEST"))
 
 
 class RemoteKeyOverlay(QWidget):
