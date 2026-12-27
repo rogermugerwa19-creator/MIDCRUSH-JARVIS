@@ -1645,10 +1645,10 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
     if not browser:
         browser = _detect_foreground_browser() or ""
     browser = _ALIASES.get(browser, browser)
-    # The bundled MV3 bridge works in Chromium-family browsers when the user
-    # has loaded this same extension there. Firefox and Safari retain the
-    # native visible-window controller rather than being misidentified.
-    if browser not in {"chrome", "edge", "brave", "opera", "operagx", "vivaldi"}:
+    # This bridge instance is pinned to the user's Chrome extension origin.
+    # Other browsers retain the native visible-window controller so a command
+    # can never be consumed by the wrong browser's extension instance.
+    if browser != "chrome":
         return None
 
     try:
@@ -2149,7 +2149,7 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose/debug | switch. Uses the active browser and signed-in profile. Chromium browsers use the installed JERVIS bridge for automatic page inspection and verified interaction when connected; Firefox, Safari and protected pages use native Windows UI Automation."
+                "description": "go_to | search | new_tab | smart_click | smart_type | press | scroll | get_text | get_url | screenshot | back | forward | reload | list_tabs | switch_tab | diagnose/debug | switch. Uses the active browser and signed-in profile. Chrome uses the installed JERVIS bridge for automatic page inspection and verified interaction when connected; other browsers and protected pages use native Windows UI Automation."
             },
             "browser": {
                 "type": "STRING",
