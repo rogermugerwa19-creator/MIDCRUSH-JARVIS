@@ -1132,6 +1132,8 @@ def _restore_target_focus_after_hud(view, screenact, screenview) -> bool:
 
 
 def _click_effect_observed(before, after, target, screenview) -> bool:
+    from core import screenact
+
     """Require a response attributable to a named UIA control when possible.
 
     A generic digest change is enough for a screenshot-only point target, but
