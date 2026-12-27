@@ -73,6 +73,41 @@ class FindElementTests(unittest.TestCase):
         self.assertIsNone(found)
         self.assertIn("Several controls", error)
 
+    def test_chrome_new_tab_duplicate_uses_tab_strip_visual_target(self):
+        from core import screenact
+        first = screenview.Element(
+            eid=0, role=screenview.ROLE_BUTTON, name="New tab", value="",
+            left=320, top=30, width=28, height=28,
+        )
+        second = screenview.Element(
+            eid=1, role=screenview.ROLE_BUTTON, name="New tab", value="",
+            left=520, top=420, width=120, height=40,
+        )
+        current = screenview.View(
+            os_name="windows", source="uia", degraded=False,
+            app="chrome.exe", title="New tab - Google Chrome", pid=123,
+            bounds=(0, 0, 1920, 1080), window_rect=(100, 50, 1200, 800),
+            elements=[first, second],
+        )
+        point = screenact.Point(334, 64, origin="vision", label="Chrome tab-strip New tab button")
+        with patch.object(screen_agent, "_vision_point", return_value=point) as vision:
+            target, found_view, source, error = screen_agent.find_target("New tab", view=current)
+
+        self.assertIs(target, point)
+        self.assertIs(found_view, current)
+        self.assertEqual(source, "vision")
+        self.assertEqual(error, "")
+        self.assertIn("top tab strip", vision.call_args.args[0])
+
+    def test_non_chrome_duplicate_new_tab_stays_ambiguous(self):
+        current = view([
+            element(0, "New tab"),
+            element(1, "New tab"),
+        ])
+        target, _, _, error = screen_agent.find_target("New tab", view=current)
+        self.assertIsNone(target)
+        self.assertIn("Several controls", error)
+
     def test_weak_single_substring_is_not_selected(self):
         current = view([element(0, "New")])
         found, error, _ = screen_agent.find_element("New Post", current)
