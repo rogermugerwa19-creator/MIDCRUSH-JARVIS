@@ -639,6 +639,11 @@ def _application_window_report(
         approved = str(allowed_process or "").strip().casefold()
         approved_name = approved.replace("\\", "/").rsplit("/", 1)[-1] if approved else ""
         approved_process = approved_name
+        if not approved_name:
+            return [
+                "App diagnostics stopped: JERVIS could not establish the approved app identity.",
+                "No application windows, processes or event logs were inspected.",
+            ]
         candidates = []
         for pid, process, title in screenview.front_windows(100):
             process_name = str(process or "").strip()
