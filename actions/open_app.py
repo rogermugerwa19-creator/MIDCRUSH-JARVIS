@@ -356,10 +356,14 @@ def open_app(parameters=None, response=None, player=None,
     # launch a second copy of it — seen exactly that way, against a packaged
     # build whose siblings the close guard had just learnt to protect.
     if not _startable(appidentity.launcher_name(spoken)) and not _startable(spoken):
-        # No spelling of it is installed: the name may be in another language
-        # than the system's, or a description. The system's own list decides,
-        # before anything is looked for or started under the wrong name.
-        meant = installed_apps.find_by_meaning(spoken)
+        # A named, known application is an exact request, not a semantic hint.
+        # In particular, "Chrome" must never be reinterpreted as Edge merely
+        # because Chrome is missing or cannot be resolved on this machine.
+        known_aliases = {
+            appidentity.fold(alias) for alias in getattr(appidentity, "ALIASES", {})
+        }
+        is_known_app_name = appidentity.fold(spoken) in known_aliases
+        meant = None if is_known_app_name else installed_apps.find_by_meaning(spoken)
         if meant is not None:
             print(f"[open_app] {spoken!r} means {meant.name!r} on this system")
             spoken = meant.name
