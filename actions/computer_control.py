@@ -1598,8 +1598,23 @@ def computer_control(
             # identity into the actual screen operation. Without this handoff,
             # the HUD can correctly ask for Chrome permission but the approved
             # click still sees JARVIS in front and fails before acting.
+            # Accept the common target/app aliases emitted by different
+            # model tool-call formats, then normalize them once before both
+            # permission checks and execution. A prompt for Chrome must never
+            # be followed by an unscoped click that sees only the JERVIS HUD.
+            params = dict(params)
+            if not params.get("description"):
+                named_target = params.get("target") or params.get("element")
+                if named_target and action in {
+                    "screen_click", "screen_double_click", "screen_right_click",
+                    "screen_find", "screen_type", "wait_for",
+                    "click", "left_click", "mouse_click", "double_click", "right_click",
+                }:
+                    params["description"] = str(named_target)
             permission_target_app = (
                 params.get("target_app")
+                or params.get("app")
+                or params.get("application")
                 or (params.get("app_name") if action == "focus_window" else "")
                 or (params.get("title") if action == "focus_window" else "")
                 or ""
@@ -1659,7 +1674,7 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate. If target_app is omitted on a named screen action, the dispatcher carries the last frontmost external app identified for the permission prompt into the actual operation. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. For Chrome requests to click New tab, target the tab-strip plus button at the top of Chrome; if accessibility reports duplicate New tab labels, use the screen agent's visual disambiguation rather than asking the user to choose first or second. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
+        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label' (target is also accepted as an alias); the same actions also accept explicit x/y coordinates. Always pass target_app or app when the user names the application. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate. If target_app is omitted on a named screen action, the dispatcher carries the last frontmost external app identified for the permission prompt into the actual operation. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. For Chrome requests to click New tab, target the tab-strip plus button at the top of Chrome; if accessibility reports duplicate New tab labels, use the screen agent's visual disambiguation rather than asking the user to choose first or second. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
         "Type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, take screenshots, and read the current desktop as structured text and controls. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
@@ -1771,6 +1786,14 @@ TOOL = {
                     "'New Post', 'Search', or 'Send'. screen_click uses accessibility "
                     "and refuses ambiguous or unclickable targets."
                 )
+            },
+            "target": {
+                "type": "STRING",
+                "description": "Alias for description: the visible name of the control to find or click."
+            },
+            "app": {
+                "type": "STRING",
+                "description": "Alias for target_app: the application explicitly named by the user, such as Chrome."
             },
             "timeout": {
                 "type": "NUMBER",
