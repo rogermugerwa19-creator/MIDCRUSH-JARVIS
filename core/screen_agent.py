@@ -447,8 +447,14 @@ def screen_type(
         return outcome.failed("screen_type", focus_error, app=view.app)
 
     if focused_document:
+        if clear_first:
+            return outcome.failed(
+                "screen_type",
+                "Replacing all content in a rich-text document is not supported by this action. No text was sent; use an explicit selection/editing step first.",
+                target=target.label, app=view.app,
+            )
         # Do not click a focused rich-text document: that would move the caret.
-        # Typing is append/insert only; clear_first is deliberately ignored.
+        # Insert at the OS-reported caret; never clear the whole document here.
         result = screenact.type_text(text, target=None, clear_first=False)
     else:
         result = screenact.type_text(
