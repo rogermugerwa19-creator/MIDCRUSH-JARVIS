@@ -73,6 +73,39 @@ class FindElementTests(unittest.TestCase):
         self.assertIsNone(found)
         self.assertIn("Several controls", error)
 
+    def test_generic_field_suffix_matches_accessible_title_name(self):
+        current = view([
+            element(0, "Title", role=screenview.ROLE_EDIT),
+            element(1, "Body", role=screenview.ROLE_EDIT),
+        ])
+        found, error, _ = screen_agent.find_element(
+            "title field", current, roles=(screenview.ROLE_EDIT,)
+        )
+        self.assertEqual(error, "")
+        self.assertEqual(found.label, "Title")
+
+    def test_contextual_title_field_matches_unique_title_control(self):
+        current = view([
+            element(0, "Title", role=screenview.ROLE_EDIT),
+            element(1, "Body", role=screenview.ROLE_EDIT),
+        ])
+        found, error, _ = screen_agent.find_element(
+            "post title input", current, roles=(screenview.ROLE_EDIT,)
+        )
+        self.assertEqual(error, "")
+        self.assertEqual(found.label, "Title")
+
+    def test_generic_field_suffix_does_not_choose_between_duplicate_titles(self):
+        current = view([
+            element(0, "Title", role=screenview.ROLE_EDIT),
+            element(1, "Title", role=screenview.ROLE_EDIT),
+        ])
+        found, error, _ = screen_agent.find_element(
+            "title field", current, roles=(screenview.ROLE_EDIT,)
+        )
+        self.assertIsNone(found)
+        self.assertIn("Several controls", error)
+
     def test_chrome_new_tab_duplicate_uses_tab_strip_visual_target(self):
         from core import screenact
         first = screenview.Element(
