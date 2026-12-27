@@ -649,11 +649,10 @@ def _application_window_report(
             process_name = str(process or "").strip()
             if not process_name or screenview.is_own_pid(int(pid or 0)):
                 continue
-            if approved_name and (
-                process_name.casefold() != approved_name
-                and approved_name not in process_name.casefold()
-                and process_name.casefold() not in approved_name
-            ):
+            process_exe = process_name.replace("\\\\", "/").rsplit("/", 1)[-1].casefold()
+            if approved_name and process_exe != approved_name:
+                # App-scoped approval must match the executable basename exactly.
+                # Substring matching could expose a similarly named, unapproved app.
                 continue
             candidates.append((int(pid), process_name, str(title or "")))
         lines = [
