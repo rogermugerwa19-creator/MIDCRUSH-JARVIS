@@ -155,6 +155,8 @@ class RoutineEngine:
         if self._session_at is None:
             self._session_at = self._mono()
             self._startup_awake = bool(awake)
+        # Startup greeting is independent of wake-word command-listening state.
+        # The host still checks that the session is connected and not locked.
         self._wake.set()
 
     def _loop(self) -> None:
@@ -326,9 +328,7 @@ class RoutineEngine:
             if t == "startup":
                 if r["id"] in self._startup_done or self._session_at is None:
                     continue
-                if not self._startup_awake:
-                    self._startup_done.add(r["id"])
-                elif ready:
+                if ready:
                     self._startup_done.add(r["id"])
                     self._fire(r)
                 elif self._mono() - self._session_at > STARTUP_WINDOW:
