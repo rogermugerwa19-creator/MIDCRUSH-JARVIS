@@ -49,8 +49,8 @@ class ComputerControlScreenactTests(unittest.TestCase):
         view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
         with patch.object(computer_control, "_screen_context",
                           return_value=(view, screenact, screenview, "")), \
-             patch.object(screen_agent, "find_element",
-                          return_value=(None, "Several controls exactly match 'Publish'.", view)), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(None, view, "", "Several controls exactly match 'Publish'.")), \
              patch.object(screenact, "click") as click:
             result = computer_control._screen_click("Publish")
         self.assertIn("status=ask", result)
@@ -62,8 +62,8 @@ class ComputerControlScreenactTests(unittest.TestCase):
         view = SimpleNamespace(app="chrome.exe", pid=123, title="Chrome")
         with patch.object(computer_control, "_screen_context",
                           return_value=(view, screenact, screenview, "")), \
-             patch.object(screen_agent, "find_element",
-                          return_value=(target, "", view)), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(target, view, "accessibility", "")), \
              patch.object(screen_agent, "_foreground_matches",
                           return_value=(False, "Focus changed to another application.")), \
              patch.object(screenact, "click") as click:
@@ -86,7 +86,7 @@ class ComputerControlScreenactTests(unittest.TestCase):
              patch.object(screenview, "look", return_value=SimpleNamespace()), \
              patch.object(screenview, "changed", return_value=True):
             result = computer_control._screen_click("New Post")
-        match.assert_called_once_with("New Post", view)
+        match.assert_called_once_with("New Post", view=view, allow_vision=True)
         click.assert_called_once_with(target, expect_process="chrome.exe")
         self.assertIn("status=done", result)
 
