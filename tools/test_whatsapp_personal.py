@@ -91,6 +91,21 @@ def test_wait_for_session_opens_existing_profile_and_checks_state():
     status.assert_called_once_with()
 
 
+
+def test_plugin_check_link_is_read_only_and_does_not_open_browser():
+    from plugins import whatsapp_personal
+    transport = SimpleNamespace(
+        session_status=Mock(return_value=(True, "linked")),
+        wait_for_session=Mock(side_effect=AssertionError("status must not launch or wait")),
+        close=Mock(),
+    )
+    with patch("plugins._whatsapp_core.get", return_value=(transport, "")):
+        assert whatsapp_personal.run({"operation": "check_link"}) == "linked"
+    transport.session_status.assert_called_once_with()
+    transport.wait_for_session.assert_not_called()
+    transport.close.assert_called_once_with()
+
+
 if __name__ == "__main__":
     tests = [
         test_send_requires_explicit_confirmation_before_desktop_access,
@@ -99,6 +114,7 @@ if __name__ == "__main__":
         test_multiple_search_fields_are_not_guessed,
         test_session_status_requires_signed_in_chat_interface,
         test_wait_for_session_opens_existing_profile_and_checks_state,
+        test_plugin_check_link_is_read_only_and_does_not_open_browser,
     ]
     for test in tests:
         test()
