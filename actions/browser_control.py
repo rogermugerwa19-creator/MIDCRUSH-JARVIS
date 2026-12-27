@@ -10,7 +10,7 @@ import subprocess
 import threading
 import time
 import webbrowser
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 from pathlib import Path
 from typing import TYPE_CHECKING, Optional
 
@@ -537,12 +537,42 @@ def _native_outcome(name: str, url: str) -> str:
             "browser_control",
             "the browser was launched but has not appeared in the process list "
             "yet", browser=name)
+    # Native launch has no Playwright page handle, but Windows can still
+    # report the visible browser window and its active-tab title. Use that
+    # evidence to confirm common branded destinations (notably Blogger) rather
+    # than asking the user to inspect the window manually. Never infer a page
+    # load from Popen/process existence alone.
+    host = (urlsplit(url).hostname or "").lower()
+    host_parts = [part for part in host.split(".") if part and part != "www"]
+    site_token = host_parts[-2] if len(host_parts) >= 2 else (host_parts[0] if host_parts else "")
+    deadline = time.monotonic() + 3.0
+    last_title = ""
+    while time.monotonic() < deadline:
+        try:
+            from core import screenview
+            for _pid, process, title in screenview.front_windows(24):
+                if _browser_from_window(process, title) != name:
+                    continue
+                last_title = str(title or "")
+                if site_token and site_token.casefold() in last_title.casefold():
+                    return outcome.done(
+                        "browser_control", browser=name, opened=url,
+                        window_title=last_title[:180], verified=True,
+                        verification="visible browser window title matches requested site",
+                    )
+        except Exception as exc:
+            print(f"[Browser] Native page visibility check failed: {exc}")
+        time.sleep(0.25)
+    reason = (
+        "the requested browser process exists, but its visible active-tab title "
+        "did not confirm the requested site; the page may still be loading, "
+        "redirected, or hidden in another tab. Do not claim it is open"
+    )
     return outcome.unverified(
-        "browser_control",
-        "the address was handed to the browser, which does not report back - "
-        "whether the page actually loaded, redirected or does not exist is NOT "
-        "known, so it must not be described as open",
-        browser=name, url=url, browser_running=running)
+        "browser_control", reason,
+        browser=name, url=url, browser_running=running,
+        visible_window_title=last_title[:180] if last_title else "not observed",
+    )
 
 
 def _open_native(url: str, browser_name: Optional[str]) -> str:
