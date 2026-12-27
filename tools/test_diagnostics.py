@@ -55,6 +55,18 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("Chrome extension bridge: CONNECTED", result)
         self.assertNotIn("Bring Chrome", result)
 
+
+    def test_missing_extension_is_optional_and_native_diagnostics_continue(self):
+        with patch("core.browser_bridge.BrowserBridge.shared") as shared:
+            shared.return_value.status.return_value = {
+                "running": True, "connected": False, "error": ""
+            }
+            rows = diagnostics._browser_bridge_report()
+        joined = "\n".join(rows)
+        self.assertIn("not a control failure", joined)
+        self.assertIn("native Windows screen capture", joined)
+        self.assertNotIn("Load the repository browser_extension folder", joined)
+
     def test_dependency_mode_does_not_scan_desktop(self):
         with patch.object(diagnostics, "_dependencies", return_value=["Mouse: READY"]), \
              patch.object(diagnostics, "_screen_diagnostics") as scan:
