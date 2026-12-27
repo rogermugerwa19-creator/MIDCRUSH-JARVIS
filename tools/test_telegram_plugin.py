@@ -92,11 +92,65 @@ def test_connect_validates_before_saving_token():
     assert saved == [("telegram_bot_token", "fake-token")]
 
 
+
+def test_updates_advance_and_persist_cursor_to_prevent_duplicate_messages():
+    calls, saved = [], []
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda name: None
+    secure.save_secret = lambda name, value: saved.append((name, value))
+    old_secure = sys.modules.get("plugins._secure_store")
+    old_api = TG._api
+    rows = [
+        {"update_id": 40, "message": {"chat": {"id": 123}, "from": {"username": "student"}, "text": "First"}},
+        {"update_id": 41, "message": {"chat": {"id": 456}, "from": {"first_name": "Alex"}, "text": "Second"}},
+    ]
+    TG._api = lambda method, payload=None: calls.append((method, payload)) or rows
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        result = TG._updates(10)
+    finally:
+        TG._api = old_api
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+    assert "First" in result and "Second" in result
+    assert calls[0][0] == "getUpdates"
+    assert "offset" not in calls[0][1]
+    assert saved == [("telegram_update_offset", "42")]
+
+
+def test_updates_reuse_saved_cursor_and_do_not_advance_when_empty():
+    calls, saved = [], []
+    secure = types.ModuleType("plugins._secure_store")
+    secure.load_secret = lambda name: "52" if name == "telegram_update_offset" else None
+    secure.save_secret = lambda name, value: saved.append((name, value))
+    old_secure = sys.modules.get("plugins._secure_store")
+    old_api = TG._api
+    TG._api = lambda method, payload=None: calls.append((method, payload)) or []
+    sys.modules["plugins._secure_store"] = secure
+    try:
+        result = TG._updates(5)
+    finally:
+        TG._api = old_api
+        if old_secure is None:
+            sys.modules.pop("plugins._secure_store", None)
+        else:
+            sys.modules["plugins._secure_store"] = old_secure
+    assert "No new Telegram bot updates" in result
+    assert calls[0][1]["offset"] == 52
+    assert saved == []
+
+
 if __name__ == "__main__":
     test_send_requires_human_confirmation()
     print("PASS test_send_requires_human_confirmation")
     test_invalid_message_is_rejected_before_confirmation()
     print("PASS test_invalid_message_is_rejected_before_confirmation")
     test_connect_validates_before_saving_token()
+    test_updates_advance_and_persist_cursor_to_prevent_duplicate_messages()
+    print("PASS test_updates_advance_and_persist_cursor_to_prevent_duplicate_messages")
+    test_updates_reuse_saved_cursor_and_do_not_advance_when_empty()
+    print("PASS test_updates_reuse_saved_cursor_and_do_not_advance_when_empty")
     print("PASS test_connect_validates_before_saving_token")
     print("All Telegram plugin tests passed.")
