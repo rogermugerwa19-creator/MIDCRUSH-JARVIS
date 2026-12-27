@@ -1060,9 +1060,17 @@ def _screen_click(description: str, target_app: str = "") -> str:
                 target=target_name,
             )
 
-        # Input delivery is not task completion. Re-read the desktop and report
-        # success only when a visible state change is actually observed.
-        after = screenview.look(budget_s=1.4, allow_ocr=False)
+        # Input delivery is not task completion. A single immediate read often
+        # catches the page between the click and its navigation/render, so wait
+        # briefly for the UI to settle before deciding whether anything changed.
+        # This does not repeat the click; it only observes the same foreground app.
+        try:
+            after = screenview.wait_stable(
+                timeout_s=2.2, quiet_s=0.30, poll_s=0.15, budget_s=0.9
+            )
+        except Exception:
+            # Keep the action result honest even if the settling helper is unavailable.
+            after = screenview.look(budget_s=1.4, allow_ocr=False)
         if screenview.changed(view, after):
             return outcome.done(
                 "computer_control",
