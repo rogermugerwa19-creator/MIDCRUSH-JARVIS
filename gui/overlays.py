@@ -603,6 +603,25 @@ class PluginManagerOverlay(QWidget):
         lbl.setWordWrap(False)
         row.addWidget(lbl, stretch=1)
 
+        connection_status = str(p.get("connection_status") or "NOT VERIFIED")
+        status_lbl = QLabel(connection_status)
+        status_lbl.setFixedWidth(94)
+        status_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        status_lbl.setFont(hud_font(6, QFont.Weight.Bold))
+        if connection_status == "CONNECTED":
+            status_color = C.GREEN
+        elif connection_status == "CONNECTION FAILED":
+            status_color = "#ff6b6b"
+        elif connection_status in ("DISABLED", "BROKEN"):
+            status_color = C.TEXT_DIM
+        else:
+            status_color = C.PRI
+        status_lbl.setStyleSheet(
+            f"color: {status_color}; background: transparent;"
+        )
+        status_lbl.setToolTip(str(p.get("connection_detail") or connection_status))
+        row.addWidget(status_lbl)
+
         btn = QPushButton()
         btn.setFixedSize(72, 24)
         btn.setFont(hud_font(7, QFont.Weight.Bold))
@@ -2094,6 +2113,12 @@ class PluginSettingsOverlay(QWidget):
         lbl = self._status_labels.get(ns)
         if not lbl:
             return
+        try:
+            from memory.config_manager import save_plugin_connection_state
+            save_plugin_connection_state(ns, ok, msg)
+        except Exception as exc:
+            msg = f"{msg} (status could not be saved: {exc})"
+            ok = False
         lbl.setText(msg)
         color = C.PRI if ok else "#ff6b6b"
         lbl.setStyleSheet(f"color: {color}; background: transparent;")
