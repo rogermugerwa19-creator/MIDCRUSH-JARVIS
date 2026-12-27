@@ -1592,15 +1592,45 @@ def computer_control(
         if action in computer_use.DESKTOP_ACTIONS:
             # A focus_window call names its application with app_name,
             # while screen actions use target_app. Route both through the same
-            # app-scoped permission key; otherwise approval can be inferred
-            # from whichever window happens to be foreground during the HUD
-            # confirmation instead of the application the user named.
+            # app-scoped permission key. If a named screen task omitted
+            # target_app, resolve the same last-frontmost external app that
+            # the permission gate would otherwise approve, then carry that
+            # identity into the actual screen operation. Without this handoff,
+            # the HUD can correctly ask for Chrome permission but the approved
+            # click still sees JARVIS in front and fails before acting.
             permission_target_app = (
                 params.get("target_app")
                 or (params.get("app_name") if action == "focus_window" else "")
                 or (params.get("title") if action == "focus_window" else "")
                 or ""
             )
+            named_screen_actions = {
+                "screen_read", "screen_find", "screen_click",
+                "screen_double_click", "screen_right_click",
+                "screen_type", "wait_for",
+            }
+            named_click_actions = {
+                "click", "left_click", "mouse_click",
+                "double_click", "right_click",
+            }
+            if (
+                not permission_target_app
+                and (
+                    action in named_screen_actions
+                    or (action in named_click_actions and str(params.get("description", "") or "").strip())
+                )
+            ):
+                try:
+                    _app_key, _app_label, inferred_app = computer_use._resolve_app("")
+                    if inferred_app:
+                        params = dict(params)
+                        params["target_app"] = inferred_app
+                        permission_target_app = inferred_app
+                except Exception:
+                    # The permission layer will return a safe identification
+                    # error if no app can be resolved; never guess a target.
+                    pass
+
             return computer_use.with_app_permission(
                 action=action,
                 target_app=str(permission_target_app),
@@ -1629,7 +1659,7 @@ TOOL = {
         "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
-        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate, so approval authorizes the requested operation rather than leaving a follow-up click blocked behind a pending prompt. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
+        "For named controls, use action='click', 'double_click' or 'right_click' with description='the visible label'; the same actions also accept explicit x/y coordinates. Prefer screen_click when you want the dedicated screen-agent route. For a multi-step task that needs an app brought forward before interacting with it, do NOT call focus_window as a separate preflight action. Make the actual operation (for example screen_click) with target_app set to that app; the operation will bring it forward inside the same app-permission gate. If target_app is omitted on a named screen action, the dispatcher carries the last frontmost external app identified for the permission prompt into the actual operation. If a tool returns [CONFIRMATION_PENDING], stop desktop tool calls until the user approves; after the approval result arrives, continue the original task with the next required action. Reuse the same target_app on subsequent screen_read, screen_find, wait_for, screen_click, click, or screen_type calls; do not rely on whichever window happens to be foreground. For Chrome requests to click New tab, target the tab-strip plus button at the top of Chrome; if accessibility reports duplicate New tab labels, use the screen agent's visual disambiguation rather than asking the user to choose first or second. When the user explicitly asks to click a visible control, perform that click and stop if it fails or is unverified; do not substitute a keyboard shortcut, type, or paste content unless the user explicitly authorizes that alternative. Never paste unrelated content as a fallback. "
         "Type into named accessible fields or an OS-confirmed focused rich-text editor; drag, use hotkeys and scroll, take screenshots, and read the current desktop as structured text and controls. "
         "For a failure, action='diagnose' runs the evidence-based screen diagnostic; "
         "the diagnostics tool also provides full system and browser reports. "
