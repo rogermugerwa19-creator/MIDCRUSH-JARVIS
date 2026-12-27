@@ -574,8 +574,14 @@ def _diagnostics_unchecked(
                 ))
                 # The extension is retained only as an optional deep-debug path.
                 # Normal browser control and page reading use native Windows APIs.
-                lines.extend(_browser_bridge_report())
-            elif mode == "full" and view is not None and _is_browser_view(view):
+                if "chrome" in approved_app.casefold():
+                    lines.extend(_browser_bridge_report())
+                else:
+                    lines.append(
+                        "Chrome DevTools bridge was not queried because the approved app is not Chrome."
+                    )
+            elif (mode == "full" and view is not None
+                  and _is_browser_view(view) and "chrome" in approved_app.casefold()):
                 lines.extend(_browser_bridge_report())
         return "\n".join(lines)
     except Exception as exc:
