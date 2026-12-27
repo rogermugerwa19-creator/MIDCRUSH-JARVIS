@@ -77,6 +77,7 @@ from gui.overlays import (
     ComputerCursorOverlay,
     ClipboardPanel,
     ConfirmBanner,
+    ComputerAccessOverlay,
     CustomizeOverlay,
     MemoryOverlay,
     PluginManagerOverlay,
@@ -3173,8 +3174,16 @@ class MainWindow(QMainWindow):
         cw = self.centralWidget()
         ov = PluginManagerOverlay(plugins, parent=cw)
         ov.settings_requested.connect(lambda: (ov.hide(), self._open_plugin_settings()))
+        ov.access_requested.connect(lambda: (ov.hide(), self._open_computer_access()))
         self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
         self._plugin_manager_overlay = ov   # keep a reference so it isn't GC'd
+
+    def _open_computer_access(self):
+        from core import computer_use
+        cw = self.centralWidget()
+        ov = ComputerAccessOverlay(list(computer_use.allowed_apps()), parent=cw)
+        self._show_popup(ov, ov.sizeHint().width(), ov.sizeHint().height())
+        self._computer_access_overlay = ov
 
     def _open_plugin_settings(self):
         sections = self.get_plugin_settings() if self.get_plugin_settings else []
