@@ -740,5 +740,90 @@ class ComputerControlScreenactTests(unittest.TestCase):
         send.assert_not_called()
 
 
+    def test_named_click_verification_detects_target_focus_change(self):
+        before_target = SimpleNamespace(role="button", name="Open", value="",
+                                        enabled=True, focused=False,
+                                        checked=None, selected=None)
+        after_target = SimpleNamespace(role="button", name="Open", value="",
+                                        enabled=True, focused=True,
+                                        checked=None, selected=None)
+        before = SimpleNamespace(title="App", elements=[before_target],
+                                 stable_digest="same", digest="before")
+        after = SimpleNamespace(title="App", elements=[after_target],
+                                stable_digest="same", digest="after",
+                                degraded=False)
+        with patch.object(screenview, "changed", return_value=True):
+            self.assertTrue(computer_control._click_effect_observed(
+                before, after, before_target, screenview
+            ))
+
+    def test_named_click_verification_detects_checkbox_state_change(self):
+        before_target = SimpleNamespace(role="checkbox", name="Enable option",
+                                        value="", enabled=True, focused=False,
+                                        checked=False, selected=None)
+        after_target = SimpleNamespace(role="checkbox", name="Enable option",
+                                       value="", enabled=True, focused=False,
+                                       checked=True, selected=None)
+        before = SimpleNamespace(title="App", elements=[before_target],
+                                 stable_digest="same", digest="before")
+        after = SimpleNamespace(title="App", elements=[after_target],
+                                stable_digest="same", digest="after",
+                                degraded=False)
+        with patch.object(screenview, "changed", return_value=True):
+            self.assertTrue(computer_control._click_effect_observed(
+                before, after, before_target, screenview
+            ))
+
+    def test_named_click_does_not_claim_success_for_unrelated_content_change(self):
+        target = SimpleNamespace(role="button", name="Open", value="",
+                                 enabled=True, focused=False,
+                                 checked=None, selected=None)
+        before = SimpleNamespace(title="App", elements=[target],
+                                 stable_digest="controls", digest="before")
+        after = SimpleNamespace(title="App", elements=[target],
+                                stable_digest="controls", digest="after",
+                                degraded=False)
+        with patch.object(screenview, "changed", return_value=True):
+            self.assertFalse(computer_control._click_effect_observed(
+                before, after, target, screenview
+            ))
+
+    def test_named_click_verification_accepts_control_disappearing_from_complete_tree(self):
+        target = SimpleNamespace(role="button", name="Open", value="",
+                                 enabled=True, focused=False,
+                                 checked=None, selected=None)
+        before = SimpleNamespace(title="App", elements=[target],
+                                 stable_digest="before", digest="before")
+        after = SimpleNamespace(title="App", elements=[],
+                                stable_digest="after", digest="after",
+                                degraded=False)
+        with patch.object(screenview, "changed", return_value=True):
+            self.assertTrue(computer_control._click_effect_observed(
+                before, after, target, screenview
+            ))
+
+    def test_named_click_verification_rejects_degraded_empty_tree(self):
+        target = SimpleNamespace(role="button", name="Open", value="",
+                                 enabled=True, focused=False,
+                                 checked=None, selected=None)
+        before = SimpleNamespace(title="App", elements=[target],
+                                 stable_digest="before", digest="before")
+        after = SimpleNamespace(title="App", elements=[],
+                                stable_digest="after", digest="after",
+                                degraded=True)
+        with patch.object(screenview, "changed", return_value=True):
+            self.assertFalse(computer_control._click_effect_observed(
+                before, after, target, screenview
+            ))
+
+    def test_vision_click_verification_uses_live_screen_change(self):
+        point = screenact.Point(40, 50, origin="vision", label="Canvas button")
+        before = SimpleNamespace(digest="before")
+        after = SimpleNamespace(digest="after")
+        with patch.object(screenview, "changed", return_value=True):
+            self.assertTrue(computer_control._click_effect_observed(
+                before, after, point, screenview
+            ))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
