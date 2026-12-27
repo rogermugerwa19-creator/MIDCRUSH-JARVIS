@@ -1572,6 +1572,40 @@ def _native_desktop_action(action: str, params: dict, browser: str | None,
 
 
 
+def _native_browser_action_with_debug(
+    action: str, params: dict, browser: str | None,
+    response=None, player=None, session_memory=None,
+) -> str:
+    """Run native browser control; diagnose failures and safely re-evaluate once."""
+    result = _native_desktop_action(
+        action, params, browser, response=response, player=player,
+        session_memory=session_memory,
+    )
+    if not outcome.is_problem(result):
+        return result
+
+    try:
+        from actions.diagnostics import diagnostics
+        report = diagnostics({"mode": "browser_debug"}, player=player)
+    except Exception as exc:
+        report = f"Automatic native browser diagnostics failed: {type(exc).__name__}: {exc}"
+
+    # Retry only a click that Windows explicitly refused before input delivery.
+    # An unverified click may already have landed and must never be repeated.
+    if (action in {"click", "smart_click"}
+            and str(result).startswith("status=failed ")
+            and "input_delivered=true" not in str(result).lower()):
+        retry = _native_desktop_action(
+            action, params, browser, response=response, player=player,
+            session_memory=session_memory,
+        )
+        if str(retry).startswith("status=done "):
+            return retry + "\nAutomatic browser diagnosis ran before a fresh, verified retry."
+        return str(retry) + "\nAutomatic native browser diagnosis (read-only):\n" + str(report)[:9000]
+
+    return str(result) + "\nAutomatic native browser diagnosis (read-only):\n" + str(report)[:9000]
+
+
 def _request_browser_confirmation(title: str, detail: str, run, player=None) -> str:
     """Use the UI-owned confirmation token; never trust a model-supplied confirmed flag."""
     try:
@@ -1947,11 +1981,6 @@ def browser_control(
             _log(player, result)
             return result
 
-        bridge_result = _browser_bridge_action(action, params, player=player)
-        if bridge_result is not None:
-            _log(player, bridge_result)
-            return bridge_result
-
         if action == "search":
             base    = _SEARCH_ENGINES.get(params.get("engine", "google").lower(),
                                           _SEARCH_ENGINES["google"])
@@ -1974,10 +2003,6 @@ def browser_control(
     # Chrome/Edge window through the real desktop controls and accessibility tree.
     # This preserves the user's signed-in profile and visible browser session.
     if not _registry.has(browser):
-        bridge_result = _browser_bridge_action(action, params)
-        if bridge_result is not None:
-            _log(player, bridge_result)
-            return bridge_result
         if action in ("click", "smart_click"):
             target = str(params.get("description") or params.get("text") or "")
             if _label_requires_confirmation(target):
@@ -1993,7 +2018,7 @@ def browser_control(
                     run=run_native_approved,
                     player=player,
                 )
-        result = _native_desktop_action(
+        result = _native_browser_action_with_debug(
             action, params, browser, response=response, player=player,
             session_memory=session_memory)
         _log(player, result)
@@ -2142,7 +2167,7 @@ TOOL = {
         "that the page is up. 'failed' means nothing happened."
     ),
     "brief": (
-        "Controls the user's existing browser profile; inspects the active Chrome page before actions, verifies results afterward, and falls back to native desktop control when needed."
+        "Controls the user's existing browser profile with native Windows screen, accessibility, mouse and keyboard control; automatically diagnoses browser-action failures and safely re-evaluates targets."
     ),
     "parameters": {
         "type": "OBJECT",
