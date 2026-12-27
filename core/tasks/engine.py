@@ -424,7 +424,6 @@ class TaskEngine:
 
         used_s = float(task["used"]["seconds"])
         rounds = int(task["used"]["rounds"])
-        seen: dict[str, str] = {}
         last_text = ""
         while True:
             round_began = self._clock()
@@ -487,12 +486,14 @@ class TaskEngine:
                 self._event(tid, "progress", reply["text"])
                 self._notify("progress", tid, reply["text"])
             results = []
+            # De-duplicate only inside this model response. A later round may
+            # intentionally request fresh data (for example, read notes again
+            # after adding a note or re-fetch a page that may have changed).
+            seen: dict[str, str] = {}
             for call in calls:
                 if flags["cancel"] or flags["halt"]:
                     break
                 sig = call["name"] + json.dumps(call.get("args") or {}, sort_keys=True, ensure_ascii=False)
-                # The same call twice means the result was not taken in. Running it
-                # again costs quota and, for anything that acts, does it twice.
                 if sig not in seen:
                     self._event(tid, "tool", f"{call['name']} {self._arg_hint(call.get('args'))}")
                     seen[sig] = tools.execute(call["name"], call.get("args") or {})
