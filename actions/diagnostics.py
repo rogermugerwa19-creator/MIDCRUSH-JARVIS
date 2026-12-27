@@ -587,7 +587,7 @@ def _application_event_log_report(approved_app: str) -> list[str]:
         records = parsed if isinstance(parsed, list) else [parsed]
         rows = [f"Windows Application event log: {len(records)} matching record(s) for {target_exe} in the last 7 days."]
         for record in records[:8]:
-            message = re.sub(r"\\s+", " ", str(record.get("Message", "") or "")).strip()
+            message = re.sub(r"\s+", " ", str(record.get("Message", "") or "")).strip()
             rows.append(
                 f"  Event {record.get('Id', '?')} | {record.get('TimeCreated', '?')} | "
                 f"{record.get('ProviderName', 'Windows')}: {message[:650]}"
@@ -931,7 +931,7 @@ TOOL = {
     "description": (
         "Read-only deep diagnostics for JERVIS, any visible Windows desktop app, and browser surfaces without relying on browser extensions. "
         "Modes full, screen and browser request on-screen approval before reading the selected app's content; browser_debug is the user-invoked read-only browser inspection command and does not ask again; "
-        "app_debug inspects the approved desktop app and its visible windows through native Windows UI Automation; dependencies and runtime inspect system metadata only. "
+        "app_debug inspects the approved desktop app through native UI Automation, a bounded WM_NULL responsiveness probe, process health and recent Windows crash/hang event records; it is read-only. dependencies and runtime inspect system metadata only. "
         "Use mode='full' after an unexpected failure; mode='browser' to inventory "
         "running browsers and inspect visible browser windows without changing focus; "
         "mode='screen' for focus, UI Automation and desktop input problems; mode='app_debug' for read-only app/window/control/error diagnosis; "
