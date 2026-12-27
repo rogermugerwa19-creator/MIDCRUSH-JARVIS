@@ -471,6 +471,8 @@ class Element:
             d["protected"] = True
         if self.checked is not None:
             d["checked"] = self.checked
+        if self.selected is not None:
+            d["selected"] = self.selected
         if verbose:
             d["depth"] = self.depth
         return d
