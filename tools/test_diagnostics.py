@@ -56,6 +56,37 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertNotIn("Bring Chrome", result)
 
 
+    def test_explicit_browser_debug_mode_runs_without_app_permission_prompt(self):
+        with patch.object(diagnostics, "_diagnostics_unchecked",
+                          return_value="browser debug report") as build, \
+             patch("core.computer_use.with_app_permission") as gate:
+            result = diagnostics.diagnostics({"mode": "browser_debug"})
+        self.assertEqual(result, "browser debug report")
+        gate.assert_not_called()
+        self.assertEqual(build.call_args.kwargs["approved_app"], "")
+
+    def test_browser_debug_inspects_browser_windows_and_bridge_read_only(self):
+        view = SimpleNamespace(
+            app="python.exe", title="JERVIS", pid=99, source="self",
+            degraded=False, scan_ms=1.0, window_rect=(0, 0, 800, 600),
+            bounds=(0, 0, 800, 600), reason="", elements=[], windows=[],
+        )
+        with patch.object(diagnostics, "_screen_diagnostics",
+                          return_value=(["Foreground: python.exe"], view)), \
+             patch.object(diagnostics, "_process_details", return_value=["process ok"]), \
+             patch.object(diagnostics, "_browser_process_report",
+                          return_value=["chrome: 2 process(es)"]), \
+             patch.object(diagnostics, "_browser_window_report",
+                          return_value=["Chrome window inspected without focus change"]), \
+             patch.object(diagnostics, "_browser_bridge_report",
+                          return_value=["Chrome bridge: connected"]) as bridge:
+            result = diagnostics._diagnostics_unchecked({"mode": "browser_debug"})
+        bridge.assert_called_once_with()
+        self.assertIn("Explicit browser-debug command", result)
+        self.assertIn("Chrome window inspected without focus change", result)
+        self.assertIn("Chrome bridge: connected", result)
+        self.assertIn("no clicks, typing, navigation", result)
+
     def test_missing_extension_is_optional_and_native_diagnostics_continue(self):
         with patch("core.browser_bridge.BrowserBridge.shared") as shared:
             shared.return_value.status.return_value = {
