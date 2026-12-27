@@ -924,7 +924,9 @@ def _screen_click(description: str, target_app: str = "") -> str:
         # Share the same strict matcher as the accessibility-first screen agent.
         # This prevents a lone weak match such as "New" from being mistaken for
         # "New Post", and refuses duplicate labels rather than clicking hits[0].
-        target, match_error, _ = screen_agent.find_element(description, view)
+        target, current_view, source, match_error = screen_agent.find_target(
+            description, view=view, allow_vision=True
+        )
         if target is None:
             if "Several controls" in match_error:
                 return outcome.ask(
@@ -937,14 +939,17 @@ def _screen_click(description: str, target_app: str = "") -> str:
                 target=description, app=view.app,
             )
 
-        same_app, focus_error = screen_agent._foreground_matches(view)
+        same_app, focus_error = screen_agent._foreground_matches(current_view)
         if not same_app:
             return outcome.failed(
                 "computer_control", focus_error,
                 target=description, app=view.app,
             )
 
-        target_name = _element_label(target)
+        target_name = (
+            target.label if isinstance(target, screenact.Point)
+            else _element_label(target)
+        )
         delivered = screenact.click(target, expect_process=view.app)
         if not delivered.ok:
             return outcome.failed(
