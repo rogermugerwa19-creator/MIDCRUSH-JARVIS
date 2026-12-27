@@ -1,9 +1,11 @@
 """Workspace UI tests for honest background-task scope and visible progress."""
 import ast
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 
 def source_class(path: str, name: str):
