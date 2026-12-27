@@ -1995,6 +1995,13 @@ def browser_control(
         # resuming the page the user is actually looking at.
         if nav_url and not result.startswith(f"status={outcome.FAILED} "):
             _registry.note_native_url(_normalize_url(nav_url))
+        if outcome.is_problem(result):
+            try:
+                from actions.diagnostics import diagnostics
+                report = diagnostics({"mode": "browser_debug"}, player=player)
+                result = str(result) + "\nAutomatic native browser diagnosis (read-only):\n" + str(report)[:9000]
+            except Exception as exc:
+                result = str(result) + f"\nAutomatic browser diagnostics unavailable: {type(exc).__name__}: {exc}"
         _log(player, result)
         return result
 
@@ -2007,7 +2014,7 @@ def browser_control(
             target = str(params.get("description") or params.get("text") or "")
             if _label_requires_confirmation(target):
                 def run_native_approved():
-                    approved_result = _native_desktop_action(
+                    approved_result = _native_browser_action_with_debug(
                         action, params, browser, response=response, player=player,
                         session_memory=session_memory)
                     _log(player, approved_result)
@@ -2122,10 +2129,9 @@ TOOL = {
         "Never create a second browser profile. When the user says 'debug browser' "
         "or 'diagnose browser', call action='debug' (or 'diagnose'): this is an explicit, "
         "read-only inspection command that checks visible browser windows, accessibility, "
-        "page errors and the authenticated browser extension diagnostics. It must "
-        "not ask for a second browser-access approval, and it must never click, type, "
-        "navigate, reload or change settings. Deeper console/network capture runs only "
-        "if the already-installed and authorized extension is connected. "
+        "page errors through native Windows process/window inspection and UI "
+        "Automation only. It must not ask for a second browser-access approval, "
+        "and it must never click, type, navigate, reload or change settings. "
         "NOT FOR PLAYING A VIDEO OR SONG - on YouTube too, and in Chrome or any "
         "browser: that is video_player (where='browser' for the user's own "
         "browser); it finds the video itself instead of leaving a page of "
