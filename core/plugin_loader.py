@@ -164,12 +164,17 @@ class PluginRegistry:
         for rec in self._all_records:
             enabled = get_plugin_enabled(rec.name) if rec.valid else False
             namespace = (rec.settings or {}).get("namespace") or rec.name
-            connection_status, connection_detail = connection_summary(
-                enabled=enabled,
-                settings=rec.settings,
-                values=get_plugin_config(namespace),
-                state=get_plugin_connection_state(namespace),
-            ) if rec.valid else ("BROKEN", rec.error)
+            if rec.builtin:
+                connection_status, connection_detail = "BUILT IN", "Provided by the JARVIS core."
+            elif rec.valid:
+                connection_status, connection_detail = connection_summary(
+                    enabled=enabled,
+                    settings=rec.settings,
+                    values=get_plugin_config(namespace),
+                    state=get_plugin_connection_state(namespace),
+                )
+            else:
+                connection_status, connection_detail = "BROKEN", rec.error
             out.append({
                 "name": rec.name,
                 "description": rec.description,
