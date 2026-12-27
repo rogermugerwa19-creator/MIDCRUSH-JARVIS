@@ -33,6 +33,7 @@ jobs:
             gui/overlays.py \
             gui/window.py \
             actions/browser_control.py \
+            actions/open_app.py \
             core/routines/engine.py \
             core/routines/desktop.py \
             main.py \
