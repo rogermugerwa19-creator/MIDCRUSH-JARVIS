@@ -79,6 +79,25 @@ def allowed_apps() -> tuple[str, ...]:
         return tuple(sorted(_SESSION_ALLOWED))
 
 
+def revoke_app(app_key: str) -> bool:
+    """Revoke one app's approval immediately for the current JARVIS session."""
+    key = fold(str(app_key or "").strip())
+    if not key:
+        return False
+    with _LOCK:
+        existed = key in _SESSION_ALLOWED
+        _SESSION_ALLOWED.discard(key)
+        return existed
+
+
+def revoke_all() -> int:
+    """Revoke every current-session desktop approval and return the count."""
+    with _LOCK:
+        count = len(_SESSION_ALLOWED)
+        _SESSION_ALLOWED.clear()
+        return count
+
+
 def reset_session_permissions() -> None:
     """Test/support hook; permissions naturally reset when the process exits."""
     with _LOCK:
