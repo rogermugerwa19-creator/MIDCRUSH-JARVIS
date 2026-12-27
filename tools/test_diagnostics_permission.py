@@ -26,6 +26,20 @@ class DiagnosticsPermissionTests(unittest.TestCase):
         self.assertEqual(gate.call_args.kwargs["target_app"], "chrome.exe")
         build.assert_not_called()
 
+
+    def test_app_debug_waits_for_approved_application_access(self):
+        with patch("core.computer_use._resolve_app",
+                   return_value=("notepad", "Notepad", "notepad.exe")), \
+             patch("core.computer_use.with_app_permission",
+                   return_value="[CONFIRMATION_PENDING]") as gate, \
+             patch.object(diagnostics, "_diagnostics_unchecked") as build:
+            result = diagnostics.diagnostics({"mode": "app_debug", "target_app": "Notepad"})
+        self.assertIn("CONFIRMATION_PENDING", result)
+        gate.assert_called_once()
+        self.assertEqual(gate.call_args.kwargs["action"], "diagnose")
+        self.assertEqual(gate.call_args.kwargs["target_app"], "notepad.exe")
+        build.assert_not_called()
+
     def test_runtime_only_diagnostics_do_not_request_desktop_access(self):
         with patch.object(diagnostics, "_diagnostics_unchecked",
                           return_value="runtime report") as build, \
