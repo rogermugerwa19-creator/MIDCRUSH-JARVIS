@@ -527,6 +527,14 @@ class PluginManagerOverlay(QWidget):
         hdr.setFont(hud_font(12, QFont.Weight.Bold))
         hdr.setStyleSheet(f"color: {C.PRI}; background: transparent;")
         lay.addWidget(hdr)
+        note = QLabel(
+            "ON/OFF controls tool access. Connection labels show the last explicit "
+            "test; successful checks expire after 24 hours."
+        )
+        note.setWordWrap(True)
+        note.setFont(hud_font(7))
+        note.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(note)
         sep = QFrame(); sep.setFrameShape(QFrame.Shape.HLine)
         sep.setStyleSheet(f"color: {C.BORDER}; margin: 2px 0;")
         lay.addWidget(sep)
