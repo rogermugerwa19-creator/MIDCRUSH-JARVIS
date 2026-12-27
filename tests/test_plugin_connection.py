@@ -48,3 +48,25 @@ def test_unknown_failure_remains_generic():
         now=101,
     )
     assert status == "CONNECTION FAILED"
+
+
+def test_provider_error_text_is_never_echoed_to_the_ui():
+    from core.plugin_connection import safe_connection_result
+    secret_error = "invalid_grant: refresh_token=VERY_SECRET_VALUE"
+    message = safe_connection_result(False, secret_error)
+    assert "VERY_SECRET_VALUE" not in message
+    assert "refresh_token" not in message
+    assert "Reconnect" in message
+
+
+def test_connection_failure_classification_covers_provider_categories():
+    from core.plugin_connection import classify_connection_failure
+    assert classify_connection_failure("invalid_grant") == "reauth_required"
+    assert classify_connection_failure("403 insufficient scope") == "permission_denied"
+    assert classify_connection_failure("service unavailable timeout") == "service_unavailable"
+    assert classify_connection_failure("unexpected response") == "failed"
+
+
+def test_success_message_is_generic():
+    from core.plugin_connection import safe_connection_result
+    assert safe_connection_result(True, "account=user@example.com") == "Connection verified successfully."
