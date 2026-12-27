@@ -458,9 +458,7 @@ def _move_relative(direction: str = "up_down", distance: int = 100) -> str:
             point = screenact.Point(
                 tx, ty, origin="vision", label=f"relative mouse move {direction}"
             )
-            last = screenact.move_pointer(
-                point, duration=0.24, expect_process=active_view.app
-            )
+            last = screenact.move_pointer(point, duration=0.24)
             if not getattr(last, "ok", False):
                 return outcome.failed(
                     "computer_control",
