@@ -479,6 +479,12 @@ def save_plugin_config(namespace: str, values: dict) -> None:
     cur.update(values)
     pc[namespace] = cur
     data["plugin_config"] = pc
+    # Any settings edit invalidates the previous connection test. A credential
+    # or endpoint may have changed, so the hub must not keep showing CONNECTED.
+    states = data.get("plugin_connection_state")
+    if isinstance(states, dict):
+        states.pop(namespace, None)
+        data["plugin_connection_state"] = states
     _write_config(data)
 
 
@@ -785,3 +791,41 @@ def get_ui_look() -> dict:
 
 def save_ui_look(look: dict) -> None:
     _save_flag("ui_look", {k: look[k] for k in UI_LOOK_DEFAULTS if k in look})
+
+
+# ── Plugin connection verification (not the same as enabled state) ────────────
+def get_plugin_connection_state(namespace: str) -> dict:
+    """Return the last explicit connection-test result for this plugin."""
+    states = load_api_keys().get("plugin_connection_state")
+    value = states.get(namespace) if isinstance(states, dict) else None
+    return dict(value) if isinstance(value, dict) else {}
+
+
+@_locked
+def save_plugin_connection_state(namespace: str, ok: bool, message: str) -> None:
+    """Persist only a bounded, non-secret result from an explicit test action."""
+    ensure_config_dir()
+    data = _read_for_write()
+    states = data.get("plugin_connection_state")
+    if not isinstance(states, dict):
+        states = {}
+    states[str(namespace)] = {
+        "status": "connected" if ok else "failed",
+        "message": str(message or "")[:400],
+        "checked_at": time.time(),
+    }
+    data["plugin_connection_state"] = states
+    _write_config(data)
+
+
+@_locked
+def clear_plugin_connection_state(namespace: str) -> None:
+    """Forget a previous test result when credentials or settings are changed."""
+    ensure_config_dir()
+    data = _read_for_write()
+    states = data.get("plugin_connection_state")
+    if not isinstance(states, dict) or namespace not in states:
+        return
+    states.pop(namespace, None)
+    data["plugin_connection_state"] = states
+    _write_config(data)
