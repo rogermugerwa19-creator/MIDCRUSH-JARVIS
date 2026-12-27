@@ -31,8 +31,15 @@ def connection_summary(enabled: bool, settings: dict | None,
         if age is not None and 0 <= age <= CONNECTION_TTL_SECONDS:
             return "CONNECTED", str(state.get("message") or "Connection test passed recently.")
         return "VERIFY AGAIN", "The previous successful test is older than 24 hours."
-    if state.get("status") == "failed":
+    failure_status = state.get("status")
+    if failure_status in {"failed", "reauth_required", "permission_denied", "service_unavailable"}:
         if age is not None and 0 <= age <= CONNECTION_TTL_SECONDS:
+            if failure_status == "reauth_required":
+                return "RECONNECT REQUIRED", "The service rejected or expired the saved credential. Reconnect in Plugin Settings."
+            if failure_status == "permission_denied":
+                return "CHECK PERMISSIONS", "The service denied access. Review the account or token permissions in Plugin Settings."
+            if failure_status == "service_unavailable":
+                return "SERVICE UNAVAILABLE", "The service or network did not respond. Retry the connection test."
             return "CONNECTION FAILED", str(state.get("message") or "The last connection test failed.")
         return "VERIFY AGAIN", "The previous failure is older than 24 hours; run a new test."
 
