@@ -166,7 +166,7 @@ class ActionSafetyTests(unittest.TestCase):
         with patch.object(
             screen_agent, "find_target",
             return_value=(field, current, "accessibility", ""),
-        ), patch.object(
+        ), patch.object(screen_agent, "look", return_value=current), patch.object(
             screen_agent.screenview, "_foreground",
             return_value=("other-app.exe", "Other Window", 456, 2),
         ), patch.object(screenact, "type_text") as type_text:
@@ -175,9 +175,34 @@ class ActionSafetyTests(unittest.TestCase):
         self.assertIn("Focus changed", result)
         type_text.assert_not_called()
 
+    def test_screen_type_can_focus_target_app_and_types_without_clearing_by_default(self):
+        from types import SimpleNamespace
+        from core import screenact
+        field = element(0, "Search", role=screenview.ROLE_EDIT)
+        current = view([field])
+        delivered = SimpleNamespace(ok=True, error="")
+        with patch.object(screenact, "focus_app", return_value=delivered) as focus, \
+             patch.object(screen_agent, "look", return_value=current), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(field, current, "accessibility", "")) as find, \
+             patch.object(screen_agent, "_foreground_matches", return_value=(True, "")), \
+             patch.object(screenact, "type_text", return_value=delivered) as type_text, \
+             patch.object(screenact, "field_text", return_value="new query"), \
+             patch.object(screenact, "text_landed", return_value=True):
+            result = screen_agent.screen_type(
+                "Search", "new query", target_app="test-app"
+            )
+        focus.assert_called_once_with("test-app")
+        find.assert_called_once_with(
+            "Search", view=current, allow_vision=False,
+            roles=(screenview.ROLE_EDIT, screenview.ROLE_COMBOBOX),
+        )
+        type_text.assert_called_once_with("new query", target=field, clear_first=False)
+        self.assertIn("status=done", result)
+
     def test_screen_type_never_uses_vision_fallback(self):
         current = view([])
-        with patch.object(
+        with patch.object(screen_agent, "look", return_value=current), patch.object(
             screen_agent, "find_target",
             return_value=(None, current, "", "No accessible text field matched."),
         ) as find:
