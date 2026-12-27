@@ -17,7 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from memory.config_manager import get_plugin_enabled, get_plugin_config
+from memory.config_manager import get_plugin_enabled, get_plugin_config, get_plugin_connection_state
+from core.plugin_connection import connection_summary
 
 _NAME_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 _DEFAULT_PARAMS = {"type": "OBJECT", "properties": {}}
@@ -161,6 +162,14 @@ class PluginRegistry:
     def list_for_ui(self) -> list[dict]:
         out = []
         for rec in self._all_records:
+            enabled = get_plugin_enabled(rec.name) if rec.valid else False
+            namespace = (rec.settings or {}).get("namespace") or rec.name
+            connection_status, connection_detail = connection_summary(
+                enabled=enabled,
+                settings=rec.settings,
+                values=get_plugin_config(namespace),
+                state=get_plugin_connection_state(namespace),
+            ) if rec.valid else ("BROKEN", rec.error)
             out.append({
                 "name": rec.name,
                 "description": rec.description,
@@ -168,7 +177,9 @@ class PluginRegistry:
                 "valid": rec.valid,
                 "error": rec.error,
                 "builtin": rec.builtin,
-                "enabled": get_plugin_enabled(rec.name) if rec.valid else False,
+                "enabled": enabled,
+                "connection_status": connection_status,
+                "connection_detail": connection_detail,
             })
         return out
 
