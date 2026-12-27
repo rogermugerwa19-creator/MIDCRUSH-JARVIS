@@ -200,6 +200,39 @@ class ActionSafetyTests(unittest.TestCase):
         type_text.assert_called_once_with("new query", target=field, clear_first=False)
         self.assertIn("status=done", result)
 
+    def test_screen_type_supports_only_the_os_focused_named_rich_text_surface(self):
+        from types import SimpleNamespace
+        from core import screenact
+        editor = element(0, "Document", role=screenview.ROLE_TEXT)
+        editor.focused = True
+        current = view([editor])
+        delivered = SimpleNamespace(ok=True, error="")
+        with patch.object(screen_agent, "look", return_value=current), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(None, current, "", "No accessible text field matched.")), \
+             patch.object(screen_agent, "_foreground_matches", return_value=(True, "")), \
+             patch.object(screenact, "type_text", return_value=delivered) as type_text, \
+             patch.object(screenact, "field_text", return_value=None):
+            result = screen_agent.screen_type("Document", "A new paragraph")
+        type_text.assert_called_once_with(
+            "A new paragraph", target=None, clear_first=False
+        )
+        self.assertIn("status=unverified", result)
+        self.assertIn("typed", result)
+
+    def test_screen_type_refuses_unfocused_document_surface(self):
+        from core import screenact
+        editor = element(0, "Document", role=screenview.ROLE_TEXT)
+        current = view([editor])
+        with patch.object(screen_agent, "look", return_value=current), \
+             patch.object(screen_agent, "find_target",
+                          return_value=(None, current, "", "No accessible text field matched.")), \
+             patch.object(screenact, "type_text") as type_text:
+            result = screen_agent.screen_type("Document", "Do not type")
+        self.assertIn("status=failed", result)
+        self.assertIn("Focus the intended editor first", result)
+        type_text.assert_not_called()
+
     def test_screen_type_never_uses_vision_fallback(self):
         current = view([])
         with patch.object(screen_agent, "look", return_value=current), patch.object(
