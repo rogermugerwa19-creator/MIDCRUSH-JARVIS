@@ -36,6 +36,15 @@ jobs:
       - name: Run Google Workspace connector tests early
         run: python tools/test_google_workspace.py
 
+      - name: Run Gmail shared Google Workspace tests
+        run: python tools/test_gmail_control.py
+
+      - name: Run Calendar shared Google Workspace tests
+        run: python tools/test_calendar_control.py
+
+      - name: Run plugin argument validation tests
+        run: python tools/test_plugin_argument_validation.py
+
       - name: Run local Notes Vault tests
         run: python tools/test_notes_vault.py
 
