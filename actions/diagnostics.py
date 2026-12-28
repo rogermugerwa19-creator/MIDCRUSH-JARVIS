@@ -247,84 +247,6 @@ def _is_browser_view(view) -> bool:
     )
 
 
-def _browser_bridge_report() -> list[str]:
-    """Ask the authenticated extension for DOM and DevTools evidence when present."""
-    try:
-        from core.browser_bridge import BrowserBridge
-        bridge = BrowserBridge.shared()
-        state = bridge.status()
-        if not state.get("running"):
-            started, start_message = bridge.start()
-            state = bridge.status()
-            if not started:
-                return [
-                    "Optional Chrome DevTools bridge could not start: "
-                    + str(start_message)[:260],
-                    "Native browser diagnostics will continue; no browser control "
-                    "action was performed."
-                ]
-        # An already-installed extension retries while the local bridge is offline.
-        # Give it a short window to reconnect; never install or enable it here.
-        deadline = time.monotonic() + 3.0
-        while not state.get("connected") and time.monotonic() < deadline:
-            time.sleep(0.15)
-            state = bridge.status()
-    except Exception as exc:
-        return ["Chrome bridge status unavailable: " + str(exc)]
-
-    if not state.get("running"):
-        reason = str(state.get("error") or "not started")
-        return [
-            "Optional Chrome DevTools bridge: unavailable (" + reason + ").",
-            "Continuing with native Windows screen capture and accessibility diagnostics; "
-            "no browser extension is required for ordinary browser control or visible-page checks.",
-            "Deep JavaScript-console and network-request details are unavailable without an "
-            "explicit browser debugging connection."
-        ]
-    if not state.get("connected"):
-        return [
-            "Optional Chrome DevTools bridge: not connected; this is not a control failure.",
-            "Continuing with native Windows screen capture and accessibility diagnostics; "
-            "do not ask the user to install an extension just to control or inspect visible browser content.",
-            "Deep JavaScript-console and network-request details require a separate, explicitly "
-            "authorized browser debugging connection."
-        ]
-
-    result = bridge.request("debug", timeout=20.0)
-    if not result.get("ok"):
-        return ["Chrome DevTools inspection failed: " + str(result.get("error") or "unknown error")]
-
-    page = result.get("page") or {}
-    devtools = result.get("devtools") or {}
-    events = list(devtools.get("events") or [])
-    lines = [
-        "Chrome extension bridge: CONNECTED; DOM inspection completed.",
-        "Page title=" + str(page.get("title") or "")[:140]
-        + "; url=" + str(page.get("url") or "")[:240]
-        + "; ready_state=" + str(page.get("ready_state") or "unknown")
-        + "; visible_controls=" + str(len(page.get("controls") or []))
-    ]
-    alerts = [str(item)[:260] for item in (page.get("alerts") or [])[:10]]
-    if alerts:
-        lines.append(outcome.untrusted("Chrome page alerts/errors", " | ".join(alerts)))
-    if events:
-        event_lines = []
-        for event in events[-35:]:
-            kind = str(event.get("kind") or "event")
-            details = " ".join(
-                key + "=" + str(event.get(key))[:180]
-                for key in ("status", "error", "message", "resource", "url", "line")
-                if event.get(key) is not None
-            )
-            event_lines.append(kind + ": " + (details or "event recorded"))
-        lines.append(outcome.untrusted("Chrome DevTools events", "\n".join(event_lines)))
-    else:
-        lines.append("No console/network errors were observed during this short capture window.")
-    if page.get("page_text"):
-        lines.append(outcome.untrusted("Chrome page text", str(page.get("page_text"))[:1800]))
-    return lines
-
-
 _BROWSER_PROCESS_NAMES = {
     "chrome": {"chrome.exe", "chrome"},
     "edge": {"msedge.exe", "msedge"},
@@ -811,18 +733,6 @@ def _runtime_report(player=None) -> list[str]:
     lines.extend(_windows_privilege_report())
     lines.extend(_browser_process_report())
 
-    try:
-        from core.browser_bridge import BrowserBridge
-        bridge = BrowserBridge.shared().status()
-        state = "connected" if bridge.get("connected") else (
-            "optional bridge ready but not connected" if bridge.get("running")
-            else "optional bridge not running"
-        )
-        lines.append("Optional Chrome DevTools bridge: " + state)
-        if bridge.get("error"):
-            lines.append("Chrome bridge startup error: " + str(bridge.get("error"))[:300])
-    except Exception as exc:
-        lines.append("Chrome bridge status unavailable: " + str(exc))
 
     try:
         import psutil
@@ -888,6 +798,18 @@ def _diagnostics_unchecked(
                 lines.extend(_browser_window_report(
                     current_view=view, allowed_process=approved_app
                 ))
+                # Deep browser diagnostics use a native, read-only CDP client
+                # only when the existing process already exposes a loopback endpoint.
+                # No extension, browser restart, profile change or debugger takeover.
+                if mode == "browser_debug":
+                    try:
+                        from actions.browser_debugger import inspect_existing_browser
+                        lines.extend(inspect_existing_browser())
+                    except Exception as exc:
+                        lines.append(
+                            "Native DevTools diagnostics unavailable: "
+                            + f"{type(exc).__name__}: {exc}"
+                        )
                 lines.append(
                     "Browser diagnosis is native-only: Windows process inventory, "
                     "visible-window inspection and UI Automation. No browser extension "
