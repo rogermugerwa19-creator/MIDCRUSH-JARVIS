@@ -137,6 +137,18 @@ class BrowserBridgeControlTests(unittest.TestCase):
         self.assertIn("another debugger may own this tab", debug_branch)
         self.assertIn("JERVIS did not detach or interfere with it", debug_branch)
 
+    def test_extension_searches_embedded_frames_for_editor_controls(self):
+        source = (ROOT / "browser_extension" / "service_worker.js").read_text(
+            encoding="utf-8"
+        )
+        helper = source.split("async function runPageOperation", 1)[1].split(
+            "const debugEvents", 1
+        )[0]
+        self.assertIn("allFrames: true", helper)
+        self.assertIn("more than one frame", helper)
+        self.assertIn('if (operation === "page_info")', helper)
+        self.assertIn('if (operation === "scroll")', helper)
+
     def test_bridge_disconnected_uses_existing_native_fallback(self):
         bridge = Mock()
         bridge.status.return_value = {"running": True, "connected": False}
