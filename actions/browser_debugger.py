@@ -130,7 +130,7 @@ def _page_snapshot(page) -> dict:
         ready_state: document.readyState,
         html_bytes: document.documentElement ? document.documentElement.outerHTML.length : 0,
         images: images.length,
-        broken_images: brokenImages.slice(0, 20).map(i => i.currentSrc || i.src).map(s => s.split('?')[0].slice(0,300)),
+        broken_images: brokenImages.slice(0, 20).map(i => i.currentSrc || i.src).map(s => safeResourceName(s)),
         forms: forms.length,
         controls: controls.length,
         invisible_controls: invisibleControls.length,
