@@ -137,6 +137,13 @@ function pageOperation(operation, args) {
       page_text: bodyText,
       controls: controls(),
       alerts,
+      images: Array.from(document.images).filter(visible).slice(0, 30).map(img => ({
+        alt: String(img.alt || "").slice(0, 180),
+        src: cleanUrl(img.currentSrc || img.src || ""),
+        loaded: !!(img.complete && img.naturalWidth > 0),
+        width: img.naturalWidth || 0,
+        height: img.naturalHeight || 0
+      })),
       scroll: {
         x: window.scrollX, y: window.scrollY,
         width: document.documentElement.scrollWidth,
@@ -254,6 +261,9 @@ async function runPageOperation(tabId, operation, args) {
       ...top,
       controls: entries.flatMap(row => (row.controls || []).map(control => ({
         ...control, frame_id: row.frame_id
+      }))),
+      images: entries.flatMap(row => (row.images || []).map(item => ({
+        ...item, frame_id: row.frame_id
       }))),
       page_text: entries.map(row => row.frame_id === 0 ? (row.page_text || "") :
         (row.page_text ? "\\n[Embedded frame " + row.frame_id + "]\\n" + row.page_text.slice(0, 2500) : ""))
