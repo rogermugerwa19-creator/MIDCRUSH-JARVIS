@@ -124,6 +124,19 @@ class BrowserBridgeControlTests(unittest.TestCase):
         self.assertIn("status=failed", result)
         fallback.assert_not_called()
 
+    def test_extension_debug_keeps_page_inspection_when_cdp_is_busy(self):
+        source = (ROOT / "browser_extension" / "service_worker.js").read_text(
+            encoding="utf-8"
+        )
+        debug_branch = source.split('if (operation === "debug")', 1)[1].split(
+            "async function runCommand", 1
+        )[0]
+        self.assertIn("let debuggerUnavailable = \"\"", debug_branch)
+        self.assertIn("catch (error)", debug_branch)
+        self.assertIn("available: !debuggerUnavailable", debug_branch)
+        self.assertIn("another debugger may own this tab", debug_branch)
+        self.assertIn("JERVIS did not detach or interfere with it", debug_branch)
+
     def test_bridge_disconnected_uses_existing_native_fallback(self):
         bridge = Mock()
         bridge.status.return_value = {"running": True, "connected": False}
