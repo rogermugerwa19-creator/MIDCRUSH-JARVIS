@@ -146,6 +146,8 @@ class BrowserBridgeControlTests(unittest.TestCase):
         )[0]
         self.assertIn("allFrames: true", helper)
         self.assertIn("more than one frame", helper)
+        self.assertIn("images: Array.from(document.images)", source)
+        self.assertIn("images: entries.flatMap", helper)
         self.assertIn('if (operation === "page_info")', helper)
         self.assertIn('if (operation === "scroll")', helper)
 
