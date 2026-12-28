@@ -211,9 +211,10 @@ def find_element(
         fold(token) for token in re.findall(r"\w+", str(description or ""))
     ]
     generic_folded = {fold(term) for term in generic_ui_terms}
-    query_core = "".join(
+    core_words = [
         token for token in query_words if token and token not in generic_folded
-    )
+    ]
+    query_core = "".join(core_words)
     if query_core and query_core != query:
         core_hits = []
         for el in hits:
@@ -222,12 +223,10 @@ def find_element(
                 continue
             # fold() intentionally removes spaces and punctuation, so compare
             # the compact phrase and accept a final control name only at a
-            # token boundary in the original request.
+            # token boundary after generic UI words have been removed.
             if query_core == label or any(
-                query_core.endswith("".join(query_words[index:]))
-                and "".join(query_words[index:]) == label
-                for index in range(len(query_words))
-                if query_words[index] and query_words[index] not in generic_folded
+                "".join(core_words[index:]) == label
+                for index in range(len(core_words))
             ):
                 core_hits.append(el)
         if len(core_hits) == 1:
