@@ -618,6 +618,49 @@ def _application_event_log_report(approved_app: str) -> list[str]:
         return ["Windows Application event log unavailable: " + f"{type(exc).__name__}: {exc}"]
 
 
+
+def _application_recovery_guidance(report_lines: list[str]) -> list[str]:
+    """Turn app-debug evidence into a cautious, app-scoped recovery plan."""
+    report = "\n".join(str(line) for line in report_lines).casefold()
+    guidance = ["Suggested recovery plan (no changes have been made):"]
+
+    if "did not receive a response within" in report or "not responding" in report:
+        guidance.extend([
+            "  1. Treat the app as potentially hung; do not send repeated clicks or keystrokes.",
+            "  2. If it becomes responsive, save the user's work before attempting recovery.",
+            "  3. If it remains hung, ask before closing or restarting the app; unsaved work may be lost.",
+        ])
+    elif "event 1000" in report or "event 1001" in report:
+        guidance.extend([
+            "  1. A Windows crash/error record was found; inspect its faulting application/module and timestamp.",
+            "  2. Check whether the same failure repeats after a normal, user-approved app reopen.",
+            "  3. Do not delete app data or reset the profile as a first-line fix.",
+        ])
+    elif "visible application error indicators:" in report:
+        guidance.extend([
+            "  1. Capture the exact visible error text and identify the failing operation.",
+            "  2. Check the app's own recovery or help path before changing files or settings.",
+            "  3. Apply only a fix tied to the confirmed error; verify the same operation afterward.",
+        ])
+    elif "backend=none" in report or "degraded=true" in report:
+        guidance.extend([
+            "  1. The inspection backend is degraded; this is not proof the app itself is broken.",
+            "  2. Recheck the approved app's visible window and accessibility provider.",
+            "  3. Avoid blind coordinate input until the intended control can be identified.",
+        ])
+    elif "no visible window was found" in report:
+        guidance.extend([
+            "  1. The approved executable has no visible window; check whether it is minimized or running in the background.",
+            "  2. Do not launch a second instance or terminate existing processes without confirmation.",
+        ])
+    else:
+        guidance.extend([
+            "  1. No specific crash or hang signature was established from the captured evidence.",
+            "  2. Reproduce the issue once and collect the exact error text or failing step.",
+            "  3. Do not reset, reinstall, or change app data based on an inconclusive report.",
+        ])
+    return guidance
+
 def _application_window_report(
     current_view=None, max_windows: int = 6, allowed_process: str = ""
 ) -> list[str]:
@@ -723,6 +766,7 @@ def _application_window_report(
         lines.extend(_application_event_log_report(
             approved_process or (candidates[0][1] if candidates else "")
         ))
+        lines.extend(_application_recovery_guidance(lines))
         return lines
     except Exception as exc:
         return ["Native application-window inspection unavailable: " + f"{type(exc).__name__}: {exc}"]
