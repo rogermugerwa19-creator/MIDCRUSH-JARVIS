@@ -29,7 +29,13 @@ def _safe_url(value: object) -> str:
         parts = urlsplit(raw)
         if parts.scheme not in {"http", "https", "ws", "wss"}:
             return raw[:300]
-        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))[:500]
+        # Never echo URL user-info: it can contain credentials even when
+        # query strings and fragments have been removed.
+        host = parts.hostname or ""
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        port = f":{parts.port}" if parts.port else ""
+        return urlunsplit((parts.scheme, host + port, parts.path, "", ""))[:500]
     except Exception:
         return raw[:300]
 
@@ -95,10 +101,27 @@ def _page_snapshot(page) -> dict:
                s.visibility === 'hidden';
       });
       const resources = performance.getEntriesByType('resource');
+      const safeResourceName = value => {
+        try {
+          const u = new URL(value, location.href);
+          return (u.origin + u.pathname).slice(0, 300);
+        } catch (_) {
+          return String(value || '').split(/[?#]/, 1)[0].slice(0, 300);
+        }
+      };
+      // Resource Timing keeps completed-request evidence after the request
+      // event has passed. This catches HTTP failures from before JERVIS
+      // attached its live CDP listeners, when the browser exposes the status.
+      const failedResources = resources
+        .filter(r => Number(r.responseStatus || 0) >= 400)
+        .slice(-30)
+        .map(r => ({name: safeResourceName(r.name),
+                    status: Number(r.responseStatus || 0),
+                    duration_ms: Math.round(r.duration)}));
       const slowResources = resources
         .filter(r => r.duration >= 1500)
         .slice(-20)
-        .map(r => ({name: r.name.split('?')[0].slice(0, 300),
+        .map(r => ({name: safeResourceName(r.name),
                     duration_ms: Math.round(r.duration),
                     transfer_bytes: r.transferSize || 0}));
       return {
@@ -112,6 +135,7 @@ def _page_snapshot(page) -> dict:
         controls: controls.length,
         invisible_controls: invisibleControls.length,
         resource_count: resources.length,
+        failed_resources: failedResources,
         slow_resources: slowResources,
         dom_content_loaded_ms: Math.round(performance.timing.domContentLoadedEventEnd - performance.timing.navigationStart) || 0,
         load_complete_ms: Math.round(performance.timing.loadEventEnd - performance.timing.navigationStart) || 0
@@ -211,11 +235,17 @@ def inspect_existing_browser(capture_seconds: float = 2.0) -> list[str]:
                 f"forms={snapshot.get('forms')}; controls={snapshot.get('controls')} "
                 f"(invisible={snapshot.get('invisible_controls')}); "
                 f"resources={snapshot.get('resource_count')}; "
+                f"completed_http_errors={len(snapshot.get('failed_resources') or [])}; "
                 f"DOMContentLoaded={snapshot.get('dom_content_loaded_ms')}ms; "
                 f"load={snapshot.get('load_complete_ms')}ms"
             )
             for image_url in (snapshot.get("broken_images") or [])[:8]:
                 lines.append("  Broken image: " + str(image_url)[:300])
+            for resource in (snapshot.get("failed_resources") or [])[:12]:
+                lines.append(
+                    f"  Completed resource HTTP error: status={resource.get('status')}; "
+                    f"{resource.get('name')}; duration={resource.get('duration_ms')}ms"
+                )
             for resource in (snapshot.get("slow_resources") or [])[:8]:
                 lines.append(
                     f"  Slow resource: {resource.get('duration_ms')}ms; "
