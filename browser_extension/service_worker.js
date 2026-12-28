@@ -400,17 +400,31 @@ async function execute(command) {
     const inspection = await chrome.scripting.executeScript({
       target: {tabId: tab.id}, func: pageOperation, args: ["inspect", {}]
     });
-    const debuggerResult = await withDebugger(tab.id, async () => {
-      await pause(1400);
-      return (debugEvents.get(tab.id) || []).slice(-60);
-    });
+    let debuggerResult = [];
+    let debuggerUnavailable = "";
+    try {
+      debuggerResult = await withDebugger(tab.id, async () => {
+        await pause(1400);
+        return (debugEvents.get(tab.id) || []).slice(-60);
+      });
+    } catch (error) {
+      // Chrome permits only one chrome.debugger attachment per tab. ChatGPT
+      // Desktop, DevTools or another approved debugger may already own it.
+      // Preserve that session: keep the page-level inspection and report that
+      // CDP events are unavailable instead of failing the whole diagnosis.
+      debuggerUnavailable = String(error?.message || error).slice(0, 400);
+    }
     return {
       ok: true, tab: {id: tab.id, title: tab.title || "", url: safeUrl(tab.url || "")},
       page: inspection?.[0]?.result || {},
       devtools: {
         source: "Chrome DevTools Protocol debugger session",
+        available: !debuggerUnavailable,
         events: debuggerResult,
-        note: "Only events observed while this diagnostic session was attached are included; no page reload was forced."
+        unavailable_reason: debuggerUnavailable,
+        note: debuggerUnavailable
+          ? "Page inspection succeeded, but another debugger may own this tab. JERVIS did not detach or interfere with it."
+          : "Only events observed while this diagnostic session was attached are included; no page reload was forced."
       }
     };
   }
