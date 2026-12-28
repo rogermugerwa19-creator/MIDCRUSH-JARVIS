@@ -51,3 +51,24 @@ def test_page_snapshot_collects_completed_http_resource_failures():
     assert snapshot["failed_resources"][0]["name"].endswith("/app.js")
     assert "responseStatus" in page.script
     assert "failedResources" in page.script
+
+
+
+def test_browser_control_debug_action_routes_to_read_only_browser_diagnostics(monkeypatch):
+    import actions.diagnostics as diagnostics_module
+    from actions.browser_control import browser_control
+
+    calls = {}
+
+    def fake_diagnostics(parameters, player=None):
+        calls["parameters"] = parameters
+        calls["player"] = player
+        return "JERVIS DIAGNOSTIC REPORT (read-only)"
+
+    monkeypatch.setattr(diagnostics_module, "diagnostics", fake_diagnostics)
+    player = object()
+    result = browser_control({"action": "debug"}, player=player)
+
+    assert result == "JERVIS DIAGNOSTIC REPORT (read-only)"
+    assert calls["parameters"] == {"mode": "browser_debug"}
+    assert calls["player"] is player
