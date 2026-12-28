@@ -1,0 +1,53 @@
+from actions.browser_debugger import _page_snapshot, _safe_url
+
+
+class _FakePage:
+    def __init__(self):
+        self.script = ""
+
+    def evaluate(self, script):
+        self.script = script
+        return {
+            "title": "Example",
+            "url": "https://example.test/page?session=secret",
+            "ready_state": "complete",
+            "html_bytes": 1200,
+            "images": 2,
+            "broken_images": [],
+            "forms": 1,
+            "controls": 4,
+            "invisible_controls": 0,
+            "resource_count": 3,
+            "failed_resources": [
+                {
+                    "name": "https://cdn.example.test/app.js",
+                    "status": 503,
+                    "duration_ms": 220,
+                }
+            ],
+            "slow_resources": [],
+            "dom_content_loaded_ms": 310,
+            "load_complete_ms": 620,
+        }
+
+
+def test_safe_url_removes_query_fragment_and_user_info():
+    assert _safe_url(
+        "https://user:password@example.test/path?token=secret#section"
+    ) == "https://example.test/path"
+
+
+def test_safe_url_preserves_local_devtools_websocket_host_and_port():
+    assert _safe_url("ws://127.0.0.1:9222/devtools/browser/abc?token=x") == (
+        "ws://127.0.0.1:9222/devtools/browser/abc"
+    )
+
+
+def test_page_snapshot_collects_completed_http_resource_failures():
+    page = _FakePage()
+    snapshot = _page_snapshot(page)
+
+    assert snapshot["failed_resources"][0]["status"] == 503
+    assert snapshot["failed_resources"][0]["name"].endswith("/app.js")
+    assert "responseStatus" in page.script
+    assert "failedResources" in page.script
