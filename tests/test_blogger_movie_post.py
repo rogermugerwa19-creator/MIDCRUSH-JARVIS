@@ -59,6 +59,38 @@ class BloggerMoviePostTests(unittest.TestCase):
 
         self.assertTrue(blogger._valid_image_url("https://cdn.example/poster.jpg"))
 
+    @patch("actions.web_search._research", return_value="Moana is an animated adventure about a young wayfinder.")
+    @patch("actions.blogger_movie_post._find_image")
+    def test_prepare_with_explicit_title_does_not_require_devtools(self, find_image, research):
+        find_image.return_value = {
+            "title": "Moana poster",
+            "image_url": "https://cdn.example/moana.jpg",
+            "source_page": "https://example.com/moana",
+            "publisher": "Example",
+        }
+
+        result = blogger.blogger_movie_post({"action": "prepare", "movie_title": "Moana"})
+
+        self.assertIn("status=done", result)
+        self.assertIn("movie_title=Moana", result)
+        self.assertIn("https://cdn.example/moana.jpg", result)
+        find_image.assert_called_once_with("Moana")
+        research.assert_called_once()
+
+    @patch("actions.browser_debugger._devtools_endpoints", return_value=[])
+    def test_create_draft_reports_missing_connection_without_claiming_success(self, endpoints):
+        result = blogger.blogger_movie_post({
+            "action": "create_draft",
+            "movie_title": "Moana",
+            "description": "Moana is an animated adventure about a young wayfinder who sails beyond her island to restore the heart of Te Fiti.",
+            "image_url": "",
+        })
+
+        self.assertIn("status=failed", result)
+        self.assertIn("Blogger insertion is blocked", result)
+        self.assertNotIn("status=done", result)
+        endpoints.assert_called_once()
+
     def test_tool_is_draft_only_and_exposes_two_steps(self):
         self.assertEqual(blogger.TOOL["name"], "blogger_movie_post")
         description = blogger.TOOL["description"].lower()
