@@ -32,7 +32,17 @@ class BloggerMoviePostTests(unittest.TestCase):
         })
         self.assertEqual(blogger._source_movie_title(page), "Night Runner - Full Movie")
 
-    def test_rejects_non_http_image_url(self):
+    @patch("actions.blogger_movie_post.urllib.request.urlopen")
+    def test_rejects_html_search_page_as_image(self, mocked_open):
+        response = MagicMock()
+        response.status = 200
+        response.headers = {"Content-Type": "text/html; charset=utf-8"}
+        response.read.return_value = b"<html>search results</html>"
+        manager = MagicMock()
+        manager.__enter__.return_value = response
+        manager.__exit__.return_value = False
+        mocked_open.return_value = manager
+
         self.assertFalse(blogger._valid_image_url("javascript:alert(1)"))
         self.assertFalse(blogger._valid_image_url("https://example.com/search?q=poster"))
 
