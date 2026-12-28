@@ -252,5 +252,39 @@ class NativeAppDebugTests(unittest.TestCase):
         debug.assert_not_called()
 
 
+    def test_recovery_plan_for_hung_app_warns_against_repeated_input(self):
+        from actions.diagnostics import _application_recovery_guidance
+        guidance = "\\n".join(_application_recovery_guidance([
+            "window responsiveness: Windows did not receive a response within 900 ms",
+        ])).lower()
+        self.assertIn("potentially hung", guidance)
+        self.assertIn("repeated clicks or keystrokes", guidance)
+        self.assertIn("unsaved work may be lost", guidance)
+
+    def test_recovery_plan_for_crash_event_avoids_destructive_reset(self):
+        from actions.diagnostics import _application_recovery_guidance
+        guidance = "\\n".join(_application_recovery_guidance([
+            "Event 1000 | Application Error | app.exe crashed",
+        ])).lower()
+        self.assertIn("faulting application/module", guidance)
+        self.assertIn("do not delete app data", guidance)
+
+    def test_recovery_plan_for_degraded_accessibility_does_not_assume_app_failure(self):
+        from actions.diagnostics import _application_recovery_guidance
+        guidance = "\\n".join(_application_recovery_guidance([
+            "backend=none; degraded=True",
+        ])).lower()
+        self.assertIn("not proof the app itself is broken", guidance)
+        self.assertIn("avoid blind coordinate input", guidance)
+
+    def test_inconclusive_recovery_plan_rejects_reset_as_first_step(self):
+        from actions.diagnostics import _application_recovery_guidance
+        guidance = "\\n".join(_application_recovery_guidance([
+            "No matching crash/hang event records found.",
+        ])).lower()
+        self.assertIn("no specific crash or hang signature", guidance)
+        self.assertIn("do not reset, reinstall", guidance)
+
+
 if __name__ == "__main__":
     unittest.main()
