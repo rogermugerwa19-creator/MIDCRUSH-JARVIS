@@ -242,16 +242,19 @@ def _create_draft(browser, title: str, description: str, image: dict[str, str],
                 "the image was not claimed as inserted."
             )
         # Verify the image exists in the post editor, not merely in the dialog.
-        try:
-            image_count = page.locator('img[src="' + image["image_url"].replace('"', '\\"') + '"]').count()
-        except Exception:
-            image_count = 0
-        if image_count < 1:
-            # Blogger can wrap the image in its own iframe/editor surface.
-            image_count = sum(
-                frame.locator("img").count() for frame in page.frames
-                if frame != page.main_frame
-            )
+        image_present = False
+        for frame in page.frames:
+            try:
+                image_present = bool(frame.locator("img").evaluate_all(
+                    "(nodes, expected) => nodes.some(node => "
+                    "node.src === expected || node.currentSrc === expected)",
+                    image["image_url"],
+                ))
+                if image_present:
+                    break
+            except Exception:
+                continue
+        if not image_present:
         if image_count < 1:
             raise RuntimeError(
                 "Blogger accepted the image dialog, but the editor did not expose "
