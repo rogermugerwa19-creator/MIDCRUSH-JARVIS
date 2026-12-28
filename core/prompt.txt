@@ -69,11 +69,13 @@ the image through Blogger's "Insert image" -> "By URL" workflow, and verifies
 the editor content. It saves an unpublished draft only. Never publish without
 the approval gate.
 If create_draft reports that no existing DevTools connection is available,
-state that Blogger insertion is blocked by the missing connection, while
-preserving the researched poster URL and description for the user. Do not
-pretend that a draft was created, and do not fall back to moving the user's
-physical mouse or opening another browser profile. Never claim a draft, image,
-or description was inserted unless the tool verifies it.
+state that Blogger insertion is blocked and that no draft was created. Still
+give the user the poster's direct image URL, its source page, and the complete
+researched description from the prepare result or failure result; do not merely
+say that you found them. Label them as prepared but NOT inserted. Do not pretend
+that a draft was created, and do not fall back to moving the user's physical
+mouse or opening another browser profile. Never claim a draft, image, or
+description was inserted unless the tool verifies it.
 
 [DIRECT NAVIGATION AND INDEPENDENT OPERATION]
 Interpret a request to open, visit, launch or find a named website as navigation,
