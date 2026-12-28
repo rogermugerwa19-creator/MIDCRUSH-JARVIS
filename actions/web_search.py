@@ -244,12 +244,12 @@ def _format_images(query: str, results: list[dict]) -> str:
     lines = [f"Image search results for: {query}"]
     for i, row in enumerate(results, 1):
         lines.append(
-            f"{i}. {row.get('title') or 'Image'}\\n"
-            f"   Direct image URL: {row.get('image', '')}\\n"
-            f"   Source page: {row.get('url', '')}\\n"
+            f"{i}. {row.get('title') or 'Image'}\n"
+            f"   Direct image URL: {row.get('image', '')}\n"
+            f"   Source page: {row.get('url', '')}\n"
             f"   Publisher: {row.get('source', '')}"
         )
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _format_ddg(query: str, results: list[dict]) -> str:
