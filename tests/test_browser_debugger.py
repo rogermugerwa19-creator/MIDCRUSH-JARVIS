@@ -51,6 +51,7 @@ def test_page_snapshot_collects_completed_http_resource_failures():
     assert snapshot["failed_resources"][0]["name"].endswith("/app.js")
     assert "responseStatus" in page.script
     assert "failedResources" in page.script
+    assert "map(s => safeResourceName(s))" in page.script
 
 
 
