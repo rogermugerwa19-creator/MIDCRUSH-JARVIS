@@ -1,5 +1,5 @@
 from actions.browser_debugger import (
-    _diagnostic_hints, _page_snapshot, _safe_diagnostic_text, _safe_url,
+    _browser_recovery_plan, _diagnostic_hints, _page_snapshot, _safe_diagnostic_text, _safe_url,
 )
 
 
@@ -111,3 +111,33 @@ def test_diagnostic_hints_are_honest_when_no_failure_is_captured():
     report = "\\n".join(hints).lower()
 
     assert "does not prove" in report
+
+
+def test_browser_recovery_plan_respects_rate_limits():
+    plan = "\\n".join(_browser_recovery_plan(
+        [{"kind": "http_error", "status": 429}], [],
+    )).lower()
+    assert "pause repeated requests" in plan
+    assert "rapid refresh loops" in plan
+
+
+def test_browser_recovery_plan_does_not_bypass_certificate_security():
+    plan = "\\n".join(_browser_recovery_plan(
+        [{"kind": "request_failed", "error": "ERR_CERT_AUTHORITY_INVALID"}], [],
+    )).lower()
+    assert "certificate status" in plan
+    assert "do not bypass certificate warnings" in plan
+
+
+def test_browser_recovery_plan_protects_unsaved_page_work():
+    plan = "\\n".join(_browser_recovery_plan([], [])).lower()
+    assert "preserve unsaved page content" in plan
+    assert "did not establish a safe automatic repair" in plan
+
+
+def test_browser_recovery_plan_handles_server_errors_without_blind_retries():
+    plan = "\\n".join(_browser_recovery_plan(
+        [], [{"failed_resources": [{"status": 503, "name": "https://site.test/api"}]}],
+    )).lower()
+    assert "server/upstream failure" in plan
+    assert "preserve form work" in plan
