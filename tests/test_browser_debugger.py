@@ -1,4 +1,6 @@
-from actions.browser_debugger import _page_snapshot, _safe_diagnostic_text, _safe_url
+from actions.browser_debugger import (
+    _diagnostic_hints, _page_snapshot, _safe_diagnostic_text, _safe_url,
+)
 
 
 class _FakePage:
@@ -89,3 +91,23 @@ def test_safe_diagnostic_text_redacts_url_and_common_secret_values():
     assert "bearer-value" not in safe
     assert "https://example.test/path" in safe
     assert "[REDACTED]" in safe
+
+
+
+def test_diagnostic_hints_explain_http_failures_without_claiming_a_certain_fix():
+    hints = _diagnostic_hints(
+        [{"kind": "http_error", "status": 429}],
+        [{"failed_resources": [{"status": 503}]}],
+    )
+    report = "\\n".join(hints).lower()
+
+    assert "rate-limiting" in report
+    assert "http 5xx" in report
+    assert "next checks" in report
+
+
+def test_diagnostic_hints_are_honest_when_no_failure_is_captured():
+    hints = _diagnostic_hints([], [{"failed_resources": []}])
+    report = "\\n".join(hints).lower()
+
+    assert "does not prove" in report
