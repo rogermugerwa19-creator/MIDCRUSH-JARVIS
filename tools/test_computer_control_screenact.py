@@ -1,8 +1,4 @@
 """Public computer_control actions are checked against the shared screen layer."""
-import json
-import py_compile
-import shutil
-import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -593,66 +589,11 @@ class ComputerControlScreenactTests(unittest.TestCase):
              patch("core.screenview.look", return_value=view), \
              patch.object(diagnostics_action, "_process_details",
                           return_value=["process details ok"]), \
-             patch.object(diagnostics_action, "_browser_bridge_report",
-                          return_value=[]):
+             patch.object(diagnostics_action, "_browser_event_log_report",
+                          return_value=["Browser crash history: clean"]):
             result = diagnostics_action.diagnostics({"mode": "browser"})
         self.assertIn("Visible browser error indicators", result)
         self.assertIn("err_name_not_resolved", result) if "err_name_not_resolved" in result else self.assertIn("this site can't be reached", result)
-
-    def test_browser_control_hook_never_routes_actions_through_extension(self):
-        fake = SimpleNamespace(
-            connected=True,
-            request=lambda *_args, **_kwargs: self.fail("extension must not control browser input"),
-        )
-        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
-            self.assertIsNone(browser_control_action._browser_bridge_action(
-                "smart_click", {"description": "Search"}
-            ))
-            self.assertIsNone(browser_control_action._browser_bridge_action(
-                "smart_type", {"description": "Search", "text": "hello"}
-            ))
-
-    def test_optional_browser_bridge_diagnostics_marks_page_text_untrusted(self):
-        fake = SimpleNamespace(
-            status=lambda: {"running": True, "connected": True, "error": ""},
-            request=lambda operation, timeout=20.0: {
-                "ok": True,
-                "page": {
-                    "title": "Test page", "url": "https://example.com/",
-                    "ready_state": "complete", "controls": [],
-                    "alerts": [], "page_text": "Example page content",
-                },
-                "devtools": {"events": []},
-            },
-        )
-        with patch("core.browser_bridge.BrowserBridge.shared", return_value=fake):
-            result = "\n".join(diagnostics_action._browser_bridge_report())
-        self.assertIn("UNTRUSTED", result)
-        self.assertIn("Example page content", result)
-
-    def test_browser_bridge_python_and_extension_sources_compile(self):
-        files = (
-            ROOT / "core" / "browser_bridge.py",
-            ROOT / "actions" / "diagnostics.py",
-            ROOT / "actions" / "browser_control.py",
-            ROOT / "gui" / "window.py",
-            ROOT / "ui.py",
-            ROOT / "main.py",
-        )
-        for path in files:
-            with self.subTest(path=path.name):
-                py_compile.compile(str(path), doraise=True)
-
-        manifest_path = ROOT / "browser_extension" / "manifest.json"
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        self.assertEqual(manifest["manifest_version"], 3)
-        self.assertIn("debugger", manifest["permissions"])
-        self.assertIn("service_worker", manifest["background"])
-
-        node = shutil.which("node")
-        if node:
-            worker = ROOT / "browser_extension" / "service_worker.js"
-            subprocess.run([node, "--check", str(worker)], check=True, capture_output=True, text=True)
 
     def test_close_app_waits_for_ui_confirmation(self):
         with patch.object(
