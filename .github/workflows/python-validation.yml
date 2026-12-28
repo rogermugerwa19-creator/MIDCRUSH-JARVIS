@@ -66,6 +66,9 @@ jobs:
       - name: Test web image search
         run: python tools/test_web_search_images.py
 
+      - name: Test browser bridge frame-aware control
+        run: python tools/test_browser_bridge_control.py
+
       - name: Validate plugin declarations
         run: |
           python - <<'PY'
