@@ -21,6 +21,9 @@ _TEST_MODULES = (
     "tests.test_chrome_foreground_matching",
     "tests.test_foreground_browser_detection",
     "tests.test_desktop_diagnostics",
+    "tools.test_browser_debugger",
+    "tools.test_diagnostics",
+    "tools.test_native_browser_recovery",
 )
 _TEST_TIMEOUT_SECONDS = 150
 
