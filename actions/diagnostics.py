@@ -333,8 +333,8 @@ def _browser_event_log_report() -> list[str]:
             "$events = Get-WinEvent -FilterHashtable @{LogName='Application'; "
             "Id=@(1000,1001,1002,33); StartTime=(Get-Date).AddDays(-7)} "
             "-MaxEvents 300 -ErrorAction SilentlyContinue | "
-            "Where-Object { $_.Message -and ($names | Where-Object { "
-            "$_.Message.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) } | "
+            "Where-Object { $message = $_.Message; $message -and ($names | Where-Object { "
+            "$message.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) } | "
             "Select-Object -First 10 TimeCreated,Id,ProviderName,Message; "
             "if ($events) { $events | ConvertTo-Json -Depth 3 -Compress }"
         )
