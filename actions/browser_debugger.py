@@ -52,15 +52,15 @@ def _safe_diagnostic_text(value: object) -> str:
             raw = raw[:-1]
         return _safe_url(raw) + suffix
 
-    text = re.sub(r"https?://[^\\s\\\"'<>]+", clean_url, text, flags=re.IGNORECASE)
+    text = re.sub(r"https?://[^\s\"'<>]+", clean_url, text, flags=re.IGNORECASE)
     text = re.sub(
-        r"(?i)\\b(authorization\\s*[:=]\\s*bearer\\s+)[^\\s,;]+",
-        r"\\1[REDACTED]",
+        r"(?i)\b(authorization\s*[:=]\s*bearer\s+)[^\s,;]+",
+        r"\1[REDACTED]",
         text,
     )
     text = re.sub(
-        r"(?i)\\b(token|access_token|refresh_token|api[_-]?key|password|passwd|secret|session|client_secret|code)(\\s*[=:]\\s*)[^\\s&;,]+",
-        r"\\1\\2[REDACTED]",
+        r"(?i)\b(token|access_token|refresh_token|api[_-]?key|password|passwd|secret|session|client_secret|code)(\s*[=:]\s*)[^\s&;,]+",
+        r"\1\2[REDACTED]",
         text,
     )
     return text[:2000]
