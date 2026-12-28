@@ -15,6 +15,7 @@ from core.appidentity import fold
 from core import outcome
 
 _SESSION_ALLOWED: set[str] = set()
+_SESSION_WIDE_ALLOWED = False
 _LOCK = threading.RLock()
 
 # These actions inspect or operate the user's desktop. Pure data helpers and
@@ -118,11 +119,85 @@ def _resolve_app(target_app: str = "") -> tuple[str, str, str]:
 
 def is_allowed(app_key: str) -> bool:
     with _LOCK:
-        return bool(app_key) and app_key in _SESSION_ALLOWED
+        return bool(app_key) and (_SESSION_WIDE_ALLOWED or app_key in _SESSION_ALLOWED)
+
+
+def full_session_access_enabled() -> bool:
+    with _LOCK:
+        return bool(_SESSION_WIDE_ALLOWED)
+
+
+def full_session_access_status() -> str:
+    if full_session_access_enabled():
+        return (
+            "JERVIS broad desktop access is ENABLED for this running session. "
+            "It covers ordinary screen, accessibility, mouse and keyboard actions "
+            "across applications. It expires when JERVIS exits and can be revoked "
+            "with computer_control action='revoke_full_control'. It does not grant "
+            "administrator rights, bypass Windows security prompts, or remove "
+            "separate confirmation for sensitive or irreversible actions."
+        )
+    return (
+        "JERVIS broad desktop access is OFF. Access is requested per application. "
+        "Use computer_control action='grant_full_control' to request one "
+        "session-wide approval."
+    )
+
+
+def request_full_session_access(player=None) -> str:
+    """Ask once for broad, session-only desktop access; never grant silently."""
+    if full_session_access_enabled():
+        return full_session_access_status()
+    try:
+        from core import confirm
+        if confirm.pending_title():
+            return outcome.failed(
+                "computer_use",
+                "Another permission request is already pending. Resolve it first.",
+            )
+
+        def approved_run() -> str:
+            global _SESSION_WIDE_ALLOWED
+            with _LOCK:
+                _SESSION_WIDE_ALLOWED = True
+            return full_session_access_status()
+
+        def report(result: str) -> None:
+            say = getattr(player, "request_say", None) if player else None
+            if callable(say):
+                say(
+                    "The user approved broad desktop access for this JERVIS session. "
+                    "Continue the user's requested work across applications without "
+                    "asking for separate app-access approval again. Still obtain "
+                    "the normal confirmation for sensitive or irreversible actions, "
+                    "and report the result accurately."
+                )
+
+        return confirm.request(
+            key="computer_use:full_session",
+            title="Allow JERVIS broad desktop access for this session?",
+            detail=(
+                "This grants JERVIS screen inspection, accessibility reading, "
+                "mouse and keyboard interaction across desktop applications until "
+                "JERVIS exits or you revoke access. It does not grant administrator "
+                "rights, bypass Windows security prompts, or approve sending, "
+                "publishing, deleting, purchasing, sharing, or other sensitive "
+                "actions. Those still require their own confirmation."
+            ),
+            run=approved_run,
+            report=report,
+        )
+    except Exception as exc:
+        return outcome.failed(
+            "computer_use",
+            f"Could not request broad desktop access ({type(exc).__name__}: {exc}). Nothing was granted.",
+        )
 
 
 def allowed_apps() -> tuple[str, ...]:
     with _LOCK:
+        if _SESSION_WIDE_ALLOWED:
+            return ("*",)
         return tuple(sorted(_SESSION_ALLOWED))
 
 
@@ -139,16 +214,20 @@ def revoke_app(app_key: str) -> bool:
 
 def revoke_all() -> int:
     """Revoke every current-session desktop approval and return the count."""
+    global _SESSION_WIDE_ALLOWED
     with _LOCK:
-        count = len(_SESSION_ALLOWED)
+        count = len(_SESSION_ALLOWED) + (1 if _SESSION_WIDE_ALLOWED else 0)
         _SESSION_ALLOWED.clear()
+        _SESSION_WIDE_ALLOWED = False
         return count
 
 
 def reset_session_permissions() -> None:
     """Test/support hook; permissions naturally reset when the process exits."""
+    global _SESSION_WIDE_ALLOWED
     with _LOCK:
         _SESSION_ALLOWED.clear()
+        _SESSION_WIDE_ALLOWED = False
 
 
 def with_app_permission(
