@@ -1868,6 +1868,7 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
             if confirmed:
                 request_args["confirmed"] = True
             result = initial_result if initial_result is not None else bridge.request(operation, request_args, timeout=14.0)
+            native_fallback = False
             if not result.get("ok"):
                 if result.get("needs_confirmation"):
                     return outcome.failed(
@@ -1875,11 +1876,39 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
                         "The page requires explicit confirmation before this action. "
                         + str(result.get("error") or ""),
                     )
-                return outcome.failed(
-                    "browser_control",
-                    f"Chrome {action} failed: " + str(result.get("error") or "unknown bridge error"),
-                    page_title=page_title, page_url=page_url,
+                bridge_error = str(result.get("error") or "")
+                debugger_busy = (
+                    operation == "press"
+                    and "debugger" in bridge_error.casefold()
+                    and ("already attached" in bridge_error.casefold()
+                         or "another debugger" in bridge_error.casefold()
+                         or "debugger attached" in bridge_error.casefold())
                 )
+                if debugger_busy:
+                    # Another desktop assistant (including ChatGPT Desktop) may
+                    # already own Chrome's exclusive chrome.debugger attachment.
+                    # Ordinary keyboard input does not need CDP: fall back to
+                    # JERVIS's verified native Windows keyboard path rather than
+                    # failing the user's whole task or detaching somebody else's
+                    # debugging session.
+                    native_result = _native_desktop_action(
+                        "press", params, "chrome", response=None,
+                        player=player, session_memory=None,
+                    )
+                    if not native_result.startswith("status=done "):
+                        return native_result
+                    result = {
+                        "ok": True, "input_delivered": True,
+                        "native_fallback": True,
+                        "fallback_result": native_result,
+                    }
+                    native_fallback = True
+                else:
+                    return outcome.failed(
+                        "browser_control",
+                        f"Chrome {action} failed: " + (bridge_error or "unknown bridge error"),
+                        page_title=page_title, page_url=page_url,
+                    )
 
             if operation in ("navigate", "new_tab", "back", "forward", "reload",
                              "switch_tab", "close_tab"):
@@ -1907,6 +1936,22 @@ def _browser_bridge_action(action: str, params: dict, player=None) -> str | None
                     return outcome.unverified(
                         "browser_control", "Scroll input was sent but the page position did not change.",
                         browser="chrome", scroll=new_scroll,
+                    )
+            if operation == "press":
+                old_active = page_before.get("active_element") or page_before.get("focused_control") or {}
+                new_active = after.get("active_element") or after.get("focused_control") or {}
+                page_changed = (
+                    after_url != page_url
+                    or after_title != page_title
+                    or str(after.get("page_text") or "") != str(page_before.get("page_text") or "")
+                    or old_active != new_active
+                )
+                if not page_changed:
+                    return outcome.unverified(
+                        "browser_control",
+                        "The key was delivered, but the page did not expose a verifiable response.",
+                        browser="chrome", key=args.get("key", ""),
+                        native_fallback=native_fallback,
                     )
             if operation in ("navigate", "new_tab") and after_url and args.get("url"):
                 if after_url.rstrip("/") != str(args["url"]).rstrip("/"):
