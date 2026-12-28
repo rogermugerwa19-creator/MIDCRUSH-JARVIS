@@ -1,4 +1,4 @@
-"""Native browser control must diagnose failures without any extension bridge."""
+"""Native browser control must diagnose failures and never use an extension bridge."""
 from __future__ import annotations
 
 import sys
@@ -19,7 +19,7 @@ class NativeBrowserRecoveryTests(unittest.TestCase):
         with patch.object(browser_control, "_native_desktop_action",
                           side_effect=[first, second]) as native, \
              patch("actions.diagnostics.diagnostics",
-                   return_value="Native browser windows inspected; no extension contacted") as debug:
+                   return_value="Native browser windows inspected") as debug:
             result = browser_control._native_browser_action_with_debug(
                 "smart_click", {"description": "New Post"}, "chrome"
             )
@@ -54,18 +54,19 @@ class NativeBrowserRecoveryTests(unittest.TestCase):
         self.assertIn("Native-only browser report", result)
         native.assert_called_once()
 
-    def test_browser_action_dispatch_does_not_call_extension_bridge(self):
+    def test_extension_bridge_entrypoint_is_removed(self):
+        self.assertFalse(hasattr(browser_control, "_browser_bridge_action"))
+
+    def test_existing_browser_action_uses_native_controller(self):
         with patch.object(browser_control._registry, "has", return_value=False), \
              patch.object(browser_control, "_native_browser_action_with_debug",
-                          return_value="status=done action=screen_click verified=true") as native, \
-             patch.object(browser_control, "_browser_bridge_action") as bridge:
+                          return_value="status=done action=screen_click verified=true") as native:
             result = browser_control.browser_control(
                 {"action": "smart_click", "browser": "chrome",
                  "description": "New tab"}, player=None
             )
         self.assertIn("status=done", result)
         native.assert_called_once()
-        bridge.assert_not_called()
 
 
 if __name__ == "__main__":
