@@ -29,6 +29,7 @@ jobs:
             actions/computer_control.py \
             actions/browser_control.py \
             actions/browser_debugger.py \
+            actions/blogger_movie_post.py \
             actions/diagnostics.py \
             tools/test_browser_debugger.py \
             tests/test_screen_read.py \
