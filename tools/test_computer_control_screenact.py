@@ -8,7 +8,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from actions import computer_control, diagnostics as diagnostics_action, browser_control as browser_control_action
+from actions import computer_control, diagnostics as diagnostics_action
 from core import screenact, screenview
 
 
