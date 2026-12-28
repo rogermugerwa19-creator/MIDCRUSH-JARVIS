@@ -40,6 +40,32 @@ def _safe_url(value: object) -> str:
         return raw[:300]
 
 
+def _safe_diagnostic_text(value: object) -> str:
+    """Redact URL credentials/query strings and common secret assignments in event text."""
+    text = str(value or "")[:2000]
+
+    def clean_url(match):
+        raw = match.group(0)
+        suffix = ""
+        while raw and raw[-1] in ".,;:!?)]}":
+            suffix = raw[-1] + suffix
+            raw = raw[:-1]
+        return _safe_url(raw) + suffix
+
+    text = re.sub(r"https?://[^\\s\\\"'<>]+", clean_url, text, flags=re.IGNORECASE)
+    text = re.sub(
+        r"(?i)\\b(authorization\\s*[:=]\\s*bearer\\s+)[^\\s,;]+",
+        r"\\1[REDACTED]",
+        text,
+    )
+    text = re.sub(
+        r"(?i)\\b(token|access_token|refresh_token|api[_-]?key|password|passwd|secret|session|client_secret|code)(\\s*[=:]\\s*)[^\\s&;,]+",
+        r"\\1\\2[REDACTED]",
+        text,
+    )
+    return text[:2000]
+
+
 def _devtools_endpoints() -> list[str]:
     """Find only DevTools ports explicitly exposed by existing browser processes."""
     try:
@@ -192,6 +218,8 @@ def inspect_existing_browser(capture_seconds: float = 2.0) -> list[str]:
             for key, value in fields.items():
                 if key in {"url", "resource"}:
                     safe[key] = _safe_url(value)
+                elif key in {"message", "error", "status_text"}:
+                    safe[key] = _safe_diagnostic_text(value)[:700]
                 else:
                     safe[key] = str(value)[:700]
             events.append({"kind": kind, **safe})
