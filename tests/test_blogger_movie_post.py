@@ -30,7 +30,7 @@ class BloggerMoviePostTests(unittest.TestCase):
             "h1": "",
             "og": "",
         })
-        self.assertEqual(blogger._source_movie_title(page), "Night Runner - Full Movie")
+        self.assertEqual(blogger._source_movie_title(page), "Night Runner")
 
     @patch("actions.blogger_movie_post.urllib.request.urlopen")
     def test_rejects_html_search_page_as_image(self, mocked_open):
