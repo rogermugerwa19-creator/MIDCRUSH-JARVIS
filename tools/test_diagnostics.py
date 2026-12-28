@@ -127,5 +127,44 @@ class DiagnosticsTests(unittest.TestCase):
         self.assertIn("mode must be", result)
 
 
+    def test_browser_process_report_includes_memory_threads_and_cpu_time(self):
+        class FakeProcess:
+            info = {"pid": 77, "name": "chrome.exe", "status": "running"}
+            def oneshot(self):
+                from contextlib import nullcontext
+                return nullcontext()
+            def memory_info(self):
+                return SimpleNamespace(rss=125 * 1024 * 1024)
+            def num_threads(self):
+                return 23
+            def cpu_times(self):
+                return SimpleNamespace(user=4.0, system=1.5)
+
+        fake_psutil = SimpleNamespace(
+            process_iter=lambda _attrs: [FakeProcess()],
+            virtual_memory=lambda: SimpleNamespace(percent=65, available=2 * 1024**3),
+            NoSuchProcess=type("NoSuchProcess", (Exception,), {}),
+            AccessDenied=type("AccessDenied", (Exception,), {}),
+            ZombieProcess=type("ZombieProcess", (Exception,), {}),
+        )
+        with patch.dict(sys.modules, {"psutil": fake_psutil}):
+            report = "\\n".join(diagnostics._browser_process_report())
+        self.assertIn("memory=125.0 MB", report)
+        self.assertIn("threads=23", report)
+        self.assertIn("cumulative_cpu=5.5s", report)
+        self.assertIn("System memory during browser diagnosis", report)
+
+    def test_browser_event_log_report_reads_only_crash_and_hang_event_ids(self):
+        completed = SimpleNamespace(returncode=0, stdout="", stderr="")
+        with patch.object(diagnostics.platform, "system", return_value="Windows"), \\
+             patch.object(diagnostics.subprocess, "run", return_value=completed) as run:
+            rows = diagnostics._browser_event_log_report()
+        command = run.call_args.args[0][-1]
+        self.assertIn("Get-WinEvent", command)
+        self.assertIn("Id=@(1000,1001,1002,33)", command)
+        self.assertIn("chrome.exe", command)
+        self.assertIn("no matching crash/hang events", "\\n".join(rows))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
