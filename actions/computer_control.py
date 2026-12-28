@@ -2018,11 +2018,9 @@ def computer_control(
     player=None,
     session_memory=None,
 ) -> str:
-    """Permission-gated entry point for every desktop read or input action.
+    """Desktop control with per-app or explicit session-wide approval.
 
-    The gate asks once per application per JARVIS session. The implementation
-    remains the same after approval; pure data helpers and system diagnostics
-    do not trigger an application-access prompt.
+    Sensitive and irreversible operations retain their own confirmation gates.
     """
     params = parameters or {}
     action = str(params.get("action", "") or "").lower().strip()
@@ -2032,6 +2030,16 @@ def computer_control(
         return _screen_watch_action(params)
     try:
         from core import computer_use
+        if action in {"grant_full_control", "full_control"}:
+            return computer_use.request_full_session_access(player=player)
+        if action in {"revoke_full_control", "revoke_all_access"}:
+            revoked = computer_use.revoke_all()
+            return (
+                f"JERVIS broad desktop access revoked. {revoked} session permission "
+                "grant(s) cleared. Further desktop actions will request approval again."
+            )
+        if action == "full_control_status":
+            return computer_use.full_session_access_status()
         if action in computer_use.DESKTOP_ACTIONS:
             # A focus_window call names its application with app_name,
             # while screen actions use target_app. Route both through the same
@@ -2115,7 +2123,7 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Permission-scoped direct computer control using the real visible mouse pointer and keyboard. Before first access to each application in a JARVIS session, request the user's on-screen approval; approval is limited to that app and current session. On Windows, keep the target app visible on the active desktop while JARVIS controls it. "
+        "Direct computer control using the real visible mouse pointer and keyboard. Use action='grant_full_control' to request one on-screen approval for broad desktop access across apps for the current JERVIS session; use action='revoke_full_control' to revoke it, or action='full_control_status' to inspect it. Per-app approval remains the default when broad access is off. Sensitive or irreversible actions still require their own confirmation. On Windows, keep the target app visible on the active desktop while JERVIS controls it. "
         "Use action='screen_watch' with mode='start', 'stop' or 'status' to maintain a continuous local observer. It polls visible UI/accessibility text every four seconds, keeps a short-lived in-memory snapshot, excludes protected controls, performs no input, and does not transmit snapshots on its own or save them to disk. A status request returns text-only screen context to JERVIS; no image stream is uploaded. The observer starts automatically with JERVIS; stop it immediately when the user asks. Before desktop actions, read screen_watch status when monitoring is active so the target is grounded in the latest observed screen. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
@@ -2143,7 +2151,7 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer after app-scoped approval. Failed-action diagnostics run in the background so JERVIS can keep handling commands; use debug_status to retrieve the report. Supports mouse, keyboard, screen reading, and named app control. Never repeat unverified input."
+        "Controls the computer after app-scoped or session-wide approval. Failed-action diagnostics run in the background; supports mouse, keyboard, screen reading, and named app control. Sensitive actions still require confirmation; never repeat unverified input."
     ),
     "parameters": {
         "type": "OBJECT",
@@ -2154,7 +2162,7 @@ TOOL = {
             },
             "action": {
                 "type": "STRING",
-                "description": "screen_watch (mode=start|stop|status controls continuous local screen awareness; no screenshots are uploaded or saved) | debug_status (optional job_id retrieves background diagnostic results) | type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
+                "description": "grant_full_control (request one session-wide desktop-access approval) | revoke_full_control (revoke all session desktop approvals) | full_control_status | screen_watch (mode=start|stop|status controls continuous local screen awareness; no screenshots are uploaded or saved) | debug_status (optional job_id retrieves background diagnostic results) | type | smart_type | screen_type | click | mouse_click | double_click | right_click | hotkey | press | scroll | move | mouse_move | drag | mouse_drag | copy | paste | screenshot | screen_read | diagnose | wait | wait_for | clear_field | focus_window | close_app | screen_find | screen_click | screen_double_click | screen_right_click | random_data | user_data. For click/double_click/right_click, provide either description (a visible named control) or both x and y coordinates. screen_click/screen_double_click/screen_right_click are explicit named-control variants. screen_type types into one named accessible edit field without clearing it by default; set clear_first=true only when replacement is intended. wait_for waits for a named accessible control to appear without sending input. diagnose reports foreground app, screen-reader health, accessible controls, visible app errors, input availability and visible windows through native Windows inspection. screen_read returns visible text, control roles, bounds, foreground app and open windows. move/mouse_move physically moves the visible Windows cursor; drag physically holds and moves the mouse."
             },
             "app_name": {
                 "type": "STRING",
