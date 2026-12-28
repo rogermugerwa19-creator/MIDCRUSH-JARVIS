@@ -1,4 +1,4 @@
-from actions.browser_debugger import _page_snapshot, _safe_url
+from actions.browser_debugger import _page_snapshot, _safe_diagnostic_text, _safe_url
 
 
 class _FakePage:
@@ -73,3 +73,19 @@ def test_browser_control_debug_action_routes_to_read_only_browser_diagnostics(mo
     assert result == "JERVIS DIAGNOSTIC REPORT (read-only)"
     assert calls["parameters"] == {"mode": "browser_debug"}
     assert calls["player"] is player
+
+
+
+def test_safe_diagnostic_text_redacts_url_and_common_secret_values():
+    message = (
+        "request https://user:pass@example.test/path?token=abc123 failed; "
+        "api_key=key-value Authorization: Bearer bearer-value"
+    )
+    safe = _safe_diagnostic_text(message)
+
+    assert "user:pass" not in safe
+    assert "token=abc123" not in safe
+    assert "key-value" not in safe
+    assert "bearer-value" not in safe
+    assert "https://example.test/path" in safe
+    assert "[REDACTED]" in safe
