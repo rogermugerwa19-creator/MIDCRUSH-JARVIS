@@ -284,59 +284,84 @@ def _create_draft(browser, title: str, description: str, image: dict[str, str],
 def blogger_movie_post(parameters: dict, response=None, player=None, session_memory=None) -> str:
     params = parameters or {}
     action = str(params.get("action") or "prepare").strip().lower()
-    try:
-        from actions.browser_debugger import _devtools_endpoints, _probe
-        endpoints = _devtools_endpoints()
-        endpoint = next((ep for ep in endpoints if _probe(ep)), "")
-        if not endpoint:
-            return outcome.failed(
-                "blogger_movie_post",
-                "Independent browser automation is unavailable: the existing Chromium "
-                "session does not expose a DevTools endpoint. JERVIS did not move the "
-                "physical cursor, launch another browser, or create another profile. "
-                "Enable an approved browser automation connection before retrying.",
-            )
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as playwright:
-            browser = playwright.chromium.connect_over_cdp(endpoint, timeout=5000)
-            source = _active_source_page(browser)
-            movie_title = str(params.get("movie_title") or "").strip() or _source_movie_title(source)
-            if not movie_title:
-                return outcome.failed(
-                    "blogger_movie_post",
-                    "The current website did not expose a reliable movie title. "
-                    "Supply the movie title; JERVIS will not guess.",
-                )
-            if action in {"prepare", "research", "find_image"}:
-                image = _find_image(movie_title)
-                try:
-                    from actions.web_search import _research
-                    research = _research(
-                        f"factual plot synopsis for the film {movie_title}; "
-                        "use reliable sources and identify the original release year"
-                    )
-                except Exception as exc:
-                    research = f"Synopsis research unavailable: {type(exc).__name__}: {exc}"
-                return outcome.done(
-                    "blogger_movie_post",
-                    source_website=source.url,
-                    source_page_title=source.title(),
-                    movie_title=movie_title,
-                    image_title=image["title"],
-                    direct_image_url=image["image_url"],
-                    image_source_page=image["source_page"],
-                    image_publisher=image["publisher"],
-                    synopsis_research=str(research)[:7000],
-                    next_step="Write an original concise description from the research, then call action=create_draft with movie_title and description. The direct image URL can be passed as image_url.",
-                )
-            if action == "create_draft":
-                description = str(params.get("description") or "").strip()
-                if len(description) < 80:
+    movie_title = str(params.get("movie_title") or "").strip()
+
+    # Research and image discovery do not require control of the user's browser.
+    # This lets an explicit request such as "make a Moana post" proceed even
+    # when Chrome has no DevTools endpoint. Browser access is required only to
+    # infer an omitted title from the active page or to edit Blogger.
+    if action in {"prepare", "research", "find_image"}:
+        if not movie_title:
+            try:
+                from actions.browser_debugger import _devtools_endpoints, _probe
+                endpoint = next((ep for ep in _devtools_endpoints() if _probe(ep)), "")
+                if not endpoint:
                     return outcome.failed(
                         "blogger_movie_post",
-                        "A researched original movie description of at least 80 characters is required. "
-                        "Prepare/research the movie first; do not invent plot details.",
+                        "The movie title was not supplied and the active Chrome page "
+                        "cannot be inspected because this session has no DevTools "
+                        "connection. Supply the movie title and JERVIS can still "
+                        "research the film and find its poster.",
                     )
+                from playwright.sync_api import sync_playwright
+                with sync_playwright() as playwright:
+                    browser = playwright.chromium.connect_over_cdp(endpoint, timeout=5000)
+                    movie_title = _source_movie_title(_active_source_page(browser))
+            except Exception as exc:
+                return outcome.failed("blogger_movie_post", f"Could not read the active page: {type(exc).__name__}: {exc}")
+        if not movie_title:
+            return outcome.failed(
+                "blogger_movie_post",
+                "The current website did not expose a reliable movie title. Supply the movie title; JERVIS will not guess.",
+            )
+        try:
+            image = _find_image(movie_title)
+        except Exception as exc:
+            return outcome.failed("blogger_movie_post", f"Poster search failed: {type(exc).__name__}: {exc}")
+        try:
+            from actions.web_search import _research
+            research = _research(
+                f"factual plot synopsis for the film {movie_title}; "
+                "use reliable sources and identify the original release year"
+            )
+        except Exception as exc:
+            research = f"Synopsis research unavailable: {type(exc).__name__}: {exc}"
+        return outcome.done(
+            "blogger_movie_post",
+            movie_title=movie_title,
+            image_title=image["title"],
+            direct_image_url=image["image_url"],
+            image_source_page=image["source_page"],
+            image_publisher=image["publisher"],
+            synopsis_research=str(research)[:7000],
+            next_step="Write an original concise description from the research, then call action=create_draft with movie_title, description and the selected direct image_url. Do not stop after research.",
+        )
+
+    if action == "create_draft":
+        description = str(params.get("description") or "").strip()
+        if len(description) < 80:
+            return outcome.failed(
+                "blogger_movie_post",
+                "A researched original movie description of at least 80 characters is required. "
+                "Prepare/research the movie first; do not invent plot details.",
+            )
+        try:
+            from actions.browser_debugger import _devtools_endpoints, _probe
+            endpoint = next((ep for ep in _devtools_endpoints() if _probe(ep)), "")
+            if not endpoint:
+                return outcome.failed(
+                    "blogger_movie_post",
+                    "The poster and description can be prepared, but Blogger insertion "
+                    "is blocked: the existing Chrome session does not expose a DevTools "
+                    "connection. JERVIS did not move the physical cursor, launch another "
+                    "browser, or create another profile. The draft was not created.",
+                )
+            from playwright.sync_api import sync_playwright
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.connect_over_cdp(endpoint, timeout=5000)
+                title = movie_title or str(params.get("movie_title") or "").strip()
+                if not title:
+                    return outcome.failed("blogger_movie_post", "movie_title is required for create_draft.")
                 image_url = str(params.get("image_url") or "").strip()
                 if image_url:
                     if not _valid_image_url(image_url):
@@ -350,30 +375,26 @@ def blogger_movie_post(parameters: dict, response=None, player=None, session_mem
                         "title": "Selected movie artwork",
                     }
                 else:
-                    image = _find_image(movie_title)
+                    image = _find_image(title)
                 result = _create_draft(
                     browser,
-                    movie_title,
+                    title,
                     description,
                     image,
                     blog_url=str(params.get("blog_url") or "").strip(),
                 )
                 return outcome.done("blogger_movie_post", **result)
-            return outcome.failed(
-                "blogger_movie_post",
-                "action must be prepare or create_draft",
-            )
-    except Exception as exc:
-        return outcome.failed(
-            "blogger_movie_post",
-            f"{type(exc).__name__}: {exc}",
-        )
+        except Exception as exc:
+            return outcome.failed("blogger_movie_post", f"{type(exc).__name__}: {exc}")
+
+    return outcome.failed("blogger_movie_post", "action must be prepare or create_draft")
 
 
 TOOL = {
     "name": "blogger_movie_post",
     "description": (
-        "Creates an unpublished Blogger movie-post draft using an independent "
+        "Researches movie artwork and synopsis independently of browser access, then "
+        "creates an unpublished Blogger movie-post draft using an independent "
         "Playwright/CDP browser tab in the user's existing signed-in Chromium session. "
         "It never uses the physical mouse/keyboard and never launches Chrome. "
         "First call action='prepare' to inspect the currently active website, infer "
@@ -383,8 +404,10 @@ TOOL = {
         "with movie_title and description; it inserts the selected direct image URL "
         "through Blogger's Insert image → By URL flow and verifies the image in the "
         "editor. It saves/prepares an unpublished draft only; it NEVER publishes. "
+        "Browser access is required only for active-page title inference and Blogger insertion. "
         "If the current Chromium session has no already-exposed loopback DevTools "
-        "endpoint, it stops without moving the user's cursor or launching another profile. "
+        "endpoint, it reports that insertion is blocked without moving the user's cursor "
+        "or launching another profile. "
         "Never treat a source-page/search-result URL as an image URL."
     ),
     "parameters": {
