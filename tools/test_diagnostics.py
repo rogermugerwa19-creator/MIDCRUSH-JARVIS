@@ -156,14 +156,14 @@ class DiagnosticsTests(unittest.TestCase):
 
     def test_browser_event_log_report_reads_only_crash_and_hang_event_ids(self):
         completed = SimpleNamespace(returncode=0, stdout="", stderr="")
-        with patch.object(diagnostics.platform, "system", return_value="Windows"), \\
-             patch.object(diagnostics.subprocess, "run", return_value=completed) as run:
-            rows = diagnostics._browser_event_log_report()
+        with patch.object(diagnostics.platform, "system", return_value="Windows"):
+            with patch.object(diagnostics.subprocess, "run", return_value=completed) as run:
+                rows = diagnostics._browser_event_log_report()
         command = run.call_args.args[0][-1]
         self.assertIn("Get-WinEvent", command)
         self.assertIn("Id=@(1000,1001,1002,33)", command)
         self.assertIn("chrome.exe", command)
-        self.assertIn("no matching crash/hang events", "\\n".join(rows))
+        self.assertIn("no matching crash/hang events", "\n".join(rows))
 
 
 if __name__ == "__main__":
