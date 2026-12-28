@@ -15,6 +15,9 @@ from typing import Any
 
 from core import outcome
 
+# Primary movie blog configured for this user's Blogger workflow.
+_DEFAULT_BLOG_URL = "https://www.blogger.com/blog/posts/1587249104798621450"
+
 
 def _active_source_page(browser):
     pages = [p for context in browser.contexts for p in context.pages if not p.is_closed()]
@@ -204,7 +207,7 @@ def _create_draft(browser, title: str, description: str, image: dict[str, str],
     context = browser.contexts[0] if browser.contexts else browser.new_context()
     page = context.new_page()  # independent tab; does not move the physical pointer
     try:
-        page.goto(blog_url or "https://www.blogger.com/", wait_until="domcontentloaded", timeout=25000)
+        page.goto(blog_url or _DEFAULT_BLOG_URL, wait_until="domcontentloaded", timeout=25000)
         page.wait_for_timeout(900)
         if "accounts.google.com" in page.url:
             raise RuntimeError("Blogger requires sign-in in this browser profile.")
