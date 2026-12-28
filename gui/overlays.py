@@ -23,7 +23,7 @@ from PyQt6.QtCore import (
 )
 from PyQt6.QtGui import (
     QBrush, QColor, QConicalGradient, QDragEnterEvent, QDropEvent, QFont,
-    QFontDatabase, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+    QCursor, QFontDatabase, QKeySequence, QLinearGradient, QPainter, QPainterPath,
     QPen, QPixmap, QRadialGradient, QShortcut,
 )
 from PyQt6.QtWidgets import (
@@ -2633,10 +2633,13 @@ class CompactAssistantWindow(QWidget):
 
 
 class ComputerCursorOverlay(QWidget):
-    """Persistent click-through halo and arrow marking JERVIS's last pointer.
+    """Click-through JERVIS pointer that mirrors the native text-caret cursor.
 
-    It remains visible until explicitly cleared; a 1-second timeout made the
-    pointer look like a blink and prevented users from following desktop work.
+    The overlay used to paint an arrow forever, covering Windows' I-beam even
+    when the real pointer had correctly entered a text field. A small GUI-thread
+    poll reads the native cursor handle, follows the real pointer while active,
+    and paints an I-beam when Windows reports IDC_IBEAM. It never sends input
+    and remains transparent to mouse events.
     """
     def __init__(self):
         super().__init__(None, Qt.WindowType.Tool |
@@ -2646,35 +2649,91 @@ class ComputerCursorOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setFixedSize(58, 62)
+        self._cursor_kind = "arrow"
+        self._cursor_poll = QTimer(self)
+        self._cursor_poll.setInterval(60)
+        self._cursor_poll.timeout.connect(self._refresh_native_cursor)
+
+    @staticmethod
+    def _native_cursor_is_ibeam() -> bool:
+        """Compare the active Windows cursor handle with the system I-beam."""
+        if os.name != "nt":
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            class _POINT(ctypes.Structure):
+                _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+            class _CURSORINFO(ctypes.Structure):
+                _fields_ = [
+                    ("cbSize", wintypes.DWORD),
+                    ("flags", wintypes.DWORD),
+                    ("hCursor", wintypes.HANDLE),
+                    ("ptScreenPos", _POINT),
+                ]
+
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            info = _CURSORINFO()
+            info.cbSize = ctypes.sizeof(_CURSORINFO)
+            if not user32.GetCursorInfo(ctypes.byref(info)):
+                return False
+            # IDC_IBEAM is the system cursor resource 32513.
+            ibeam = user32.LoadCursorW(None, ctypes.c_void_p(32513))
+            current = int(info.hCursor or 0)
+            expected = int(ibeam or 0)
+            return bool(current and expected and current == expected)
+        except Exception:
+            return False
+
+    def _refresh_native_cursor(self):
+        if not self.isVisible():
+            return
+        pos = QCursor.pos()
+        self.move(int(pos.x()) - 2, int(pos.y()) - 2)
+        kind = "ibeam" if self._native_cursor_is_ibeam() else "arrow"
+        if kind != self._cursor_kind:
+            self._cursor_kind = kind
+            self.update()
 
     def show_at(self, x: int, y: int, active: bool = True):
         if not active:
+            self._cursor_poll.stop()
             self.hide()
             return
-        # Keep the drawn arrow tip aligned with the real Windows pointer.
         self.move(int(x) - 2, int(y) - 2)
         self.show()
         self.raise_()
+        if not self._cursor_poll.isActive():
+            self._cursor_poll.start()
+        self._refresh_native_cursor()
 
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        # A broad cyan halo stays visible on both light and dark backgrounds.
         painter.setPen(QPen(QColor(20, 195, 255, 235), 2.5))
         painter.setBrush(QColor(30, 190, 255, 58))
         painter.drawEllipse(1, 1, 36, 36)
-        painter.setPen(QPen(QColor(255, 255, 255, 250), 1.6))
+        painter.setPen(QPen(QColor(255, 255, 255, 250), 1.8))
         painter.setBrush(QColor(3, 18, 32, 248))
-        arrow = QPainterPath()
-        arrow.moveTo(6, 6)
-        arrow.lineTo(6, 43)
-        arrow.lineTo(15, 34)
-        arrow.lineTo(23, 51)
-        arrow.lineTo(30, 47)
-        arrow.lineTo(22, 30)
-        arrow.lineTo(37, 30)
-        arrow.closeSubpath()
-        painter.drawPath(arrow)
+        if self._cursor_kind == "ibeam":
+            # The central stem and short caps make the field-entry state
+            # unmistakably different from the normal arrow pointer.
+            painter.drawLine(19, 7, 19, 45)
+            painter.drawLine(11, 7, 27, 7)
+            painter.drawLine(11, 45, 27, 45)
+        else:
+            arrow = QPainterPath()
+            arrow.moveTo(6, 6)
+            arrow.lineTo(6, 43)
+            arrow.lineTo(15, 34)
+            arrow.lineTo(23, 51)
+            arrow.lineTo(30, 47)
+            arrow.lineTo(22, 30)
+            arrow.lineTo(37, 30)
+            arrow.closeSubpath()
+            painter.drawPath(arrow)
         painter.end()
 
 
