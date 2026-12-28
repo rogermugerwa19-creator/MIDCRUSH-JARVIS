@@ -88,7 +88,7 @@ function pageOperation(operation, args) {
     return (aria || label || placeholder || element.innerText || element.textContent || "").trim().slice(0, 160);
   };
   const controls = () => Array.from(document.querySelectorAll(
-    "button,a,input,textarea,select,[role=button],[role=link],[contenteditable=true]"
+    "button,a,input,textarea,select,[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=radio],[contenteditable]:not([contenteditable=false])"
   )).filter(visible).slice(0, 100).map(element => ({
     tag: element.tagName.toLowerCase(),
     role: element.getAttribute("role") || "",
@@ -110,7 +110,7 @@ function pageOperation(operation, args) {
     const query = normal(description);
     if (!query) return {error: "A visible label or CSS selector is required."};
     const candidates = Array.from(document.querySelectorAll(
-      "button,a,input,textarea,select,[role=button],[role=link],[contenteditable=true]"
+      "button,a,input,textarea,select,[role=button],[role=link],[role=menuitem],[role=tab],[role=checkbox],[role=radio],[contenteditable]:not([contenteditable=false])"
     )).filter(visible).filter(element => {
       if (allowed && !allowed(element)) return false;
       const label = normal(labelOf(element));
