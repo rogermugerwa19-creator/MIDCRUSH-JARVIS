@@ -99,6 +99,8 @@ def _site_url_from_intent(value: str) -> str:
         return ""
     # Strip common navigation wording, but retain the site name itself.
     text = re.sub(r"^(?:please\s+)?(?:open|visit|go\s+to|navigate\s+to|search\s+for|find)\s+", "", text)
+    text = re.sub(r"^(?:the|a)\s+", "", text)
+    text = re.sub(r"\s+(?:in|on|using)\s+(?:google\s+)?(?:chrome|edge|firefox|opera|brave|vivaldi)$", "", text)
     text = re.sub(r"\s+(?:website|web\s*site|site|homepage|home\s*page)$", "", text)
     text = text.strip(" .,!?'" + chr(34))
     return _SITE_URLS.get(text, "")
