@@ -232,7 +232,24 @@ def news_results(query: str, max_results: int = 8, region: str = "", language: s
 
 def image_results(query: str, max_results: int = 12) -> list[dict]:
     """[{title, url, source, image}] — `image` is the picture's own address."""
-    return _ddg_images(query, max_results=max_results)
+    rows = _ddg_images(query, max_results=max_results)
+    return [r for r in rows
+            if str(r.get("image") or "").strip().lower().startswith(("https://", "http://"))]
+
+
+def _format_images(query: str, results: list[dict]) -> str:
+    """Keep the direct image URL separate from the page that hosts it."""
+    if not results:
+        return f"No usable image results found for: {query}"
+    lines = [f"Image search results for: {query}"]
+    for i, row in enumerate(results, 1):
+        lines.append(
+            f"{i}. {row.get('title') or 'Image'}\\n"
+            f"   Direct image URL: {row.get('image', '')}\\n"
+            f"   Source page: {row.get('url', '')}\\n"
+            f"   Publisher: {row.get('source', '')}"
+        )
+    return "\\n".join(lines)
 
 
 def _format_ddg(query: str, results: list[dict]) -> str:
@@ -447,6 +464,8 @@ def web_search(
             found = _research(query)
         elif mode == "price":
             found = _price(query)
+        elif mode in ("image", "images"):
+            found = _format_images(query, image_results(query, max_results=12))
         else:
             found = _search(query)
 
@@ -472,7 +491,7 @@ def web_search(
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "web_search",
-    "description": "Searches the web. Use for anything that changes or that you are not sure of — news, events, results, prices, schedules, anything recent — always prefer this over guessing. Not for settled general knowledge you are sure of (a country's capital, a definition, history, arithmetic, a translation): answer that directly. Modes: 'search' (default), 'news' (latest headlines on a topic), 'research' (deep comprehensive answer), 'price' (product cost lookup), 'compare' (side-by-side comparison of items).",
+    "description": "Searches the web. Use for anything that changes or that you are not sure of — news, events, results, prices, schedules, anything recent — always prefer this over guessing. Not for settled general knowledge you are sure of (a country's capital, a definition, history, arithmetic, a translation): answer that directly. Modes: 'search' (default), 'news' (latest headlines on a topic), 'research' (deep comprehensive answer), 'price' (product cost lookup), 'compare' (side-by-side comparison of items), and 'images' (direct image URLs with separate source-page links). For image insertion tasks, use images mode rather than returning only search-page links.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -482,7 +501,7 @@ TOOL = {
             },
             "mode": {
                 "type": "STRING",
-                "description": "search | news | research | price | compare"
+                "description": "search | news | research | price | compare | images (direct image URLs)"
             },
             "items": {
                 "type": "ARRAY",
