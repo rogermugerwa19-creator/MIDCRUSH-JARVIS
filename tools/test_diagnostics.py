@@ -52,6 +52,8 @@ class DiagnosticsTests(unittest.TestCase):
                           return_value=["chrome: 2 process(es)"]), \
              patch.object(diagnostics, "_browser_window_report",
                           return_value=["Chrome window inspected without focus change"]), \
+             patch.object(diagnostics, "_browser_event_log_report",
+                          return_value=["Browser crash history: clean"]), \
              patch("actions.browser_debugger.inspect_existing_browser",
                    return_value=["Native Chromium DevTools: NOT EXPOSED"]) as cdp:
             result = diagnostics._diagnostics_unchecked({"mode": "browser_debug"})
