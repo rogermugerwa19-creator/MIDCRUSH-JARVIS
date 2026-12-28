@@ -304,8 +304,8 @@ def blogger_movie_post(parameters: dict, response=None, player=None, session_mem
                     "The current website did not expose a reliable movie title. "
                     "Supply the movie title; JERVIS will not guess.",
                 )
-            image = _find_image(movie_title)
             if action in {"prepare", "research", "find_image"}:
+                image = _find_image(movie_title)
                 try:
                     from actions.web_search import _research
                     research = _research(
@@ -346,6 +346,8 @@ def blogger_movie_post(parameters: dict, response=None, player=None, session_mem
                         "source_page": str(params.get("image_source_page") or ""),
                         "title": "Selected movie artwork",
                     }
+                else:
+                    image = _find_image(movie_title)
                 result = _create_draft(
                     browser,
                     movie_title,
