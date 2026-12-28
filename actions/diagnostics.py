@@ -259,7 +259,7 @@ _BROWSER_PROCESS_NAMES = {
 
 
 def _browser_process_report() -> list[str]:
-    """Summarise browser processes without exposing command lines or secrets."""
+    """Report browser process health without exposing command lines or secrets."""
     try:
         import psutil
         wanted = {
@@ -267,10 +267,10 @@ def _browser_process_report() -> list[str]:
             for names in _BROWSER_PROCESS_NAMES.values()
             for name in names
         }
-        grouped: dict[str, list[tuple[int, str]]] = {}
+        grouped: dict[str, list[tuple[int, str, float, int, float]]] = {}
         for proc in psutil.process_iter(["pid", "name", "status"]):
             try:
-                info = proc.info
+                info = proc.info or {}
                 name = str(info.get("name") or "").lower()
                 if name not in wanted:
                     continue
@@ -279,9 +279,18 @@ def _browser_process_report() -> list[str]:
                      if name in names),
                     "browser",
                 )
+                try:
+                    with proc.oneshot():
+                        rss_mb = proc.memory_info().rss / (1024 * 1024)
+                        threads = proc.num_threads()
+                        cpu = proc.cpu_times()
+                        cpu_seconds = float(cpu.user + cpu.system)
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    rss_mb, threads, cpu_seconds = 0.0, 0, 0.0
                 grouped.setdefault(family, []).append((
                     int(info.get("pid") or 0),
                     str(info.get("status") or "unknown"),
+                    rss_mb, threads, cpu_seconds,
                 ))
             except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
                 continue
@@ -289,20 +298,73 @@ def _browser_process_report() -> list[str]:
                 continue
         if not grouped:
             return ["Browser processes: none of the supported browser processes are running."]
-        rows = ["Running browser processes (process inventory; no focus change performed):"]
+        rows = ["Running browser process health (no focus change or process modification):"]
         for family in sorted(grouped):
             entries = grouped[family]
-            pids = [str(pid) for pid, _status in entries[:8] if pid]
+            rows.append(f"  {family}: {len(entries)} process(es)")
+            for pid, status, rss_mb, threads, cpu_seconds in entries[:8]:
+                rows.append(
+                    f"    pid={pid}; status={status}; memory={rss_mb:.1f} MB; "
+                    f"threads={threads}; cumulative_cpu={cpu_seconds:.1f}s"
+                )
+        try:
+            memory = psutil.virtual_memory()
             rows.append(
-                f"  {family}: {len(entries)} process(es); "
-                f"PIDs={', '.join(pids) if pids else 'unavailable'}"
+                f"System memory during browser diagnosis: {memory.percent:.0f}% used; "
+                f"{memory.available / (1024**3):.1f} GB available"
             )
+        except Exception:
+            pass
         return rows
     except Exception as exc:
         return [
             "Browser process inventory unavailable: "
             f"{type(exc).__name__}: {exc}"
         ]
+
+
+def _browser_event_log_report() -> list[str]:
+    """Read recent Windows crash/hang records for known browser executables."""
+    if platform.system() != "Windows":
+        return ["Browser crash history: Windows Application event logs are unavailable on this OS."]
+    try:
+        script = (
+            "$names = @('chrome.exe','msedge.exe','firefox.exe','brave.exe','opera.exe','vivaldi.exe'); "
+            "$events = Get-WinEvent -FilterHashtable @{LogName='Application'; "
+            "Id=@(1000,1001,1002,33); StartTime=(Get-Date).AddDays(-7)} "
+            "-MaxEvents 300 -ErrorAction SilentlyContinue | "
+            "Where-Object { $_.Message -and ($names | Where-Object { "
+            "$_.Message.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) } | "
+            "Select-Object -First 10 TimeCreated,Id,ProviderName,Message; "
+            "if ($events) { $events | ConvertTo-Json -Depth 3 -Compress }"
+        )
+        completed = subprocess.run(
+            ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
+             "-Command", script],
+            capture_output=True, text=True, timeout=8, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        if completed.returncode != 0:
+            return ["Browser crash history unavailable: PowerShell event query failed."]
+        raw = (completed.stdout or "").strip()
+        if not raw:
+            return ["Browser crash history: no matching crash/hang events found in the last 7 days."]
+        parsed = json.loads(raw)
+        records = parsed if isinstance(parsed, list) else [parsed]
+        rows = [f"Browser crash history: {len(records)} matching event(s) in the last 7 days."]
+        for item in records[:10]:
+            message = re.sub(r"\s+", " ", str(item.get("Message") or "")).strip()
+            rows.append(
+                f"  Event {item.get('Id', '?')} | {item.get('TimeCreated', '?')} | "
+                f"{item.get('ProviderName', 'Windows')}: {message[:500]}"
+            )
+        return rows
+    except subprocess.TimeoutExpired:
+        return ["Browser crash history query timed out after 8 seconds; no changes were made."]
+    except FileNotFoundError:
+        return ["Browser crash history unavailable: PowerShell was not found."]
+    except Exception as exc:
+        return ["Browser crash history unavailable: " + f"{type(exc).__name__}: {exc}"]
 
 
 def _browser_window_report(
@@ -795,6 +857,7 @@ def _diagnostics_unchecked(
                 if mode == "browser_debug":
                     lines.append("Explicit browser-debug command: read-only inspection; no clicks, typing, navigation or settings changes were performed.")
                 lines.extend(_browser_process_report())
+                lines.extend(_browser_event_log_report())
                 lines.extend(_browser_window_report(
                     current_view=view, allowed_process=approved_app
                 ))
