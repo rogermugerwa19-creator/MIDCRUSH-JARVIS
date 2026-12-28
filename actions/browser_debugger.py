@@ -216,6 +216,83 @@ def _diagnostic_hints(events: list[dict], snapshots: list[dict]) -> list[str]:
     return ["Likely causes / next checks:"] + ["  - " + hint for hint in hints[:8]]
 
 
+
+def _browser_recovery_plan(events: list[dict], snapshots: list[dict]) -> list[str]:
+    """Recommend a reversible next step from captured browser evidence."""
+    statuses = []
+    event_text = []
+    for event in events:
+        event_text.append(" ".join(str(v) for v in event.values()).casefold())
+        if event.get("kind") == "http_error":
+            try:
+                statuses.append(int(event.get("status", 0)))
+            except (TypeError, ValueError):
+                pass
+    for snapshot in snapshots:
+        for resource in snapshot.get("failed_resources") or []:
+            try:
+                statuses.append(int(resource.get("status", 0)))
+            except (TypeError, ValueError):
+                pass
+        event_text.extend(
+            str(resource.get("name", "")).casefold()
+            for resource in (snapshot.get("failed_resources") or [])
+        )
+    combined = " ".join(event_text)
+    plan = ["Browser recovery plan (diagnosis only; no page or browser state was changed):"]
+
+    if any(code == 401 for code in statuses):
+        plan.extend([
+            "  1. Check whether the affected site session has expired; use the site's normal sign-in flow if needed.",
+            "  2. Do not ask JERVIS to read, copy, or expose passwords, cookies, or session tokens.",
+        ])
+    elif any(code == 403 for code in statuses):
+        plan.extend([
+            "  1. Check account permissions and the site's access policy for the affected resource.",
+            "  2. Do not attempt to bypass the site's access controls or security challenge.",
+        ])
+    elif any(code == 429 for code in statuses):
+        plan.extend([
+            "  1. Pause repeated requests and respect the service's rate limits.",
+            "  2. Retry only after an appropriate wait; avoid automated rapid refresh loops.",
+        ])
+    elif any(code >= 500 for code in statuses):
+        plan.extend([
+            "  1. Treat this as a server/upstream failure unless further evidence points elsewhere.",
+            "  2. Preserve form work locally if possible and retry after the service recovers.",
+        ])
+    elif any(code == 404 for code in statuses):
+        plan.extend([
+            "  1. Verify the affected URL and whether the page or asset was moved or removed.",
+            "  2. Avoid changing browser settings to fix a missing server resource.",
+        ])
+    elif any(marker in combined for marker in ("err_cert", "certificate", "ssl")):
+        plan.extend([
+            "  1. Check the system clock and the site's certificate status.",
+            "  2. Do not bypass certificate warnings or weaken browser security.",
+        ])
+    elif any(marker in combined for marker in ("err_name_not_resolved", "dns", "name_not_resolved")):
+        plan.extend([
+            "  1. Verify the hostname and general network/DNS connectivity.",
+            "  2. Recheck the same address after connectivity is restored; do not reset browser data.",
+        ])
+    elif any(marker in combined for marker in ("javascript_exception", "typeerror", "referenceerror", "syntaxerror")):
+        plan.extend([
+            "  1. Identify the first application stack frame and the script/resource that raised the exception.",
+            "  2. If this is your own site, fix that specific source and reload only after preserving unsaved work.",
+        ])
+    elif any(event.get("kind") in {"request_failed", "page_inspection_failed"} for event in events):
+        plan.extend([
+            "  1. Inspect the failing request's resource and initiator to distinguish network, policy, and app errors.",
+            "  2. Do not repeat form submissions or destructive page actions while the cause is unknown.",
+        ])
+    else:
+        plan.extend([
+            "  1. The capture did not establish a safe automatic repair; reproduce the issue and capture the exact failing step.",
+            "  2. Preserve unsaved page content before any reload, tab close, cache clear, or browser restart.",
+        ])
+    return plan
+
 def inspect_existing_browser(capture_seconds: float = 2.0) -> list[str]:
     """Collect native CDP console/network/page/performance evidence read-only."""
     endpoints = _devtools_endpoints()
@@ -340,6 +417,7 @@ def inspect_existing_browser(capture_seconds: float = 2.0) -> list[str]:
                 f"were observed during the {time.monotonic()-started:.1f}s capture window."
             )
         lines.extend(_diagnostic_hints(list(events), snapshots))
+        lines.extend(_browser_recovery_plan(list(events), snapshots))
         lines.append(
             "Performance note: timings and slow resources are page-reported measurements, "
             "not a full CPU profiler or historical trace."
