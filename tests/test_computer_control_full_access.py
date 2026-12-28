@@ -38,3 +38,11 @@ def test_full_control_status_reports_permission_state(monkeypatch):
     result = control.computer_control({"action": "full_control_status"})
 
     assert "ENABLED" in result
+
+
+
+def test_tool_guides_agent_to_reuse_session_wide_approval():
+    description = control.TOOL["description"].lower()
+    assert "grant_full_control" in description
+    assert "after approval" in description
+    assert "without asking for separate app-access approval again" in description
