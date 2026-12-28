@@ -63,6 +63,9 @@ jobs:
       - name: Test existing-browser routing
         run: python -m unittest discover -s tests -p "test_*.py"
 
+      - name: Test web image search
+        run: python tools/test_web_search_images.py
+
       - name: Validate plugin declarations
         run: |
           python - <<'PY'
