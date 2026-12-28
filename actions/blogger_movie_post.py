@@ -255,7 +255,6 @@ def _create_draft(browser, title: str, description: str, image: dict[str, str],
             except Exception:
                 continue
         if not image_present:
-        if image_count < 1:
             raise RuntimeError(
                 "Blogger accepted the image dialog, but the editor did not expose "
                 "the inserted image for verification. Draft remains unpublished."
