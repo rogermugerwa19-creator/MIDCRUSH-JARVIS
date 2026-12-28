@@ -91,6 +91,39 @@ class BrowserBridgeControlTests(unittest.TestCase):
         self.assertEqual(bridge.request.call_args_list[1].args[0], "type")
         self.assertTrue(bridge.request.call_args_list[1].args[1]["clear_first"])
 
+    def test_chrome_keypress_falls_back_when_another_debugger_is_attached(self):
+        bridge = self._bridge([
+            self._page(),
+            {"ok": False, "error": "Another debugger is already attached to the tab."},
+            self._page(title="Search", url="https://example.com/"),
+        ])
+        native = "status=done action=computer_control operation=press verification=keyboard_focus_changed"
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=bridge), \
+             patch.object(browser_control, "_detect_foreground_browser", return_value="chrome"), \
+             patch.object(browser_control, "_native_desktop_action", return_value=native) as fallback, \
+             patch.object(browser_control.time, "sleep"):
+            result = browser_control._browser_bridge_action(
+                "press", {"key": "Tab", "browser": "chrome"}, player=None
+            )
+        self.assertIn("status=unverified", result)
+        fallback.assert_called_once()
+        self.assertEqual(fallback.call_args.args[:3], ("press", {"key": "Tab", "browser": "chrome"}, "chrome"))
+        self.assertIn("native_fallback=true", result)
+
+    def test_debugger_busy_does_not_fall_back_for_unrelated_browser_actions(self):
+        bridge = self._bridge([
+            self._page(),
+            {"ok": False, "error": "Another debugger is already attached to the tab."},
+        ])
+        with patch("core.browser_bridge.BrowserBridge.shared", return_value=bridge), \
+             patch.object(browser_control, "_detect_foreground_browser", return_value="chrome"), \
+             patch.object(browser_control, "_native_desktop_action") as fallback:
+            result = browser_control._browser_bridge_action(
+                "smart_click", {"description": "Search", "browser": "chrome"}, player=None
+            )
+        self.assertIn("status=failed", result)
+        fallback.assert_not_called()
+
     def test_bridge_disconnected_uses_existing_native_fallback(self):
         bridge = Mock()
         bridge.status.return_value = {"running": True, "connected": False}
