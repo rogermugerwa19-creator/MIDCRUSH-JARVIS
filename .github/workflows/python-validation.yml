@@ -27,12 +27,15 @@ jobs:
         run: |
           python -m py_compile \
             actions/computer_control.py \
+            actions/browser_control.py \
+            actions/browser_debugger.py \
+            actions/diagnostics.py \
+            tools/test_browser_debugger.py \
             tests/test_screen_read.py \
             actions/file_controller.py \
             core/screenact.py \
             gui/overlays.py \
             gui/window.py \
-            actions/browser_control.py \
             actions/open_app.py \
             core/routines/engine.py \
             core/routines/desktop.py \
@@ -46,11 +49,8 @@ jobs:
             tools/test_calendar_control.py \
             tools/test_plugin_argument_validation.py \
             actions/send_message.py \
-            gui/overlays.py \
-            gui/window.py \
             plugins/_google_core.py \
             plugins/gmail_control.py \
-            plugins/calendar_control.py \
             plugins/github_control.py \
             plugins/supabase_control.py \
             tests/test_existing_browser_routing.py \
@@ -66,7 +66,8 @@ jobs:
       - name: Test web image search
         run: python tools/test_web_search_images.py
 
-      - name: Test browser bridge frame-aware control
+      - name: Test native browser DevTools diagnostics
+        run: python tools/test_browser_debugger.py
 
       - name: Validate plugin declarations
         run: |
