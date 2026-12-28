@@ -227,6 +227,54 @@ function pageOperation(operation, args) {
   return {ok: false, error: "Unsupported page operation: " + operation};
 }
 
+async function runPageOperation(tabId, operation, args) {
+  let rows;
+  try {
+    rows = await chrome.scripting.executeScript({
+      target: {tabId, allFrames: true},
+      func: pageOperation,
+      args: [operation, args]
+    });
+  } catch (error) {
+    // Some protected or sandboxed frames may reject all-frame injection.
+    // Keep the established top-frame path as a bounded fallback.
+    rows = await chrome.scripting.executeScript({
+      target: {tabId},
+      func: pageOperation,
+      args: [operation, args]
+    });
+  }
+  const entries = (rows || []).filter(row => row && row.result)
+    .map(row => ({...row.result, frame_id: row.frameId ?? -1}));
+  if (!entries.length) return {ok: false, error: "No accessible page frame returned a result."};
+
+  if (operation === "inspect") {
+    const top = entries.find(row => row.frame_id === 0) || entries[0];
+    return {
+      ...top,
+      frames: entries.map(row => ({
+        frame_id: row.frame_id,
+        url: row.url || "",
+        title: row.title || "",
+        frame: row.frame || "",
+        controls: row.controls || [],
+        page_text: row.frame_id === 0 ? undefined : (row.page_text || "").slice(0, 2500)
+      }))
+    };
+  }
+
+  const successes = entries.filter(row => row.ok === true);
+  if (successes.length === 1) return successes[0];
+  if (successes.length > 1) return {
+    ok: false,
+    error: "The requested control matched in more than one frame; refusing an ambiguous action.",
+    frame_matches: successes.map(row => ({frame_id: row.frame_id, field: row.field || row.clicked || ""}))
+  };
+  const top = entries.find(row => row.frame_id === 0) || entries[0];
+  return {...top, frame_errors: entries.filter(row => row.ok === false)
+    .map(row => ({frame_id: row.frame_id, error: row.error || "No match"}))};
+}
+
 const debugEvents = new Map();
 function pushDebug(tabId, event) {
   const rows = debugEvents.get(tabId) || [];
@@ -373,10 +421,7 @@ async function execute(command) {
     }
     if (!mapped) return {ok: false, error: "Unsupported key name: " + keyName};
     if (keyName === "enter") {
-      const info = await chrome.scripting.executeScript({
-        target: {tabId: tab.id}, func: pageOperation, args: ["page_info", {}]
-      });
-      const page = info?.[0]?.result || {};
+      const page = await runPageOperation(tab.id, "page_info", {});
       if (page.active_form_method === "post" && !args.confirmed) {
         return {ok: false, needs_confirmation: true,
           error: "Enter would submit a POST form. Ask the user before submitting it."};
@@ -397,9 +442,7 @@ async function execute(command) {
 
   if (operation === "debug") {
     debugEvents.set(tab.id, []);
-    const inspection = await chrome.scripting.executeScript({
-      target: {tabId: tab.id}, func: pageOperation, args: ["inspect", {}]
-    });
+    const inspection = await runPageOperation(tab.id, "inspect", {});
     let debuggerResult = [];
     let debuggerUnavailable = "";
     try {
@@ -416,7 +459,7 @@ async function execute(command) {
     }
     return {
       ok: true, tab: {id: tab.id, title: tab.title || "", url: safeUrl(tab.url || "")},
-      page: inspection?.[0]?.result || {},
+      page: inspection || {},
       devtools: {
         source: "Chrome DevTools Protocol debugger session",
         available: !debuggerUnavailable,
@@ -429,12 +472,7 @@ async function execute(command) {
     };
   }
 
-  const result = await chrome.scripting.executeScript({
-    target: {tabId: tab.id},
-    func: pageOperation,
-    args: [operation, args]
-  });
-  return result?.[0]?.result || {ok: false, error: "The page script returned no result."};
+  return await runPageOperation(tab.id, operation, args);
 }
 
 async function runCommand(command) {
