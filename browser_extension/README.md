@@ -59,5 +59,9 @@ credential fields.
   protected and cannot be scripted by this extension.
 - Deep DevTools capture uses Chrome's debugger permission. It is only used for
   explicit browser diagnostics, not for every ordinary click or typing action.
+- Chrome allows one debugger attachment per tab. If ChatGPT Desktop, DevTools or
+  another tool already owns that attachment, JERVIS preserves it, still returns
+  page-level inspection, and marks console/network capture unavailable. Ordinary
+  key presses fall back to JERVIS's native desktop input path when possible.
 - If the extension is disconnected, JERVIS falls back to visible native desktop
   control; it must not claim that page-level inspection or verification ran.
