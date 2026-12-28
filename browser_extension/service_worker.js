@@ -252,6 +252,12 @@ async function runPageOperation(tabId, operation, args) {
     const top = entries.find(row => row.frame_id === 0) || entries[0];
     return {
       ...top,
+      controls: entries.flatMap(row => (row.controls || []).map(control => ({
+        ...control, frame_id: row.frame_id
+      }))),
+      page_text: entries.map(row => row.frame_id === 0 ? (row.page_text || "") :
+        (row.page_text ? "\\n[Embedded frame " + row.frame_id + "]\\n" + row.page_text.slice(0, 2500) : ""))
+        .filter(Boolean).join("\\n").slice(0, 18000),
       frames: entries.map(row => ({
         frame_id: row.frame_id,
         url: row.url || "",
