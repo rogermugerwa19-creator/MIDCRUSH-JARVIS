@@ -349,12 +349,19 @@ def blogger_movie_post(parameters: dict, response=None, player=None, session_mem
             from actions.browser_debugger import _devtools_endpoints, _probe
             endpoint = next((ep for ep in _devtools_endpoints() if _probe(ep)), "")
             if not endpoint:
+                image_url = str(params.get("image_url") or "").strip()
                 return outcome.failed(
                     "blogger_movie_post",
-                    "The poster and description can be prepared, but Blogger insertion "
-                    "is blocked: the existing Chrome session does not expose a DevTools "
-                    "connection. JERVIS did not move the physical cursor, launch another "
-                    "browser, or create another profile. The draft was not created.",
+                    "Blogger insertion is blocked because the existing Chrome session "
+                    "does not expose a DevTools connection. The draft was NOT created. "
+                    "Give the user the researched poster URL and description below so "
+                    "the work already completed is not lost; clearly label them as not inserted.",
+                    movie_title=movie_title or str(params.get("movie_title") or "").strip(),
+                    poster_url=image_url or None,
+                    poster_source_page=str(params.get("image_source_page") or "") or None,
+                    description=description,
+                    inserted=False,
+                    draft_created=False,
                 )
             from playwright.sync_api import sync_playwright
             with sync_playwright() as playwright:
