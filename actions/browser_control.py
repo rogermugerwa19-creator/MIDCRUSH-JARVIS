@@ -71,13 +71,47 @@ def _load_playwright() -> None:
 
 _OS = platform.system()   # "Windows" | "Darwin" | "Linux"
 
+# Common site names are destinations, not search terms. Keep this deliberately
+# small and explicit: guessing arbitrary brand domains can send users to the
+# wrong site. Extend only with well-known canonical home pages.
+_SITE_URLS = {
+    "blogger": "https://www.blogger.com/",
+    "youtube": "https://www.youtube.com/",
+    "gmail": "https://mail.google.com/",
+    "google drive": "https://drive.google.com/",
+    "google docs": "https://docs.google.com/",
+    "google sheets": "https://sheets.google.com/",
+    "google": "https://www.google.com/",
+    "facebook": "https://www.facebook.com/",
+    "instagram": "https://www.instagram.com/",
+    "tiktok": "https://www.tiktok.com/",
+    "whatsapp": "https://web.whatsapp.com/",
+    "telegram": "https://web.telegram.org/",
+    "github": "https://github.com/",
+    "canva": "https://www.canva.com/",
+    "netflix": "https://www.netflix.com/",
+}
+
+def _site_url_from_intent(value: str) -> str:
+    """Resolve explicit 'open/search for <brand> website' requests to its home URL."""
+    text = " ".join(str(value or "").lower().strip().split())
+    if not text:
+        return ""
+    # Strip common navigation wording, but retain the site name itself.
+    text = re.sub(r"^(?:please\\s+)?(?:open|visit|go\\s+to|navigate\\s+to|search\\s+for|find)\\s+", "", text)
+    text = re.sub(r"\\s+(?:website|web\\s*site|site|homepage|home\\s*page)$", "", text)
+    text = text.strip(" .,!?'\\"")
+    return _SITE_URLS.get(text, "")
+
 def _normalize_url(url: str) -> str:
     """
-    Bare words like "instagram" → "https://instagram.com"
-    Domains like "instagram.com" → "https://instagram.com"
-    Full URLs pass through unchanged.
+    Canonical site names (including 'Blogger website') resolve to known home URLs.
+    Domains and full URLs pass through; unknown bare words default to .com.
     """
     url = url.strip()
+    direct = _site_url_from_intent(url)
+    if direct:
+        return direct
     # Trailing sentence punctuation is never part of an address, and it arrives
     # more often than anyone would guess: a name lifted out of a sentence brings
     # the full stop with it, and youtube.com/@name./videos opens an error page
@@ -1800,8 +1834,12 @@ def browser_control(
             sess = _registry.get(browser)
             try:
                 if action == "search":
-                    result = sess.run(sess.search(params.get("query", ""),
-                                                  params.get("engine", "google")))
+                    query = str(params.get("query", "") or "")
+                    destination = _site_url_from_intent(query)
+                    if destination:
+                        result = sess.run(sess.go_to(destination))
+                    else:
+                        result = sess.run(sess.search(query, params.get("engine", "google")))
                 elif action == "new_tab":
                     result = sess.run(sess.new_tab(params.get("url", "")))
                 else:
@@ -1814,9 +1852,12 @@ def browser_control(
             return result
 
         if action == "search":
-            base    = _SEARCH_ENGINES.get(params.get("engine", "google").lower(),
-                                          _SEARCH_ENGINES["google"])
-            nav_url = base + params.get("query", "").replace(" ", "+")
+            query = str(params.get("query", "") or "")
+            nav_url = _site_url_from_intent(query)
+            if not nav_url:
+                base = _SEARCH_ENGINES.get(
+                    params.get("engine", "google").lower(), _SEARCH_ENGINES["google"])
+                nav_url = base + query.replace(" ", "+")
         else:
             nav_url = params.get("url", "").strip()
 
@@ -1965,6 +2006,13 @@ TOOL = {
     "description": (
         "Controls the user's browser: open an address, search, click, type, "
         "scroll, read accessible page text, manage tabs, go back and forward. "
+        "NAVIGATION INTENT: if the user says 'open Blogger', 'find the Blogger website', "
+        "'search for Blogger website in Chrome', or equivalent wording naming a website, "
+        "navigate directly to its known canonical home URL (Blogger is "
+        "https://www.blogger.com/). Do NOT run a search-engine query for a site name "
+        "when the user is asking to open/visit that site's website. Use action='search' "
+        "only for information the user wants to search for, not as a substitute for opening "
+        "a named website. Known canonical destinations are resolved before search. "
         "In a JERVIS-owned Playwright session it can inspect the page DOM. In "
         "the user's existing browser profile it uses native Windows screen "
         "inspection, accessibility, mouse and keyboard. It reads the page before "
