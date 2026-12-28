@@ -2123,7 +2123,7 @@ def computer_control(
 TOOL = {
     "name": "computer_control",
     "description": (
-        "Direct computer control using the real visible mouse pointer and keyboard. Use action='grant_full_control' to request one on-screen approval for broad desktop access across apps for the current JERVIS session; use action='revoke_full_control' to revoke it, or action='full_control_status' to inspect it. Per-app approval remains the default when broad access is off. Sensitive or irreversible actions still require their own confirmation. On Windows, keep the target app visible on the active desktop while JERVIS controls it. "
+        "Direct computer control using the real visible mouse pointer and keyboard. When the user explicitly asks for full/broad desktop control, call action='grant_full_control' before starting desktop work so the user receives one session-wide approval prompt. After approval, continue ordinary screen, accessibility, mouse and keyboard work across apps without asking for separate app-access approval again; use action='full_control_status' if permission state is uncertain. Use action='revoke_full_control' to revoke all desktop grants. If broad access is off and the user did not request it, use normal per-app approval. Sensitive or irreversible actions still require their own confirmation. On Windows, keep the target app visible on the active desktop while JERVIS controls it. "
         "Use action='screen_watch' with mode='start', 'stop' or 'status' to maintain a continuous local observer. It polls visible UI/accessibility text every four seconds, keeps a short-lived in-memory snapshot, excludes protected controls, performs no input, and does not transmit snapshots on its own or save them to disk. A status request returns text-only screen context to JERVIS; no image stream is uploaded. The observer starts automatically with JERVIS; stop it immediately when the user asks. Before desktop actions, read screen_watch status when monitoring is active so the target is grounded in the latest observed screen. "
         "Then move the cursor to explicit coordinates OR move it relative to its current position. "
         "For 'move the mouse up and down', use action='move', direction='up_down' and distance; x/y are not required. "
@@ -2151,7 +2151,7 @@ TOOL = {
     # Used in place of `description` only when a small model is on a tool
     # budget - Gemini still gets the full text. See providers/schema.py.
     "brief": (
-        "Controls the computer after app-scoped or session-wide approval. Failed-action diagnostics run in the background; supports mouse, keyboard, screen reading, and named app control. Sensitive actions still require confirmation; never repeat unverified input."
+        "Controls the computer after app-scoped or session-wide approval. If the user explicitly requests full desktop control, first call grant_full_control; after approval do not ask for per-app access again during this JERVIS session. Failed-action diagnostics run in the background; supports mouse, keyboard, screen reading, and named app control. Sensitive actions still require confirmation; never repeat unverified input."
     ),
     "parameters": {
         "type": "OBJECT",
