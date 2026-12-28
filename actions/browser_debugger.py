@@ -169,6 +169,53 @@ def _page_snapshot(page) -> dict:
     }""".replace("\n", " "))
 
 
+def _diagnostic_hints(events: list[dict], snapshots: list[dict]) -> list[str]:
+    """Translate observed browser evidence into cautious, actionable next checks."""
+    hints = []
+    statuses = []
+    text_blob = []
+    for event in events:
+        if event.get("kind") == "http_error":
+            try:
+                statuses.append(int(event.get("status", 0)))
+            except (TypeError, ValueError):
+                pass
+        text_blob.append(" ".join(str(v) for v in event.values()).lower())
+    for snapshot in snapshots:
+        for resource in snapshot.get("failed_resources") or []:
+            try:
+                statuses.append(int(resource.get("status", 0)))
+            except (TypeError, ValueError):
+                pass
+    combined = " ".join(text_blob)
+
+    if any(code == 401 for code in statuses):
+        hints.append("HTTP 401 observed: the site or API rejected an unauthenticated request; check whether the user is signed in and whether the session expired.")
+    if any(code == 403 for code in statuses):
+        hints.append("HTTP 403 observed: the server refused access; check account permissions, site policy, or request origin.")
+    if any(code == 404 for code in statuses):
+        hints.append("HTTP 404 observed: at least one requested page or resource was not found; check the URL, route, and deployed asset paths.")
+    if any(code == 429 for code in statuses):
+        hints.append("HTTP 429 observed: the service is rate-limiting requests; reduce request frequency and check its published limits.")
+    if any(code >= 500 for code in statuses):
+        hints.append("HTTP 5xx observed: the remote server or an upstream service returned an error; compare with the service status and retry after the server recovers.")
+    if any(code == 0 for code in statuses):
+        hints.append("A response with status 0 was recorded; verify the browser's network error details because this alone does not identify the cause.")
+    if any(marker in combined for marker in ("err_name_not_resolved", "name_not_resolved", "dns")):
+        hints.append("DNS-related failure text observed: check the hostname, DNS resolution, and network connection.")
+    if any(marker in combined for marker in ("err_cert", "certificate", "ssl")):
+        hints.append("TLS/certificate-related failure text observed: check the certificate validity, system clock, and trusted certificate chain.")
+    if any(marker in combined for marker in ("cors", "cross-origin")):
+        hints.append("Cross-origin policy text observed: check the server's CORS response headers and the requesting origin.")
+    if any(marker in combined for marker in ("typeerror", "referenceerror", "syntaxerror", "javascript_exception")):
+        hints.append("JavaScript exception text observed: inspect the first application stack frame and the script/version that produced it.")
+    if not hints and (events or any(s.get("failed_resources") for s in snapshots)):
+        hints.append("Failures were observed, but the captured evidence does not identify a single cause; inspect the specific resource and its initiator before changing code.")
+    if not hints:
+        hints.append("No actionable browser failure signature was captured in this short read-only sample; this does not prove the site is error-free.")
+    return ["Likely causes / next checks:"] + ["  - " + hint for hint in hints[:8]]
+
+
 def inspect_existing_browser(capture_seconds: float = 2.0) -> list[str]:
     """Collect native CDP console/network/page/performance evidence read-only."""
     endpoints = _devtools_endpoints()
@@ -292,6 +339,7 @@ def inspect_existing_browser(capture_seconds: float = 2.0) -> list[str]:
                 f"No console warnings/errors, uncaught page exceptions, failed requests or HTTP 4xx/5xx responses "
                 f"were observed during the {time.monotonic()-started:.1f}s capture window."
             )
+        lines.extend(_diagnostic_hints(list(events), snapshots))
         lines.append(
             "Performance note: timings and slow resources are page-reported measurements, "
             "not a full CPU profiler or historical trace."
