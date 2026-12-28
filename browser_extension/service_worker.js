@@ -262,6 +262,16 @@ async function runPageOperation(tabId, operation, args) {
       }))
     };
   }
+  if (operation === "page_info") {
+    const top = entries.find(row => row.frame_id === 0) || entries[0];
+    const focused = entries.find(row => row.active_tag && !["body", "html"].includes(row.active_tag)) || top;
+    return {
+      ...focused,
+      active_form_method: entries.some(row => String(row.active_form_method || "").toLowerCase() === "post")
+        ? "post" : (focused.active_form_method || "")
+    };
+  }
+  if (operation === "scroll") return entries.find(row => row.frame_id === 0) || entries[0];
 
   const successes = entries.filter(row => row.ok === true);
   if (successes.length === 1) return successes[0];
