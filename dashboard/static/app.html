@@ -354,6 +354,120 @@
         animation-iteration-count: 1 !important; transition-duration: .01ms !important;
       }
     }
+  
+    /* Video-style dashboard navigation and page surfaces */
+    .dash-nav {
+      flex-shrink: 0; display: flex; align-items: center; gap: 7px;
+      padding: 9px 20px 8px; overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0, 11, 17, .88);
+      scrollbar-width: thin; scrollbar-color: rgba(0,212,255,.24) transparent;
+    }
+    .dash-tab {
+      min-height: 34px; padding: 0 14px; flex-shrink: 0;
+      color: var(--muted); background: rgba(0,212,255,.025);
+      border: 1px solid transparent; border-radius: 2px;
+      font: 800 8px "Cascadia Mono", Consolas, monospace;
+      letter-spacing: 1.35px; cursor: pointer;
+    }
+    .dash-tab:hover { color: var(--text); border-color: var(--border); }
+    .dash-tab.active {
+      color: var(--accent); border-color: var(--border-strong);
+      background: rgba(0,212,255,.09); box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .dash-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .dash-page {
+      display: none; flex: 1; min-height: 0; overflow: auto;
+      padding: 20px clamp(12px, 2.4vw, 26px) 24px;
+      scrollbar-width: thin; scrollbar-color: rgba(0,212,255,.24) transparent;
+    }
+    .dash-page.active { display: block; }
+    .dash-page.command-page.active { display: flex; padding: 0; overflow: hidden; }
+    .command-page .console-shell { width: 100%; min-height: 0; flex: 1; }
+    .dash-page-head {
+      display: flex; align-items: end; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 18px;
+    }
+    .dash-kicker { color: var(--accent-dim); font: 800 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; }
+    .dash-title { margin-top: 5px; color: var(--text); font: 700 clamp(18px,2.3vw,25px) "Bahnschrift","Segoe UI",sans-serif; letter-spacing: 1px; }
+    .dash-subtitle { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.6; max-width: 760px; }
+    .dash-meta { color: var(--muted); font: 9px "Cascadia Mono", Consolas, monospace; }
+    .dash-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 16px; }
+    .dash-card {
+      min-width: 0; padding: 15px 16px; position: relative; overflow: hidden;
+      background: linear-gradient(145deg, rgba(5,29,40,.88), rgba(1,12,19,.92));
+      border: 1px solid var(--border); border-radius: 3px;
+      box-shadow: inset 0 0 24px rgba(0,212,255,.018);
+    }
+    .dash-card::before { content:""; position:absolute; top:0; left:0; width:28px; height:1px; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+    .dash-metric-label { color: var(--muted); font: 800 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.35px; text-transform: uppercase; }
+    .dash-metric-value { margin-top: 9px; color: var(--text); font: 700 28px "Bahnschrift","Segoe UI",sans-serif; letter-spacing: .5px; }
+    .dash-metric-note { margin-top: 4px; color: var(--muted); font-size: 10px; }
+    .dash-panel { min-width:0; padding:16px; background:rgba(1,13,20,.86); border:1px solid var(--border); border-radius:3px; }
+    .dash-panel-title { color:var(--accent); font:800 9px "Cascadia Mono",Consolas,monospace; letter-spacing:1.6px; text-transform:uppercase; margin-bottom:13px; }
+    .dash-two-col { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(240px,.7fr); gap:14px; }
+    .dash-list { display:flex; flex-direction:column; gap:8px; }
+    .dash-row { min-width:0; display:flex; align-items:center; gap:10px; padding:10px 11px; background:rgba(0,212,255,.025); border:1px solid rgba(0,212,255,.09); }
+    .dash-row-copy { min-width:0; flex:1; }
+    .dash-row-title { color:var(--text); font-size:11px; font-weight:700; overflow-wrap:anywhere; }
+    .dash-row-detail { color:var(--muted); font-size:10px; line-height:1.55; margin-top:4px; overflow-wrap:anywhere; }
+    .dash-empty { color:var(--muted); padding:18px 10px; text-align:center; font-size:11px; line-height:1.7; }
+    .dash-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .dash-status { flex-shrink:0; padding:5px 7px; color:var(--muted); background:rgba(90,141,155,.08); border:1px solid rgba(90,141,155,.2); font:800 8px "Cascadia Mono",Consolas,monospace; letter-spacing:.7px; text-transform:uppercase; }
+    .dash-status.connected,.dash-status.completed { color:var(--green); border-color:rgba(0,255,136,.25); background:rgba(0,255,136,.06); }
+    .dash-status.needs-review,.dash-status.failed { color:var(--danger); border-color:rgba(255,85,114,.3); background:rgba(255,85,114,.06); }
+    .dash-status.running,.dash-status.awaiting-confirmation { color:var(--accent); border-color:var(--border-strong); background:var(--adim); }
+    .dash-button {
+      min-height:31px; padding:0 10px; color:var(--accent); background:rgba(0,212,255,.06);
+      border:1px solid var(--border-strong); border-radius:2px; cursor:pointer;
+      font:800 8px "Cascadia Mono",Consolas,monospace; letter-spacing:1px;
+    }
+    .dash-button:hover:not(:disabled) { background:rgba(0,212,255,.14); border-color:var(--accent); }
+    .dash-button:disabled { opacity:.35; cursor:not-allowed; }
+    .dash-button.danger { color:var(--danger); border-color:rgba(255,85,114,.3); background:rgba(255,85,114,.04); }
+    .dash-template { display:flex; flex-direction:column; align-items:flex-start; gap:9px; text-align:left; min-height:130px; }
+    .dash-template strong { color:var(--text); font-size:12px; }
+    .dash-template span { color:var(--muted); font-size:10px; line-height:1.55; }
+    .dash-task-form { display:flex; gap:9px; margin:14px 0 17px; }
+    .dash-input {
+      min-width:0; flex:1; min-height:42px; padding:10px 12px;
+      color:var(--text); background:rgba(2,20,29,.95); border:1px solid var(--border-strong);
+      border-radius:2px; font:12px "Segoe UI",sans-serif; outline:none;
+    }
+    .dash-input:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(0,212,255,.08); }
+    .dash-workflow-card { padding:13px 14px; background:rgba(1,13,20,.9); border:1px solid var(--border); border-radius:3px; }
+    .dash-workflow-top { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+    .dash-progress { width:100%; height:4px; margin-top:11px; overflow:hidden; background:rgba(0,212,255,.09); }
+    .dash-progress > span { display:block; height:100%; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+    .dash-step { padding:8px 10px; margin-top:7px; border-left:1px solid var(--border-strong); background:rgba(0,212,255,.025); }
+    .dash-report { margin-top:14px; }
+    .dash-report-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:300px; overflow:auto; padding:12px; color:var(--text); background:rgba(0,0,0,.25); border:1px solid rgba(0,212,255,.13); font:11px/1.7 "Cascadia Mono",Consolas,monospace; }
+    .dash-file { display:flex; align-items:center; gap:12px; padding:11px 13px; background:rgba(0,212,255,.025); border:1px solid rgba(0,212,255,.1); }
+    .dash-file a { color:var(--accent); font-size:11px; font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
+    .dash-file a:hover { text-decoration:underline; }
+    .dash-note { margin-top:13px; padding:11px 13px; color:var(--muted); background:rgba(0,212,255,.035); border:1px solid rgba(0,212,255,.1); font-size:10px; line-height:1.65; }
+    [hidden] { display:none !important; }
+
+    @media (max-width: 820px) {
+      .dash-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .dash-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .dash-two-col { grid-template-columns:minmax(0,1fr); }
+      .dash-nav { padding-inline:10px; }
+    }
+    @media (max-width: 620px) {
+      .dash-nav { gap:5px; padding:7px 8px; }
+      .dash-tab { min-height:32px; padding:0 10px; font-size:7px; letter-spacing:.7px; }
+      .dash-page { padding:13px 9px 18px; }
+      .dash-metrics { gap:7px; }
+      .dash-card { padding:11px; }
+      .dash-metric-value { font-size:23px; }
+      .dash-grid { grid-template-columns:minmax(0,1fr); }
+      .dash-task-form { flex-direction:column; }
+      .dash-task-form .dash-button { min-height:40px; }
+      .dash-workflow-top { align-items:flex-start; }
+      .command-page .console-shell { padding:8px 8px 7px; }
+    }
+
   </style>
 </head>
 <body>
@@ -371,6 +485,114 @@
     <div class="spacer"></div>
     <div class="url">__IP__:__PORT__</div>
   </header>
+  <nav class="dash-nav" role="tablist" aria-label="JARVIS dashboard pages">
+    <button type="button" class="dash-tab active" data-page="overview" role="tab" aria-selected="true">OVERVIEW</button>
+    <button type="button" class="dash-tab" data-page="apps" role="tab" aria-selected="false">APPS / NETWORK</button>
+    <button type="button" class="dash-tab" data-page="workflows" role="tab" aria-selected="false">WORKFLOWS</button>
+    <button type="button" class="dash-tab" data-page="files" role="tab" aria-selected="false">FILES</button>
+    <button type="button" class="dash-tab" data-page="command" role="tab" aria-selected="false">COMMAND</button>
+  </nav>
+  <div class="dash-pages">
+    <section id="page-overview" class="dash-page active" aria-label="JARVIS overview">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">SYSTEM OVERVIEW / LIVE LINK</div>
+          <h1 class="dash-title">Welcome back.</h1>
+          <p class="dash-subtitle">Your JARVIS desktop session, connected applications, workflows and transferred files in one place.</p>
+        </div>
+        <div class="dash-meta" id="overview-updated">WAITING FOR LOCAL STATUS</div>
+      </div>
+      <div class="dash-metrics" id="overview-metrics">
+        <div class="dash-card"><div class="dash-metric-label">Connected apps</div><div class="dash-metric-value">—</div></div>
+        <div class="dash-card"><div class="dash-metric-label">Active workflows</div><div class="dash-metric-value">—</div></div>
+        <div class="dash-card"><div class="dash-metric-label">Uploaded files</div><div class="dash-metric-value">—</div></div>
+        <div class="dash-card"><div class="dash-metric-label">Recent activity</div><div class="dash-metric-value">—</div></div>
+      </div>
+      <div class="dash-two-col">
+        <section class="dash-panel">
+          <div class="dash-panel-title">Recent activity</div>
+          <div class="dash-list" id="overview-activity"><div class="dash-empty">Loading local JARVIS activity…</div></div>
+        </section>
+        <section class="dash-panel">
+          <div class="dash-panel-title">Your JARVIS link</div>
+          <div class="dash-row">
+            <div class="dash-row-copy">
+              <div class="dash-row-title">Private paired session</div>
+              <div class="dash-row-detail">This browser is paired with your running JARVIS desktop. The Windows HUD remains the approval authority for consequential actions.</div>
+            </div>
+            <span class="dash-status connected">PAIRED</span>
+          </div>
+          <div class="dash-note">Connect or repair an app from the desktop Plugins Hub. This dashboard only displays integrations actually discovered by your local JARVIS installation.</div>
+        </section>
+      </div>
+    </section>
+
+    <section id="page-apps" class="dash-page" aria-label="Connected applications">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">APP NETWORK / LOCAL CONNECTORS</div>
+          <h1 class="dash-title">Connected applications</h1>
+          <p class="dash-subtitle">Live status from the JARVIS plugin registry. A saved setting alone is not shown as connected; a successful connection check is required.</p>
+        </div>
+        <button type="button" class="dash-button" id="apps-refresh">REFRESH</button>
+      </div>
+      <div class="dash-grid" id="apps-grid"><div class="dash-empty">Loading local integrations…</div></div>
+      <div class="dash-note">To add an account, reconnect a service or change plugin settings, open the Plugins Hub on your JARVIS desktop. Secrets and connection settings are not exposed in this browser view.</div>
+    </section>
+
+    <section id="page-workflows" class="dash-page" aria-label="Connected app workflows">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">AUTOMATION / GEMINI WORKFLOWS</div>
+          <h1 class="dash-title">What should JARVIS work on?</h1>
+          <p class="dash-subtitle">Start a multi-step task across your connected applications. Protected changes still wait for your explicit approval on the Windows JARVIS HUD.</p>
+        </div>
+        <button type="button" class="dash-button" id="workflows-refresh">REFRESH</button>
+      </div>
+      <div class="dash-panel">
+        <div class="dash-panel-title">Guided templates</div>
+        <div class="dash-grid" id="workflow-templates">
+          <button type="button" class="dash-panel dash-template" disabled><strong>Inbox Brief</strong><span>Summarize recent email and identify follow-ups. Requires a verified Google Workspace connection.</span><span>CHECKING CONNECTION…</span></button>
+          <button type="button" class="dash-panel dash-template" disabled><strong>Schedule Prep</strong><span>Review upcoming calendar events and prepare a daily schedule. Requires Google Workspace.</span><span>CHECKING CONNECTION…</span></button>
+          <button type="button" class="dash-panel dash-template" disabled><strong>Project Pulse</strong><span>Review repository activity and open work. Requires GitHub or Repository Hub.</span><span>CHECKING CONNECTION…</span></button>
+        </div>
+        <form class="dash-task-form" id="workflow-form">
+          <input class="dash-input" id="workflow-task" maxlength="4000" autocomplete="off" placeholder="Describe a task for JARVIS across your connected apps…">
+          <button type="submit" class="dash-button">START WORKFLOW</button>
+        </form>
+        <div class="dash-meta" id="workflow-feedback" role="status">Only enabled and verified integrations can be used.</div>
+      </div>
+      <section class="dash-panel" style="margin-top:14px">
+        <div class="dash-panel-title">Workflow history</div>
+        <div class="dash-list" id="workflow-list"><div class="dash-empty">No saved workflows are available yet.</div></div>
+      </section>
+      <section class="dash-panel dash-report" id="workflow-report-panel" hidden>
+        <div class="dash-panel-title" id="workflow-report-title">Workflow report</div>
+        <pre class="dash-report-text" id="workflow-report-text"></pre>
+      </section>
+      <div class="dash-note">The browser can start, pause, resume or cancel a workflow. It cannot approve external writes. Review any Windows HUD confirmation on the desktop before JARVIS performs that action. Jobs marked NEEDS REVIEW after an interruption are not automatically retried.</div>
+    </section>
+
+    <section id="page-files" class="dash-page" aria-label="JARVIS files">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">LOCAL STORAGE / TRANSFERRED FILES</div>
+          <h1 class="dash-title">Your files</h1>
+          <p class="dash-subtitle">Files transferred to the JARVIS desktop through this paired session.</p>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="dash-button" id="files-upload">UPLOAD FILES</button>
+          <button type="button" class="dash-button" id="files-refresh">REFRESH</button>
+        </div>
+      </div>
+      <section class="dash-panel">
+        <div class="dash-panel-title">JARVIS uploads</div>
+        <div class="dash-list" id="files-list"><div class="dash-empty">Loading transferred files…</div></div>
+      </section>
+      <div class="dash-note">The dashboard only lists the dedicated JARVIS uploads folder. It does not expose arbitrary folders or provide remote file deletion.</div>
+    </section>
+
+    <section id="page-command" class="dash-page command-page" aria-label="JARVIS command stream">
   <div class="console-shell">
     <aside class="hud-rail" aria-hidden="true">
       <div class="rail-overline">CORE SYSTEM / 01</div>
@@ -396,6 +618,9 @@
         <span class="panel-index">SESSION / 01</span>
       </div>
       <main id="feed"></main>
+    </section>
+  </div>
+
     </section>
   </div>
   <footer>
@@ -513,7 +738,7 @@
       if (m.type === 'status')        setStatus(m.state);
       if (m.type === 'wake')          sys('Wake word detected — connecting…');
       if (m.type === 'sys')           sys(m.text);
-      if (m.type === 'file_received') _onFileReceived(m);
+      if (m.type === 'file_received') { _onFileReceived(m); _refreshDashboard(); }
     };
 
     function setStatus(s) {
@@ -671,6 +896,7 @@
       const txt = inp.value.trim();
       if (!txt) return;
       inp.value = '';
+      _showDashboardPage('command');
       append('user', txt);
       const enc  = await _encrypt(txt);
       const body = enc ? { enc } : { text: txt };
@@ -848,6 +1074,375 @@
       }
       _micIdle();
     }
+  
+    // ── Dashboard pages: authenticated, local-only views ─────────────────────
+    function _dashText(tag, className, value) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      node.textContent = value === undefined || value === null ? '' : String(value);
+      return node;
+    }
+
+    function _dashAppendText(parent, value) {
+      parent.appendChild(document.createTextNode(
+        value === undefined || value === null ? '' : String(value)
+      ));
+    }
+
+    function _dashClear(node) {
+      while (node && node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function _showDashboardPage(name) {
+      const safeName = ['overview', 'apps', 'workflows', 'files', 'command'].includes(name)
+        ? name : 'overview';
+      document.querySelectorAll('.dash-page').forEach(page => {
+        page.classList.toggle('active', page.id === 'page-' + safeName);
+      });
+      document.querySelectorAll('.dash-tab').forEach(tab => {
+        const active = tab.dataset.page === safeName;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      if (safeName === 'command') {
+        const commandInput = document.getElementById('inp');
+        if (commandInput) commandInput.focus({ preventScroll: true });
+      }
+    }
+
+    document.querySelectorAll('.dash-tab').forEach(tab => {
+      tab.addEventListener('click', () => _showDashboardPage(tab.dataset.page));
+    });
+
+    let _dashboardRefreshBusy = false;
+    let _dashboardPayload = {
+      overview: null, integrations: [], workflows: [], files: []
+    };
+
+    async function _dashboardFetch(path, options) {
+      const response = await _authFetch(path, options || {});
+      let payload = {};
+      try { payload = await response.json(); } catch (_) {}
+      if (!response.ok) {
+        throw new Error(payload.error || ('Dashboard request failed (' + response.status + ').'));
+      }
+      return payload;
+    }
+
+    function _metricCard(label, value, note) {
+      const card = _dashText('div', 'dash-card', '');
+      card.appendChild(_dashText('div', 'dash-metric-label', label));
+      card.appendChild(_dashText('div', 'dash-metric-value', value));
+      card.appendChild(_dashText('div', 'dash-metric-note', note || 'LOCAL JARVIS STATUS'));
+      return card;
+    }
+
+    function _renderOverview() {
+      const data = _dashboardPayload.overview || {};
+      const metrics = document.getElementById('overview-metrics');
+      const activity = document.getElementById('overview-activity');
+      _dashClear(metrics);
+      metrics.appendChild(_metricCard(
+        'CONNECTED APPS',
+        Number(data.integrations_connected || 0),
+        (Number(data.integrations_enabled || 0)) + ' enabled / ' + (Number(data.integrations_total || 0)) + ' discovered'
+      ));
+      metrics.appendChild(_metricCard('ACTIVE WORKFLOWS', Number(data.workflows_active || 0), 'PERSISTED LOCAL JOBS'));
+      metrics.appendChild(_metricCard('UPLOADED FILES', Number(data.files_total || 0), 'JARVIS UPLOADS FOLDER'));
+      metrics.appendChild(_metricCard('RECENT EVENTS', Number(data.activity_total || 0), 'BOUNDED SESSION ACTIVITY'));
+      const updated = document.getElementById('overview-updated');
+      if (updated) updated.textContent = 'UPDATED ' + new Date().toLocaleTimeString();
+      _dashClear(activity);
+      const rows = Array.isArray(data.recent_activity) ? data.recent_activity : [];
+      if (!rows.length) {
+        activity.appendChild(_dashText('div', 'dash-empty', 'No recent activity has been reported by the local JARVIS session.'));
+        return;
+      }
+      rows.forEach(item => {
+        const row = _dashText('div', 'dash-row', '');
+        const copy = _dashText('div', 'dash-row-copy', '');
+        copy.appendChild(_dashText('div', 'dash-row-title', item.text || 'JARVIS event'));
+        copy.appendChild(_dashText('div', 'dash-row-detail', String(item.speaker || 'system').toUpperCase() + ' · ' + String(item.type || 'EVENT').toUpperCase()));
+        row.appendChild(copy);
+        activity.appendChild(row);
+      });
+    }
+
+    function _renderApps() {
+      const grid = document.getElementById('apps-grid');
+      _dashClear(grid);
+      const apps = Array.isArray(_dashboardPayload.integrations) ? _dashboardPayload.integrations : [];
+      if (!apps.length) {
+        grid.appendChild(_dashText('div', 'dash-empty', 'No plugin integrations were reported by the local JARVIS registry.'));
+        return;
+      }
+      apps.forEach(app => {
+        const card = _dashText('article', 'dash-card', '');
+        const status = String(app.connection_status || 'NOT VERIFIED');
+        const badgeClass = status === 'CONNECTED' ? 'dash-status connected' : 'dash-status';
+        const top = _dashText('div', 'dash-workflow-top', '');
+        top.appendChild(_dashText('div', 'dash-row-title', app.name || 'Unnamed app'));
+        top.appendChild(_dashText('span', badgeClass, status));
+        card.appendChild(top);
+        card.appendChild(_dashText('div', 'dash-row-detail', app.description || 'No description supplied by this plugin.'));
+        card.appendChild(_dashText('div', 'dash-row-detail',
+          app.connection_detail || (app.enabled ? 'Connection has not been verified.' : 'Plugin is disabled.')));
+        if (!app.enabled || !app.valid || status !== 'CONNECTED') {
+          card.appendChild(_dashText('div', 'dash-row-detail', 'Open the desktop Plugins Hub to configure or verify this integration.'));
+        } else {
+          card.appendChild(_dashText('div', 'dash-row-detail', 'Ready for workflows in this local JARVIS session.'));
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    const _workflowTemplates = [
+      {
+        title: 'Inbox Brief',
+        description: 'Summarize recent email and identify follow-ups.',
+        task: 'Review my recent inbox messages and prepare a concise briefing with important items and follow-ups. Do not send anything.',
+        allOf: ['google_workspace']
+      },
+      {
+        title: 'Schedule Prep',
+        description: 'Review upcoming calendar events and prepare a schedule.',
+        task: 'Review my upcoming calendar events and prepare a concise schedule briefing. Do not create or modify events.',
+        allOf: ['google_workspace']
+      },
+      {
+        title: 'Project Pulse',
+        description: 'Review repository activity and open work.',
+        task: 'Review my connected repository activity and summarize open issues and recent changes.',
+        anyOf: ['github', 'repository_hub']
+      }
+    ];
+
+    function _integrationConnected(name) {
+      return _dashboardPayload.integrations.some(item =>
+        item.name === name && item.valid === true && item.enabled === true
+        && item.connection_status === 'CONNECTED'
+      );
+    }
+
+    function _templateReady(template) {
+      const allReady = (template.allOf || []).every(_integrationConnected);
+      const anyReady = !(template.anyOf && template.anyOf.length)
+        || template.anyOf.some(_integrationConnected);
+      return allReady && anyReady;
+    }
+
+    function _renderTemplates() {
+      const grid = document.getElementById('workflow-templates');
+      _dashClear(grid);
+      _workflowTemplates.forEach(template => {
+        const ready = _templateReady(template);
+        const card = _dashText('button', 'dash-panel dash-template', '');
+        card.type = 'button';
+        card.disabled = !ready;
+        card.appendChild(_dashText('strong', '', template.title));
+        card.appendChild(_dashText('span', '', template.description));
+        card.appendChild(_dashText('span', '', ready
+          ? 'VERIFIED INTEGRATION AVAILABLE'
+          : 'CONNECT AND VERIFY THIS APP IN THE DESKTOP PLUGINS HUB'));
+        card.addEventListener('click', () => {
+          const input = document.getElementById('workflow-task');
+          input.value = template.task;
+          input.focus();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function _workflowActionButton(label, jobId, action, danger) {
+      const button = _dashText('button', danger ? 'dash-button danger' : 'dash-button', label);
+      button.type = 'button';
+      button.addEventListener('click', () => _controlDashboardWorkflow(jobId, action));
+      return button;
+    }
+
+    async function _controlDashboardWorkflow(jobId, action) {
+      const feedback = document.getElementById('workflow-feedback');
+      try {
+        await _dashboardFetch('/api/workflows/' + encodeURIComponent(jobId) + '/' + action, { method: 'POST' });
+        feedback.textContent = 'Requested ' + action + ' for ' + jobId + '.';
+        await _refreshDashboard();
+      } catch (error) {
+        feedback.textContent = error.message || 'The workflow control failed.';
+      }
+    }
+
+    function _renderWorkflows() {
+      const list = document.getElementById('workflow-list');
+      _dashClear(list);
+      const jobs = Array.isArray(_dashboardPayload.workflows) ? _dashboardPayload.workflows : [];
+      if (!jobs.length) {
+        list.appendChild(_dashText('div', 'dash-empty', 'No saved workflows yet. Choose a verified template or describe a task above.'));
+        return;
+      }
+      jobs.forEach(job => {
+        const card = _dashText('article', 'dash-workflow-card', '');
+        const top = _dashText('div', 'dash-workflow-top', '');
+        top.appendChild(_dashText('div', 'dash-row-title', job.title || 'Connected-app workflow'));
+        const status = String(job.status || 'unknown');
+        const statusClass = status === 'completed' ? 'dash-status completed'
+          : (status === 'needs_review' || status === 'failed' || status === 'partial')
+            ? 'dash-status needs-review'
+            : status === 'running' || status === 'awaiting_confirmation'
+              ? 'dash-status running' : 'dash-status';
+        top.appendChild(_dashText('span', statusClass, status.replace(/_/g, ' ')));
+        top.appendChild(_dashText('span', 'dash-meta',
+          String(job.current_step || 0) + ' / ' + String(job.step_count || 0) + ' STEPS'));
+        card.appendChild(top);
+        const total = Math.max(0, Number(job.step_count || 0));
+        const current = Math.min(total, Math.max(0, Number(job.current_step || 0)));
+        const progress = _dashText('div', 'dash-progress', '');
+        const fill = _dashText('span', '', '');
+        fill.style.width = (total ? Math.round(current / total * 100) : 0) + '%';
+        progress.appendChild(fill);
+        card.appendChild(progress);
+
+        (Array.isArray(job.steps) ? job.steps : []).forEach(step => {
+          const row = _dashText('div', 'dash-step', '');
+          row.appendChild(_dashText('div', 'dash-row-title',
+            String(step.tool || 'Connector') + ' · ' + String(step.state || 'planned')));
+          if (step.purpose) row.appendChild(_dashText('div', 'dash-row-detail', step.purpose));
+          if (step.result) row.appendChild(_dashText('div', 'dash-row-detail', step.result));
+          if (step.note) row.appendChild(_dashText('div', 'dash-row-detail', step.note));
+          card.appendChild(row);
+        });
+
+        const actions = _dashText('div', 'dash-workflow-top', '');
+        if (job.report) {
+          const view = _dashText('button', 'dash-button', 'VIEW REPORT');
+          view.type = 'button';
+          view.addEventListener('click', () => {
+            document.getElementById('workflow-report-title').textContent = job.title || 'Workflow report';
+            document.getElementById('workflow-report-text').textContent = job.report || '';
+            document.getElementById('workflow-report-panel').hidden = false;
+          });
+          actions.appendChild(view);
+        }
+        if (['queued', 'planning', 'running', 'awaiting_confirmation'].includes(status)) {
+          actions.appendChild(_workflowActionButton('PAUSE', job.job_id, 'pause', false));
+          actions.appendChild(_workflowActionButton('CANCEL', job.job_id, 'cancel', true));
+        } else if (status === 'paused') {
+          actions.appendChild(_workflowActionButton('RESUME', job.job_id, 'resume', false));
+          actions.appendChild(_workflowActionButton('CANCEL', job.job_id, 'cancel', true));
+        } else if (status === 'needs_review') {
+          actions.appendChild(_dashText('span', 'dash-row-detail', 'REVIEW ON THE JARVIS DESKTOP · NO AUTOMATIC RETRY'));
+        }
+        if (actions.childNodes.length) {
+          const spacer = _dashText('div', 'dash-row-detail', '');
+          spacer.style.flex = '1';
+          actions.appendChild(spacer);
+          card.appendChild(actions);
+        }
+        list.appendChild(card);
+      });
+    }
+
+    function _renderFiles() {
+      const list = document.getElementById('files-list');
+      _dashClear(list);
+      const files = Array.isArray(_dashboardPayload.files) ? _dashboardPayload.files : [];
+      if (!files.length) {
+        list.appendChild(_dashText('div', 'dash-empty', 'No files have been transferred to this JARVIS session.'));
+        return;
+      }
+      files.forEach(file => {
+        const row = _dashText('div', 'dash-file', '');
+        const icon = _dashText('span', '', '▤');
+        icon.style.color = 'var(--accent)';
+        row.appendChild(icon);
+        const copy = _dashText('div', 'dash-row-copy', '');
+        const link = _dashText('a', '', file.name || 'Unnamed file');
+        link.href = '/uploads/' + encodeURIComponent(String(file.name || '')) + '?token=' + encodeURIComponent(_authToken);
+        link.download = String(file.name || 'download');
+        copy.appendChild(link);
+        copy.appendChild(_dashText('div', 'dash-row-detail',
+          _fmtSize(Number(file.size || 0)) + ' · ' +
+          (file.modified ? new Date(Number(file.modified) * 1000).toLocaleString() : 'Date unavailable')));
+        row.appendChild(copy);
+        list.appendChild(row);
+      });
+    }
+
+    function _renderDashboard() {
+      _renderOverview();
+      _renderApps();
+      _renderTemplates();
+      _renderWorkflows();
+      _renderFiles();
+    }
+
+    async function _refreshDashboard() {
+      if (_dashboardRefreshBusy || !_authToken) return;
+      _dashboardRefreshBusy = true;
+      try {
+        const results = await Promise.all([
+          _dashboardFetch('/api/overview'),
+          _dashboardFetch('/api/integrations'),
+          _dashboardFetch('/api/workflows'),
+          _dashboardFetch('/api/files')
+        ]);
+        _dashboardPayload.overview = results[0];
+        _dashboardPayload.integrations = Array.isArray(results[1].integrations) ? results[1].integrations : [];
+        _dashboardPayload.workflows = Array.isArray(results[2].workflows) ? results[2].workflows : [];
+        _dashboardPayload.files = Array.isArray(results[3].files) ? results[3].files : [];
+        _renderDashboard();
+      } catch (error) {
+        const message = error && error.message ? error.message : 'Dashboard refresh failed.';
+        const feedback = document.getElementById('workflow-feedback');
+        if (feedback) feedback.textContent = message;
+        const activity = document.getElementById('overview-activity');
+        if (activity) {
+          _dashClear(activity);
+          activity.appendChild(_dashText('div', 'dash-empty', message));
+        }
+      } finally {
+        _dashboardRefreshBusy = false;
+      }
+    }
+
+    document.getElementById('workflow-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const input = document.getElementById('workflow-task');
+      const feedback = document.getElementById('workflow-feedback');
+      const task = String(input.value || '').trim();
+      if (!task) {
+        feedback.textContent = 'Describe what JARVIS should work on first.';
+        input.focus();
+        return;
+      }
+      if (task.length > 4000) {
+        feedback.textContent = 'Workflow tasks are limited to 4,000 characters.';
+        return;
+      }
+      feedback.textContent = 'Queueing workflow…';
+      try {
+        const result = await _dashboardFetch('/api/workflows', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task })
+        });
+        feedback.textContent = 'Workflow queued: ' + String(result.job_id || '');
+        input.value = '';
+        await _refreshDashboard();
+      } catch (error) {
+        feedback.textContent = error.message || 'The workflow could not be started.';
+      }
+    });
+
+    document.getElementById('apps-refresh').addEventListener('click', _refreshDashboard);
+    document.getElementById('workflows-refresh').addEventListener('click', _refreshDashboard);
+    document.getElementById('files-refresh').addEventListener('click', _refreshDashboard);
+    document.getElementById('files-upload').addEventListener('click', () => {
+      document.getElementById('file-inp').click();
+    });
+
+    setInterval(_refreshDashboard, 30000);
+    _refreshDashboard();
+
   </script>
 </body>
 </html>
