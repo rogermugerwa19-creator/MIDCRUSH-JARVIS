@@ -729,9 +729,10 @@ def call(contents, tier: str = FAST, config=None,
     """
     # `tier` is normally FAST or SMART. Anything else is taken to be an explicit
     # model name — screen_agent lets the user pick one in its settings — and it
-    # is tried first, with the reasoning ladder behind it. So a user's choice is
-    # honoured, and a user's choice that is having an outage still degrades to
-    # something that answers instead of to nothing.
+    # is tried first, with the reasoning ladder behind it. Workflow-only calls
+    # must not smuggle a provider through this explicit-tier path either.
+    if gemini_only and str(tier).startswith(PROVIDER_PREFIX):
+        tier = SMART
     ladder = _LADDERS.get(tier)
     if ladder is None:
         ladder = (tier,) + tuple(m for m in _LADDERS[SMART] if m != tier)
