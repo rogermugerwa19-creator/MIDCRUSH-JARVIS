@@ -50,7 +50,6 @@ POLICIES = {
         {"project_ref", "query"}),
     "discord": ("operation", {"get_bot", "list_channels", "read_messages"},
         {"guild_id", "channel_id", "limit"}),
-    "telegram": ("operation", {"get_bot", "get_updates"}, {"limit"}),
     "whatsapp_personal": ("operation", {"check_link"}, set()),
 }
 BLOCKED_STATES = {"failed", "ask", "unverified", "started"}
@@ -70,8 +69,10 @@ def safe_catalog(catalog):
             continue
         selector, allowed, fields = policy
         schema = raw.get("parameters")
-        props = schema.get("properties") if isinstance(schema, dict) else None
-        if schema.get("type") != "OBJECT" or not isinstance(props, dict):
+        if not isinstance(schema, dict) or schema.get("type") != "OBJECT":
+            continue
+        props = schema.get("properties")
+        if not isinstance(props, dict):
             continue
         selector_rule = props.get(selector)
         if not isinstance(selector_rule, dict):
