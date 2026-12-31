@@ -54,6 +54,7 @@ jobs:
             plugins/workflow_assistant.py \
             tools/test_workflow_assistant.py \
             tools/test_workflow_ui.py \
+            tools/test_dashboard_api.py \
             plugins/google_workspace.py \
             tools/test_gmail_control.py \
             plugins/calendar_control.py \
@@ -85,6 +86,9 @@ jobs:
 
       - name: Test native connected-app workflow HUD
         run: python tools/test_workflow_ui.py
+
+      - name: Test authenticated browser dashboard API
+        run: python tools/test_dashboard_api.py
 
       - name: Test persistent workflow store
         run: python tools/test_workflow_store.py
