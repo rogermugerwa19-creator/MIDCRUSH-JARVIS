@@ -208,32 +208,37 @@
 ### Task 7: Update workflow documentation and CI verification
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-12-31-gemini-led-persistent-workflows-design.md`
-- Modify: `plugins/workflow_assistant.py` (plugin description/parameter metadata if lifecycle choices changed)
-- Modify: `.github/workflows/python-validation.yml`
-- Modify: `tools/test_workflow_assistant.py` and any relevant UI tests if needed.
+- Updated: `docs/superpowers/specs/2026-12-31-gemini-led-persistent-workflows-design.md`
+- Updated: `plugins/workflow_assistant.py`
+- Updated: `.github/workflows/python-validation.yml`
+- Updated: Gemini routing, store, confirmation, workflow and HUD tests.
 
 **Interfaces:**
-- Consumes: all completed Tasks 1–6.
-- Produces: accurate plugin instructions, reproducible CI validation and a spec verification record matching the shipped behavior.
+- Consumes: Tasks 1–6.
+- Produces: accurate plugin instructions, repeatable CI checks and an implemented spec with evidence and honest limitations.
 
-- [ ] **Step 1: Add CI entries** for compiling `core/confirm.py`, `core/gemini.py`, `core/workflow_store.py`, `plugins/workflow_assistant.py`, `gui/overlays.py`, and `gui/window.py`; run Gemini routing, confirmation, store, workflow, UI and existing full-suite tests.
-- [ ] **Step 2: Update the plugin declaration** so it describes the real Gemini-only, persisted and confirmation-gated workflow behavior, available operations and safe-restart policy without overstating connected integrations.
-- [ ] **Step 3: Update the spec** with implemented status, exact lifecycle/allowlist, automated test evidence and honest limitations (no live external account use, physical Windows app interaction, or deployment claim).
-- [ ] **Step 4: Run the full Python validation workflow and Windows desktop/action regression workflow.** Expected: both GitHub Actions workflows pass for the final head. Any live account or local-device checks not run are explicitly reported as not performed.
-- [ ] **Step 5: Review PR #21** for scope, accidental changes to secure phone routes, and confirmation-gate regressions. Keep it draft/open and do not merge.
-- [ ] **Step 6: Commit** as `test: verify Gemini-led persistent workflow experience`.
+- [x] **Step 1: Add CI entries** for `core/confirm.py`, `core/gemini.py`, `core/workflow_store.py`, `plugins/workflow_assistant.py`, `gui/overlays.py`, `gui/window.py`, plus focused Gemini routing, confirmation, store, workflow, HUD and existing full-suite tests.
+- [x] **Step 2: Update the plugin declaration and helper descriptions** to describe Gemini-only reasoning, persistent workflow history, confirmation-gated writes, pause/resume/cancel and safe restart behavior. Avoid claiming integrations that are not enabled.
+- [x] **Step 3: Update the spec** with implemented status, the exact read/write policy, lifecycle and recovery behavior, test coverage, and limitations. Explicitly state that live external accounts, physical webcam inference and local deployment were not tested.
+- [x] **Step 4: Run the full Python validation workflow and Windows desktop/action regression workflow.** Final pre-ledger code/spec head `0f248179eb3f3569673ed9ae3fcaacbf96d68665`: Python validation `53020295389` passed, including 56 existing tests, 4 supplemental checks, 5 Gemini routing tests, 5 HUD tests, 6 store tests, 5 confirmation tests and 22 workflow lifecycle tests, plus plugin declaration validation. Windows desktop/action regression `53020295445` passed all 59 steps.
+- [x] **Step 5: Review PR #21** for scope, confirmation gating, Gemini-only routing, restart handling, cancellation races, Workspace/UI thread safety and phone remote contract. The review was a self-review: no independent code-review subagent was available. PR #21 remained open and draft, not merged.
+- [x] **Step 6: Record the milestone** on `feature/jarvis-remote-hud`; this plan update is a documentation-only ledger entry. Keep the PR unmerged.
+
+**Task 7 verification record:** The implementation/spec head `0f248179` passed the Python validation run `53020295389` and Windows regression run `53020295445`. Review follow-ups included the provider-prefixed Gemini tier bypass, confirmation acceptance/STOP race, cancellation during planning, cancellation before the HUD waiting state was saved, saved recovery notes and bounded `needs_review` retention.
+
+**Final review:** Self-review performed (no subagent tool available). Critical paths reviewed: `core/gemini.py`, `core/confirm.py`, `core/workflow_store.py`, `plugins/workflow_assistant.py`, `gui/overlays.py`, `gui/window.py`, connector approval implementations, test/CI wiring and PR metadata. No remaining Critical or Important findings were identified. Live connected-account execution, physical webcam inference, visual inspection on the user's Windows computer, local installation and deployment remain unperformed.
 
 ## Final Verification
 
-- Run every new focused test and the full Python unit-test discovery command.
-- Verify the final GitHub Actions Python validation and Windows regression runs for the exact final commit SHA.
-- Verify Gemini-only mode is exercised by both planner and summarizer tests.
-- Verify cancellation/expiry cannot trigger the external action and cannot withdraw another workflow's confirmation.
-- Verify restart recovery never retries an uncertain step.
-- Verify the native Workspace shows workflow history and controls while the existing research task controls still work.
-- Verify phone dashboard auth, pairing, API routes, websocket routes, and JavaScript remain unchanged from the prior branch work.
-- Do not state that live third-party actions, webcam inference, a local Windows build, or deployment succeeded unless those checks are actually performed.
+- [x] New focused test suites and full Python test discovery passed in the final Python validation workflow.
+- [x] Gemini-only mode is exercised for both planner and summarizer; the routing tests also prove provider-prefixed tiers cannot bypass Gemini-only mode.
+- [x] Confirmation tests prove only a real HUD approval runs the action, one workflow cannot withdraw another workflow's confirmation, and cancellation/expiry fail closed.
+- [x] Workflow tests prove cancellation before/after approval records the real outcome, interrupted steps are not retried, and retention stays bounded.
+- [x] The native Workspace shows workflow history, status/progress, report access and control actions; existing research-task controls pass regression tests.
+- [x] Python validation and Windows desktop/action regression passed on the final implementation/spec head `0f248179eb3f3569673ed9ae3fcaacbf96d68665`.
+- [x] Phone dashboard auth, pairing, JavaScript, API and websocket contracts remain pinned by the remote dashboard regression tests.
+- [x] PR #21 remains open and draft; no merge, release, installation or deployment was performed.
+- [x] No claim is made that live third-party actions, physical webcam inference or the app running on the user's own desktop succeeded.
 
 ## Execution Notes
 
