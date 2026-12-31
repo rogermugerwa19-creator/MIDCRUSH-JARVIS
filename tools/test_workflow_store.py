@@ -81,6 +81,25 @@ class WorkflowStoreTests(unittest.TestCase):
             self.assertNotIn("wf-done-00", ids)
             self.assertIn("wf-active", ids)
 
+    def test_retention_bounds_needs_review_jobs_without_pruning_active_jobs(self):
+        with TemporaryDirectory() as directory:
+            store = WorkflowStore(Path(directory), keep_finished=25)
+            for index in range(26):
+                store.create(job(
+                    f"wf-review-{index:02d}", status="needs_review",
+                    created=float(index + 1),
+                ))
+            store.create(job("wf-still-running", status="running", created=100.0))
+
+            rows = store.all()
+            review_ids = {
+                row["job_id"] for row in rows if row["status"] == "needs_review"
+            }
+            self.assertEqual(len(review_ids), 25)
+            self.assertIn("wf-review-25", review_ids)
+            self.assertNotIn("wf-review-00", review_ids)
+            self.assertIsNotNone(store.get("wf-still-running"))
+
     def test_store_returns_detached_copies(self):
         with TemporaryDirectory() as directory:
             store = WorkflowStore(Path(directory))
