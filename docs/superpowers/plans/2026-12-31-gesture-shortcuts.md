@@ -57,7 +57,7 @@
 - Uses the two existing models/hands/*.onnx assets and OpenCV DNN.
 
 - [x] **Step 1: Add tests for palm anchors, busy-camera refusal, worker release, and debounce/release-to-rearm.**
-- [ ] **Step 2: Verify RED for each newly specified behavior.**
+- [x] **Step 2: Verify RED** for the missing core module, wrong thumb joint (closed-fist test), and missing stop-completion result (camera-stop test). The busy-camera/refusal lifecycle tests were added after the worker existed, so their individual RED runs were not observed; their green integration runs prove execution, not a separate RED cycle.
 - [x] **Step 3: Implement palm detection, 21-point hand estimation and a bounded background camera worker.**
 - [x] **Step 4: Verify all targeted tests GREEN** in the full Python suite.
 
@@ -87,10 +87,11 @@
 
 ## Verification record — 2026-12-31
 - The core feature's RED checkpoint failed because core.gesture_shortcuts was absent; the corrected NumPy-free fixtures then exposed the missing safe_gesture_action guard.
-- The UI RED checkpoint ran against the pre-change MainWindow and failed on the missing CONTROLS switch, camera state label and Qt signal bridge. Temporary validation PRs #22 and #23 were closed without merging.
+- The UI RED checkpoint ran against the pre-change MainWindow and failed on the missing CONTROLS switch, camera state label and Qt signal bridge. The follow-up thumb-landmark checkpoint failed the closed-fist test with the old joint index, and the stop-completion checkpoint failed because stop() returned no completion result. Temporary validation PRs #22, #23 and #24 were closed without merging.
 - Python validation on the final code passed: 56 unit tests, changed-module compilation, browser diagnostics and plugin declaration validation.
-- Windows desktop/action regression workflow passed all 59 steps.
-- Tests cover local pose classification, unknown/ambiguous pose rejection, dwell/cooldown/release, busy-camera refusal, camera release on STOP, the UI switch, Qt signal wiring, and video auto-mute guard.
+- Final Python workflow on commit cfa9298cfda225d718a34ae1b2b434fb403d43e7 passed: 56 tests, 4 supplemental checks, 17 plugin declarations and changed-module compilation.
+- Final Windows desktop/action regression workflow on the same commit passed all 59 steps.
+- Tests cover local pose classification, correct MediaPipe thumb indices, unknown/ambiguous pose rejection, dwell/cooldown/release, busy-camera refusal, confirmed camera release on STOP, the UI switch, Qt signal wiring, and video auto-mute guard.
 - No OpenCV/NumPy import or model loading happens until the user enables Gesture Shortcuts. Camera frames remain local and are not saved or sent.
 - A real webcam/model-inference session and a live visual test of the running desktop application remain outstanding; CI cannot prove hardware operation.
 - The exact YouTube reference URL is not available in this development context, so visual matching to that particular video remains provisional until the URL can be checked.
