@@ -396,7 +396,7 @@ PLUGIN = {
                 "description": "Queue a workflow, inspect a job, or list current-session jobs.",
             },
             "task": {
-                "type": "STRING", "maxLength": MAX_TASK_CHARS,
+                "type": "STRING", "maxLength": 4000,
                 "description": "For run: what JARVIS should check across connected apps.",
             },
             "job_id": {
