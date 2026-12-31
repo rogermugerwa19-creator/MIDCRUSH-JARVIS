@@ -158,8 +158,8 @@ class GestureWorkerTests(unittest.TestCase):
         with patch.dict(sys.modules, {"core.cameras": camera_module}):
             self.assertTrue(service.start())
             self.assertTrue(camera_started.wait(3.0))
-            service.stop()
-            self.assertTrue(camera_released.wait(3.0))
+            self.assertTrue(service.stop(wait=3.0))
+            self.assertTrue(camera_released.wait(0.1))
 
 
 class GestureDebouncerTests(unittest.TestCase):
