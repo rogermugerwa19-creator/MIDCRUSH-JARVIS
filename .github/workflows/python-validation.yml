@@ -83,6 +83,9 @@ jobs:
       - name: Test Gemini-only and provider routing
         run: python tools/test_gemini_routing.py
 
+      - name: Test native connected-app workflow HUD
+        run: python tools/test_workflow_ui.py
+
       - name: Test persistent workflow store
         run: python tools/test_workflow_store.py
 
@@ -91,9 +94,6 @@ jobs:
 
       - name: Test read-only connected-app workflows
         run: python tools/test_workflow_assistant.py
-
-      - name: Test native connected-app workflow HUD
-        run: python tools/test_workflow_ui.py
 
       - name: Validate plugin declarations
         run: |
