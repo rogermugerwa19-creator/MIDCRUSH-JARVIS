@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from plugins.workflow_store import WorkflowStore
+from core.workflow_store import WorkflowStore
 
 
 def job(job_id, status="queued", created=1.0):
