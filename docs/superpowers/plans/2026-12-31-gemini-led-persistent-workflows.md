@@ -50,15 +50,18 @@
   - `as_json(..., gemini_only: bool = False)`
   When true, only the existing Gemini Live/REST model ladder is eligible, even if a sidecar provider is configured or preferred. When false, existing behavior is unchanged.
 
-- [ ] **Step 1: Write failing routing tests** in `tools/test_gemini_routing.py`:
+- [x] **Step 1: Write failing routing tests** in `tools/test_gemini_routing.py`:
   - `test_gemini_only_skips_configured_provider_rungs`: patch provider settings to a configured provider-first state and assert that `_provider_call` is never used and only Gemini model candidates are considered.
   - `test_default_call_keeps_existing_provider_fallback`: assert that the current default call still includes a configured provider according to the existing setting.
   - `test_text_and_as_json_forward_gemini_only`: assert both convenience helpers propagate the flag into `call`.
   - `test_gemini_only_without_gemini_key_fails_closed`: assert the call does not use a third-party provider to compensate for a missing Gemini key.
-- [ ] **Step 2: Run the targeted test and verify RED** using `python tools/test_gemini_routing.py` through GitHub Actions. Expected: the new keyword is unsupported or the provider-exclusion assertions fail for the missing feature, not due to import or test setup errors.
-- [ ] **Step 3: Implement the optional `gemini_only` keyword** in `core.gemini.call`, `text`, and `as_json`. Bypass configured provider rungs and any explicit provider selection only when this flag is true. Keep all existing callers on the current behavior.
-- [ ] **Step 4: Run the targeted test and verify GREEN** with `python tools/test_gemini_routing.py`. Expected: all four tests pass.
-- [ ] **Step 5: Commit** as `feat: add Gemini-only workflow model routing`.
+- [x] **Step 2: Run the targeted test and verify RED** using `python tools/test_gemini_routing.py` through GitHub Actions. Expected: the new keyword is unsupported or the provider-exclusion assertions fail for the missing feature, not due to import or test setup errors.
+- [x] **Step 3: Implement the optional `gemini_only` keyword** in `core.gemini.call`, `text`, and `as_json`. Bypass configured provider rungs and any explicit provider selection only when this flag is true. Keep all existing callers on the current behavior.
+- [x] **Step 4: Run the targeted test and verify GREEN** with `python tools/test_gemini_routing.py`. Expected: all four tests pass.
+- [x] **Step 5: Commit** as `feat: add Gemini-only workflow model routing`.
+
+
+**Task 1 verification record:** The RED run on commit `e96aa0b` failed with the expected unsupported `gemini_only` keyword in the three new call/helper tests; the existing provider-fallback compatibility test passed. The GREEN run on commit `3384a24` passed the Gemini routing test step and the complete Python validation workflow (`53016099888`).
 
 ### Task 2: Create an atomic persistent workflow store
 
