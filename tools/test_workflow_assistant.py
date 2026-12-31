@@ -333,3 +333,269 @@ class WorkflowAssistantTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class _InlineThread:
+    """Run a worker immediately so lifecycle tests do not depend on timing."""
+    def __init__(self, target, args=(), kwargs=None, **_):
+        self.target = target
+        self.args = args
+        self.kwargs = kwargs or {}
+
+    def start(self):
+        self.target(*self.args, **self.kwargs)
+
+
+def _workflow_catalog():
+    return [declaration(
+        "google_workspace", "operation", ["gmail_send", "gmail_search"],
+        {
+            "to": {"type": "STRING"},
+            "subject": {"type": "STRING"},
+            "body": {"type": "STRING"},
+            "query": {"type": "STRING"},
+        },
+    )]
+
+
+def _workflow_plan():
+    return {
+        "title": "Send update and check inbox",
+        "steps": [
+            {
+                "tool": "google_workspace",
+                "arguments": {
+                    "operation": "gmail_send",
+                    "to": "recipient@example.com",
+                    "subject": "Update",
+                    "body": "The requested update.",
+                },
+                "purpose": "Send the user-requested email after HUD approval.",
+            },
+            {
+                "tool": "google_workspace",
+                "arguments": {
+                    "operation": "gmail_search",
+                    "query": "subject:reply",
+                },
+                "purpose": "Check for a reply.",
+            },
+        ],
+    }
+
+
+class WorkflowLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from core import confirm
+        from core.workflow_store import WorkflowStore
+
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = WorkflowStore(Path(self.temp.name))
+        self.confirm = confirm
+        self.confirmed_actions = []
+        self.shown = []
+        self.confirm.bind(
+            lambda title, detail: self.shown.append((title, detail)),
+            lambda: None,
+            lambda message: None,
+        )
+        self.store_patch = patch.object(workflow, "_store", self.store)
+        self.store_patch.start()
+        self.player_map_patch = patch.object(workflow, "_players", {}, create=True)
+        self.player_map_patch.start()
+        self.confirmation_map_patch = patch.object(
+            workflow, "_confirmation_results", {}, create=True
+        )
+        self.confirmation_map_patch.start()
+        self.job_lock_patch = patch.object(
+            workflow, "_jobs_lock", __import__("threading").RLock(), create=True
+        )
+        self.job_lock_patch.start()
+
+    def tearDown(self):
+        self.confirm.resolve(False)
+        self.store_patch.stop()
+        self.player_map_patch.stop()
+        self.confirmation_map_patch.stop()
+        self.job_lock_patch.stop()
+        self.confirm.bind(None, None, None)
+        self.temp.cleanup()
+
+    def _player(self, on_read=None):
+        owner = self
+
+        class Player(FakePlayer):
+            def run_tool(self, name, arguments):
+                self.calls.append((name, dict(arguments)))
+                op = arguments.get("operation")
+                if op == "gmail_send":
+                    def send():
+                        owner.confirmed_actions.append("sent")
+                        return "Gmail accepted message message-123."
+
+                    return owner.confirm.request(
+                        key="workflow-gmail-send",
+                        title="Send Gmail to recipient@example.com",
+                        detail="Exact email body shown here.",
+                        run=send,
+                    )
+                if callable(on_read):
+                    on_read(name, arguments)
+                return "status=done The matching inbox item was read."
+
+        return Player(_workflow_catalog())
+
+    def _mocks(self):
+        from unittest.mock import patch
+        return (
+            patch("core.gemini.as_json", return_value=_workflow_plan()),
+            patch("core.gemini.text", return_value="JARVIS completed the requested steps."),
+        )
+
+    def test_run_persists_job_before_worker_starts(self):
+        owner = self
+        seen = []
+
+        class InspectingThread:
+            def __init__(self, target, args=(), kwargs=None, **_):
+                self.target, self.args, self.kwargs = target, args, kwargs or {}
+
+            def start(self):
+                job_id = self.args[0]
+                saved = owner.store.get(job_id)
+                seen.append(saved)
+                self.target = None
+
+        with patch.object(workflow.threading, "Thread", InspectingThread):
+            job_id = workflow._start("Send the update email and check for replies.", self._player())
+
+        self.assertIsNotNone(seen[0])
+        self.assertEqual(seen[0]["job_id"], job_id)
+        self.assertEqual(seen[0]["status"], "queued")
+
+    def test_confirmation_pending_is_persisted_then_confirm_resumes_next_step_once(self):
+        player = self._player()
+        planner, summarizer = self._mocks()
+        with planner, summarizer, patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start(
+                "Send the update email and check for replies.", player
+            )
+            waiting = self.store.get(job_id)
+            self.assertEqual(waiting["status"], "awaiting_confirmation")
+            self.assertEqual(waiting["steps"][0]["state"], "awaiting_confirmation")
+            self.assertEqual(len(player.calls), 1)
+            self.assertEqual(self.confirmed_actions, [])
+
+            self.confirm.resolve(True)
+            finished = self.store.get(job_id)
+
+        self.assertEqual(self.confirmed_actions, ["sent"])
+        self.assertEqual(len(player.calls), 2)
+        self.assertEqual(finished["status"], "completed")
+        self.assertEqual(finished["steps"][0]["state"], "completed")
+        self.assertEqual(finished["steps"][1]["state"], "completed")
+
+    def test_cancel_withdraws_only_own_confirmation_and_prevents_action(self):
+        player = self._player()
+        planner, summarizer = self._mocks()
+        with planner, summarizer, patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start("Send the update email.", player)
+            self.assertEqual(self.store.get(job_id)["status"], "awaiting_confirmation")
+            self.assertTrue(workflow.control_job(job_id, "cancel"))
+
+        self.assertEqual(self.store.get(job_id)["status"], "cancelled")
+        self.assertEqual(self.confirmed_actions, [])
+        self.assertEqual(self.confirm.pending_title(), "")
+
+    def test_pause_at_safe_step_boundary_then_resume(self):
+        def pause_after_first_read(_name, _arguments):
+            jobs = self.store.all(limit=1)
+            workflow.control_job(jobs[0]["job_id"], "pause")
+
+        # Use a read-only plan here so the pause is requested while a connector
+        # is running, then honoured after that call completes.
+        player = self._player(on_read=pause_after_first_read)
+        read_plan = {
+            "title": "Check two inboxes",
+            "steps": [
+                {"tool": "google_workspace",
+                 "arguments": {"operation": "gmail_search", "query": "from:a@example.com"}},
+                {"tool": "google_workspace",
+                 "arguments": {"operation": "gmail_search", "query": "from:b@example.com"}},
+            ],
+        }
+        planner = patch("core.gemini.as_json", return_value=read_plan)
+        summarizer = patch("core.gemini.text", return_value="Both inbox checks finished.")
+        with planner, summarizer, patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start("Check two inboxes.", player)
+            paused = self.store.get(job_id)
+            self.assertEqual(paused["status"], "paused")
+            self.assertEqual(len(player.calls), 1)
+            self.assertEqual(paused["steps"][0]["state"], "completed")
+            self.assertEqual(paused["steps"][1]["state"], "planned")
+
+            self.assertTrue(workflow.control_job(job_id, "resume"))
+            resumed = self.store.get(job_id)
+
+        self.assertEqual(len(player.calls), 2)
+        self.assertEqual(resumed["status"], "completed")
+
+    def test_pause_during_confirmation_waits_for_decision_then_pauses(self):
+        player = self._player()
+        planner, summarizer = self._mocks()
+        with planner, summarizer, patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start("Send the update email and check for replies.", player)
+            self.assertTrue(workflow.control_job(job_id, "pause"))
+            self.assertEqual(self.store.get(job_id)["status"], "awaiting_confirmation")
+            self.assertNotEqual(self.confirm.pending_title(), "")
+
+            self.confirm.resolve(True)
+            paused = self.store.get(job_id)
+
+            self.assertEqual(paused["status"], "paused")
+            self.assertEqual(paused["steps"][0]["state"], "completed")
+            self.assertEqual(len(player.calls), 1)
+
+            self.assertTrue(workflow.control_job(job_id, "resume"))
+            finished = self.store.get(job_id)
+
+        self.assertEqual(finished["status"], "completed")
+        self.assertEqual(len(player.calls), 2)
+
+    def test_restart_recovery_marks_uncertain_step_and_resume_does_not_replay(self):
+        self.store.create({
+            "job_id": "wf-restart", "status": "running", "title": "Uncertain action",
+            "task": "Send email", "created": 1.0, "updated": 1.0,
+            "current_step": 1,
+            "steps": [{"step": 1, "tool": "google_workspace",
+                       "state": "running", "arguments": {"operation": "gmail_send"}}],
+            "report": "",
+        })
+        recovered = self.store.recover_interrupted()
+        self.assertEqual(recovered[0]["status"], "needs_review")
+        self.assertEqual(recovered[0]["steps"][0]["state"], "needs_review")
+
+        player = self._player()
+        with patch.object(workflow.threading, "Thread", _InlineThread):
+            self.assertFalse(workflow.control_job("wf-restart", "resume"))
+        self.assertEqual(player.calls, [])
+        self.assertEqual(self.confirmed_actions, [])
+        self.assertEqual(self.store.get("wf-restart")["status"], "needs_review")
+
+    def test_list_and_status_read_jobs_from_reloaded_store(self):
+        self.store.create({
+            "job_id": "wf-persisted", "status": "completed", "title": "Saved report",
+            "task": "Check inbox", "created": 1.0, "updated": 2.0,
+            "current_step": 1, "steps": [], "report": "The inbox is clear.",
+        })
+        from core.workflow_store import WorkflowStore
+        reloaded_store = WorkflowStore(Path(self.temp.name))
+        with patch.object(workflow, "_store", reloaded_store):
+            listed = workflow.list_jobs()
+            status = workflow.run({"operation": "status", "job_id": "wf-persisted"})
+
+        self.assertEqual(listed[0]["job_id"], "wf-persisted")
+        self.assertEqual(status.data["report"], "The inbox is clear.")
+
+
