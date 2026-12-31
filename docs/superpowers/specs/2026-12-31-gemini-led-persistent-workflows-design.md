@@ -1,12 +1,12 @@
 # Gemini-Led Persistent JARVIS Workflows
 
-**Status:** Proposed design for the next milestone on `feature/jarvis-remote-hud`.
+**Status:** Implemented on `feature/jarvis-remote-hud`; final verification is recorded in the PR checks.
 
 ## Intent
 
 Extend MIDCRUSH-JARVIS's existing connected-app workflow prototype toward the connected-app, voice-driven JARVIS experience in the user's reference video. Keep the native Windows desktop application, its holographic HUD, phone remote, voice conversation and plugin registry. Make Gemini, using the user's configured Gemini API key, the sole AI reasoning/planning/summarizing provider for this workflow system.
 
-The current prototype can run up to six read-only connector calls, but its jobs exist only in process memory. This milestone adds durable job state, clear progress and controls, safe continuation after explicit approval, and conservative recovery after interruption.
+The implementation now supports up to six sequential app steps, with read operations run directly and verified consequential operations paused behind the real HUD confirmation banner. Jobs, step states and reports are saved locally; the Workspace displays workflow history and controls; interrupted work is marked for review rather than replayed.
 
 ## Goals
 
@@ -51,7 +51,7 @@ A hosted automation platform could provide many integrations quickly, but it add
 
 ### Gemini routing
 
-Add an optional explicit `gemini_only` mode to the existing `core.gemini.call`, `text` and `as_json` helpers. In that mode, the provider ladder is omitted regardless of sidecar settings or a configured provider preference. The existing Google Gemini model ladder remains available. `plugins/workflow_assistant.py` uses this mode for both planning and summarization. Existing callers retain their current behavior by default.
+Add an optional explicit `gemini_only` mode to the existing `core.gemini.call`, `text` and `as_json` helpers. In that mode, the provider ladder is omitted regardless of sidecar settings, configured provider preference, the `provider` argument, or a provider-prefixed `tier`. The existing Google Gemini model ladder remains available. `plugins/workflow_assistant.py` uses this mode for both planning and summarization. Existing callers retain their current behavior by default.
 
 ### Workflow planning and validation
 
@@ -69,15 +69,15 @@ The workflow runner associates its job ID with a connector call using a scoped c
 
 ### Persistence and recovery
 
-Create a workflow-specific store under the application's writable data directory (source and frozen builds must resolve the root consistently). Use JSON records and atomic replacement, following the reliability pattern already used by `core/tasks/store.py`, but do not merge the workflow engine into the research-only `core.tasks` engine.
+Create a workflow-specific store at `memory/workflows` under the application's base directory (source and frozen builds resolve the root consistently). Use one JSON record per job and atomic replacement, following the reliability pattern already used by `core/tasks/store.py`, but do not merge the workflow engine into the research-only `core.tasks` engine. Keep no API keys, OAuth tokens or connector credentials in workflow records.
 
 A job record contains an ID, timestamps, title, requested task, overall status, current step, bounded step metadata/results, and the final report. Step states distinguish planned, running, awaiting confirmation, completed, cancelled/denied, failed and interrupted/needs-review. Persist before and after every external connector call and after every confirmation decision.
 
-At startup, any persisted job that was active at shutdown is marked `needs_review`; no connector call is replayed automatically. The UI must make this status clear. User-initiated resumption may proceed only from a known safe boundary; an ambiguous in-flight write requires user review and must never be automatically retried.
+At startup, any persisted nonterminal job that was active at shutdown is marked `needs_review`; no connector call is replayed automatically. A recovered job cannot be automatically resumed. The saved report and step note explain that the uncertain action was not retried. Retention keeps at most 25 finished records (including `needs_review`) and does not prune active jobs.
 
 ### Controls and presentation
 
-Add workflow history and controls to the existing native Workspace experience without changing the separate research-task engine. The UI shows the latest jobs and their states, allows pause/resume/cancel where the state permits, and opens the selected report in the existing content panel. Progress events and final summaries continue to be logged and optionally spoken through the current JARVIS voice channel.
+Add a separate **CONNECTED APP WORKFLOWS** section to the existing native Workspace experience without changing the separate research-task engine. The UI shows the latest job titles, states, step progress and latest result; it opens the saved report in the existing content panel and exposes pause/resume/cancel where the state permits. Control actions run off the Qt UI thread. Progress events and final summaries continue to be logged and optionally spoken through the current JARVIS voice channel.
 
 The existing phone remote and secure pairing protocol remain unchanged in this milestone. Do not add remote write approval through the phone unless the project already has an equivalent authenticated, non-forgeable confirmation path and it is separately tested.
 
@@ -108,6 +108,29 @@ The existing phone remote and secure pairing protocol remain unchanged in this m
 - GUI regression checks cover persisted workflow status and controls without disturbing existing Workspace research-task controls or the phone remote contract.
 - Run the full Python validation and Windows desktop/action regression workflows on the feature branch. Report any checks that require a real connected account, physical webcam or running Windows app as not performed rather than claiming them.
 
-## Open implementation notes
+## Implemented operation policy
 
-The exact operation allowlist is intentionally subject to source verification during implementation. The current plugin descriptions are not sufficient proof that an operation is safe; each approved write must be traced to the shared confirmation gate and tested through the real `run_tool` path.
+The workflow planner filters the live enabled catalog through hard-coded per-connector, per-operation argument policies. The enabled catalog remains the source of which integrations are actually available.
+
+- **Google Workspace reads:** Gmail search, upcoming Calendar events, Drive search, Sheets reads, YouTube channel/latest uploads and Google Tasks list.
+- **Google Workspace writes requiring the HUD:** Gmail send, Sheets write, Tasks create/complete and Calendar create/delete.
+- **Calendar Control:** status/list are reads; create/delete require the HUD.
+- **Discord:** bot status, channel listing and message reads are reads; send-message requires the HUD.
+- **Telegram:** bot status is a read; send-message requires the HUD. `get_updates` is excluded because it advances an inbox cursor.
+- **Other read-only connectors:** supported GitHub/GitHub Control, repository hub, Jira, Azure DevOps, Forgejo and Supabase read operations with their own allowed fields.
+- **WhatsApp Personal:** link status only. Sending is excluded because its existing model-supplied confirmation convention is not the shared non-forgeable HUD gate.
+
+Gmail draft creation, Google Docs creation, Drive upload/write, new OAuth scopes, payments/purchases, publishing, arbitrary desktop actions, account/security changes and unprotected connector writes remain out of scope. Telegram inbox polling and model-authorized WhatsApp sends remain excluded.
+
+## Lifecycle behavior
+
+Overall job states are `queued`, `planning`, `running`, `awaiting_confirmation`, `paused`, `completed`, `partial`, `failed`, `cancelled` and `needs_review`. Individual steps preserve the planned/running/awaiting-confirmation/completed/denied/cancelled/failed/needs-review state and a bounded result.
+
+The workflow waits for the actual connector result after approval. If the user cancels after pressing CONFIRM while the connector is already running, JARVIS records that real action result, then stops later steps. If cancellation arrives just before the approval banner is persisted, JARVIS withdraws the newly created banner. Cancellation during planning prevents the eventual plan from starting connector steps.
+
+## Verification and limitations
+
+Automated tests cover Gemini-only routing (including explicit provider-prefixed tiers), default provider fallback compatibility, confirmation ownership and conflict handling, cancellation/approval race cases, operation-specific allowlists, rejection of approval bypass fields, durable storage/atomic failure/restart recovery/retention, ordered workflow execution, pause/resume/cancel, untrusted external results and Workspace report/progress controls.
+
+The PR's Python validation and Windows desktop/action regression workflows are the CI verification source. These are automated repository checks; they do not prove the app was installed or launched on the user's own computer. No live Gmail/Calendar/Discord/Telegram account action, real OAuth connection, physical webcam inference or deployment is claimed. Only integrations enabled and connected in the user's JARVIS instance will be available at runtime.
+
