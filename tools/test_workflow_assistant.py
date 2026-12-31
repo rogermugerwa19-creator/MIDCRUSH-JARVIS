@@ -592,7 +592,7 @@ class WorkflowLifecycleTests(unittest.TestCase):
             status = workflow.run({"operation": "status", "job_id": "wf-persisted"})
 
         self.assertEqual(listed[0]["job_id"], "wf-persisted")
-        self.assertEqual(status.data["report"], "The inbox is clear.")
+        self.assertIn('report="The inbox is clear."', str(status))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
