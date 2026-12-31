@@ -1,4 +1,4 @@
-"""Read-only multi-app workflow orchestration for JARVIS."""
+"""Gemini-led connected-app workflow orchestration for JARVIS."""
 from __future__ import annotations
 
 import copy
@@ -384,7 +384,10 @@ def _summary_prompt(task, title, rows):
 
 
 def perform_workflow(task, player, *, planner=None, summarizer=None):
-    """Plan and execute a bounded sequence of approved read-only app calls."""
+    """Plan and execute bounded approved app calls synchronously.
+
+    Persistent background workflows use the stateful runner below.
+    """
     user_task = " ".join(str(task or "").split())
     if not user_task:
         raise ValueError("Describe what you want JARVIS to check across connected apps.")
@@ -397,7 +400,7 @@ def perform_workflow(task, player, *, planner=None, summarizer=None):
     catalog = safe_catalog(player.tool_catalog())
     if not catalog:
         raise ValueError(
-            "No enabled read-only app connectors are available. Enable the accounts "
+            "No enabled approved app connectors are available. Enable the accounts "
             "you want JARVIS to inspect in PLUGINS."
         )
 
