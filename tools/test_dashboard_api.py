@@ -162,7 +162,9 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(payload["workflows_active"], 1)
         self.assertEqual(payload["files_total"], 0)
         self.assertGreaterEqual(payload["activity_total"], 2)
-        self.assertEqual(payload["recent_activity"][0]["text"], "Remote session is ready.")
+        # Recent activity is intentionally newest-first.
+        self.assertEqual(payload["recent_activity"][0]["text"], "One upload received.")
+        self.assertEqual(payload["recent_activity"][1]["text"], "Remote session is ready.")
 
     def test_start_workflow_rejects_empty_or_oversized_task(self):
         empty = self.client.post(
