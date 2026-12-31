@@ -388,8 +388,7 @@ class GestureShortcuts:
         with self._lock:
             thread = self._thread
             camera_active = self._camera_active
-        self._status("STOPPING GESTURE SHORTCUTS…" if camera_active else "STOPPING GESTURE SHORTCUTS…",
-                     False, camera_active)
+        self._status("STOPPING GESTURE SHORTCUTS…", False, camera_active)
         if wait > 0 and thread is not None and thread is not threading.current_thread():
             thread.join(max(0.0, float(wait)))
 
@@ -401,6 +400,7 @@ class GestureShortcuts:
 
     def _run(self) -> None:
         camera = None
+        failure_message = ""
         try:
             if self._stop.is_set():
                 return
@@ -416,11 +416,12 @@ class GestureShortcuts:
             camera = self._make_camera()
             if not camera.open():
                 raise RuntimeError("no working camera was found")
-            if self._stop.is_set():
-                return
-
             with self._lock:
                 self._camera_active = True
+            if self._stop.is_set():
+                self._status("STOPPING GESTURE SHORTCUTS…", False, True)
+                return
+
             self._status("CAMERA ON · LOCAL PROCESSING ONLY", True, True)
             debounce = GestureDebouncer()
             next_inference = 0.0
@@ -440,10 +441,8 @@ class GestureShortcuts:
                     except Exception:
                         pass
         except Exception as exc:
-            self._status(
-                f"GESTURES UNAVAILABLE · {type(exc).__name__}: {str(exc)[:110]}",
-                False, False,
-            )
+            failure_message = f"GESTURES UNAVAILABLE · {type(exc).__name__}: {str(exc)[:110]}"
+            self._status(failure_message, False, False)
         finally:
             if camera is not None:
                 try:
@@ -452,4 +451,7 @@ class GestureShortcuts:
                     pass
             with self._lock:
                 self._camera_active = False
-            self._status("CAMERA OFF · GESTURE SHORTCUTS STOPPED", False, False)
+            self._status(
+                failure_message or "CAMERA OFF · GESTURE SHORTCUTS STOPPED",
+                False, False,
+            )
