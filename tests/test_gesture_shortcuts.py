@@ -1,7 +1,7 @@
 """Behavior tests for the opt-in local hand-gesture shortcuts."""
 import unittest
 
-from core.gesture_shortcuts import GestureDebouncer, classify_hand_pose
+from core.gesture_shortcuts import GestureDebouncer, classify_hand_pose, generate_palm_anchors
 
 
 def hand_landmarks(extended):
@@ -24,6 +24,13 @@ def hand_landmarks(extended):
 
 
 class GesturePoseTests(unittest.TestCase):
+    def test_palm_anchor_grid_matches_the_two_model_strides(self):
+        anchors = generate_palm_anchors()
+        self.assertEqual(len(anchors), 2016)
+        self.assertEqual(anchors[0], (1 / 48, 1 / 48))
+        self.assertEqual(anchors[1], (1 / 48, 1 / 48))
+        self.assertEqual(anchors[1152], (1 / 24, 1 / 24))
+
     def test_open_palm_is_recognised(self):
         self.assertEqual(classify_hand_pose(hand_landmarks((1, 1, 1, 1, 1))), "open_palm")
 
