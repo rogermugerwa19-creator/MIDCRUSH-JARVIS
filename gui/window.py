@@ -127,6 +127,8 @@ class MainWindow(QMainWindow):
     _quiz_hide_sig  = pyqtSignal()
     _review_sig     = pyqtSignal(str, str, object, object)  # document review payload
     _cursor_position_sig = pyqtSignal(int, int, bool)  # desktop automation pointer
+    _gesture_action_sig = pyqtSignal(str)  # worker -> Qt thread: listen, mute, interrupt
+    _gesture_status_sig = pyqtSignal(str, bool, bool)  # message, enabled, camera active
 
     def __init__(self, face_path: str):
         super().__init__()
@@ -166,6 +168,11 @@ class MainWindow(QMainWindow):
         self.ptt_hold          = None   # callable: (held: bool) -> None — windowed chord
         self.wake_get_state    = None   # callable: () -> dict {enabled, awake, ready}
         self._muted            = False
+        self._gesture_service = None
+        self._gesture_camera_active = False
+        self._cam_streaming = False
+        self._gesture_btn = None
+        self._gesture_status_lbl = None
         self._compact_window = CompactAssistantWindow(self._assistant_name)
         self._orb_audio_sig.connect(self._compact_window.set_audio_level)
         self._compact_window.expand_requested.connect(self._leave_compact_mode)
@@ -465,6 +472,11 @@ class MainWindow(QMainWindow):
         self._quiz_sig.connect(self._show_quiz)
         self._quiz_hide_sig.connect(self._hide_quiz)
         self._review_sig.connect(self._show_review)
+        self._gesture_action_sig.connect(self._apply_gesture_action)
+        self._gesture_status_sig.connect(self._on_gesture_status)
+        app = QApplication.instance()
+        if app is not None:
+            app.aboutToQuit.connect(self._shutdown_gesture_shortcuts)
         self._cam_stop = threading.Event()
 
         # Camera preview overlay (child of central widget, positioned in resizeEvent)
@@ -512,6 +524,7 @@ class MainWindow(QMainWindow):
 
     # --- Live camera stream in HUD area ------------------------------------
     def _on_cam_stream(self, start: bool) -> None:
+        self._cam_streaming = bool(start)
         if start:
             self._hud_cam_stack.setCurrentIndex(1)
         else:
@@ -531,6 +544,9 @@ class MainWindow(QMainWindow):
                 )
 
     def start_camera_stream(self) -> None:
+        # Both features use the webcam; never let two workers compete for it.
+        if self._gesture_service is not None:
+            self._gesture_service.stop()
         self._cam_stop.clear()
         self._cam_stream_sig.emit(True)
         t = threading.Thread(target=self._cam_loop, daemon=True, name="cam-stream")
@@ -1768,12 +1784,83 @@ class MainWindow(QMainWindow):
         self._ptt_btn.clicked.connect(self._toggle_ptt)
         self._refresh_talk_btns()
 
+        self._gesture_btn = _row(QPushButton("◉  GESTURE SHORTCUTS: OFF"), self._BTN_DIM)
+        self._gesture_btn.setCheckable(True)
+        self._gesture_btn.toggled.connect(self._toggle_gesture_shortcuts)
+        self._gesture_status_lbl = QLabel("CAMERA OFF · LOCAL PROCESSING ONLY")
+        self._gesture_status_lbl.setFont(px_font(9, QFont.Weight.DemiBold, spacing=0.8))
+        self._gesture_status_lbl.setWordWrap(True)
+        self._gesture_status_lbl.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+        lay.addWidget(self._gesture_status_lbl)
+
         self._hud_btn = _row(QPushButton())
         self._hud_btn.clicked.connect(self._toggle_hud_style)
         self._refresh_hud_btn()
 
         w.adjustSize()
         return w
+
+    def _toggle_gesture_shortcuts(self, enabled: bool) -> None:
+        if not enabled:
+            if self._gesture_service is not None:
+                self._gesture_service.stop()
+            else:
+                self._gesture_status_sig.emit("CAMERA OFF · LOCAL PROCESSING ONLY", False, False)
+            return
+        if self._cam_streaming:
+            self._gesture_status_sig.emit("STOP THE LIVE CAMERA FEED BEFORE ENABLING GESTURES", False, False)
+            return
+        try:
+            if self._gesture_service is None:
+                from core.gesture_shortcuts import GestureShortcuts
+                self._gesture_service = GestureShortcuts(
+                    on_action=self._gesture_action_sig.emit,
+                    on_status=self._gesture_status_sig.emit,
+                )
+            started = self._gesture_service.start()
+            if not started:
+                self._gesture_status_sig.emit(
+                    "GESTURE WORKER IS STILL STARTING OR STOPPING · TRY AGAIN", False,
+                    self._gesture_camera_active,
+                )
+        except Exception as exc:
+            self._gesture_status_sig.emit(
+                f"GESTURES UNAVAILABLE · {type(exc).__name__}: {str(exc)[:90]}", False, False
+            )
+
+    def _on_gesture_status(self, message: str, running: bool, camera_on: bool) -> None:
+        self._gesture_camera_active = bool(camera_on)
+        if self._gesture_btn is not None:
+            self._gesture_btn.blockSignals(True)
+            self._gesture_btn.setChecked(bool(running))
+            self._gesture_btn.setText(
+                "◉  STOP GESTURE SHORTCUTS" if running else "◉  GESTURE SHORTCUTS: OFF"
+            )
+            self._gesture_btn.setStyleSheet(self._BTN_PRI if running else self._BTN_DIM)
+            self._gesture_btn.blockSignals(False)
+        if self._gesture_status_lbl is not None:
+            self._gesture_status_lbl.setText(str(message)[:160])
+            colour = C.GREEN if camera_on else (C.RED if "UNAVAILABLE" in message or "FAILED" in message else C.TEXT_DIM)
+            self._gesture_status_lbl.setStyleSheet(f"color: {colour}; background: transparent;")
+
+    def _apply_gesture_action(self, action: str) -> None:
+        """Runs only on Qt's thread; the camera worker can request no other actions."""
+        if action == "listen":
+            if self._video_auto_muted:
+                self._log.append_log("SYS: Open-palm gesture ignored while video audio is auto-muting the microphone.")
+                return
+            if self._muted:
+                self._set_muted(False, "Gesture shortcut: open palm.")
+        elif action == "mute":
+            if not self._muted:
+                self._set_muted(True, "Gesture shortcut: closed fist.")
+        elif action == "interrupt":
+            self._do_interrupt()
+
+    def _shutdown_gesture_shortcuts(self) -> None:
+        service = self._gesture_service
+        if service is not None:
+            service.stop()
 
     def _warm_wake_state(self) -> None:
         """Work out the wake-word state off the UI thread, once.
