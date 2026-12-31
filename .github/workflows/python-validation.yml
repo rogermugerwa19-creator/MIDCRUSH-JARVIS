@@ -45,6 +45,8 @@ jobs:
             plugins/_whatsapp_core.py \
             plugins/whatsapp_control.py \
             core/plugin_loader.py \
+            core/gemini.py \
+            tools/test_gemini_routing.py \
             plugins/workflow_assistant.py \
             tools/test_workflow_assistant.py \
             plugins/google_workspace.py \
@@ -72,6 +74,9 @@ jobs:
 
       - name: Test native browser DevTools diagnostics
         run: python tools/test_browser_debugger.py
+
+      - name: Test Gemini-only and provider routing
+        run: python tools/test_gemini_routing.py
 
       - name: Test read-only connected-app workflows
         run: python tools/test_workflow_assistant.py
