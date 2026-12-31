@@ -894,6 +894,11 @@ def _start(task, player):
     return job_id
 
 
+def start_workflow(task: str, player) -> str:
+    """Public bridge used by the paired dashboard and the workflow plugin."""
+    return _start(task, player)
+
+
 def control_job(job_id: str, operation: str) -> bool:
     """Pause at a safe boundary, resume a known pause, or cancel one job."""
     key = str(job_id or "").strip()
