@@ -34,6 +34,8 @@ class ConnectedWorkflowUiTests(unittest.TestCase):
         self.assertIn("current_step", refresh)
         self.assertIn("step_count", refresh)
         self.assertIn("needs_review", refresh)
+        self.assertIn("latest_result", refresh)
+        self.assertIn("setToolTip", refresh)
         self.assertIn("VIEW", refresh)
         self.assertIn("_view_workflow_report", refresh)
 
