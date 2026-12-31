@@ -1,7 +1,23 @@
 """Behavior tests for the opt-in local hand-gesture shortcuts."""
+import ast
 import unittest
+from pathlib import Path
 
-from core.gesture_shortcuts import GestureDebouncer, classify_hand_pose, generate_palm_anchors
+from core.gesture_shortcuts import (
+    GestureDebouncer, classify_hand_pose, generate_palm_anchors, safe_gesture_action,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main_window_class():
+    tree = ast.parse((ROOT / "gui/window.py").read_text(encoding="utf-8"))
+    return next(node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "MainWindow")
+
+
+def method_source(cls, name):
+    method = next(node for node in cls.body if isinstance(node, ast.FunctionDef) and node.name == name)
+    return ast.unparse(method)
 
 
 def hand_landmarks(extended):
@@ -45,6 +61,35 @@ class GesturePoseTests(unittest.TestCase):
 
     def test_invalid_landmark_shape_is_ignored(self):
         self.assertIsNone(classify_hand_pose([[0, 0], [1, 1]]))
+
+
+class GestureActionSafetyTests(unittest.TestCase):
+    def test_open_palm_cannot_override_video_auto_mute(self):
+        self.assertIsNone(safe_gesture_action("listen", video_auto_muted=True))
+        self.assertEqual(safe_gesture_action("listen", video_auto_muted=False), "listen")
+
+    def test_unknown_actions_are_never_forwarded(self):
+        self.assertIsNone(safe_gesture_action("open_app", video_auto_muted=False))
+
+    def test_controls_drawer_has_explicit_camera_switch_and_status(self):
+        source = method_source(main_window_class(), "_build_controls_drawer")
+        self.assertIn("GESTURE SHORTCUTS: OFF", source)
+        self.assertIn("self._gesture_btn.setCheckable(True)", source)
+        self.assertIn("self._gesture_btn.toggled.connect(self._toggle_gesture_shortcuts)", source)
+        self.assertIn("CAMERA OFF · LOCAL PROCESSING ONLY", source)
+
+    def test_worker_updates_and_actions_use_qt_signals(self):
+        cls = main_window_class()
+        init = method_source(cls, "__init__")
+        self.assertIn("_gesture_action_sig.connect(self._apply_gesture_action)", init)
+        self.assertIn("_gesture_status_sig.connect(self._on_gesture_status)", init)
+
+    def test_gesture_action_handler_keeps_video_mic_guard(self):
+        source = method_source(main_window_class(), "_apply_gesture_action")
+        self.assertIn("self._video_auto_muted", source)
+        self.assertIn("self._set_muted(False", source)
+        self.assertIn("self._set_muted(True", source)
+        self.assertIn("self._do_interrupt()", source)
 
 
 class GestureDebouncerTests(unittest.TestCase):
