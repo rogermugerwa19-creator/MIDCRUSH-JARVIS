@@ -179,7 +179,7 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
         _notify_cancelled(expired, "expired")
 
     if conflict:
-        message = "Another confirmation is already pending. Resolve it before requesting another action."
+        message = "Another action is already awaiting confirmation. Resolve it before requesting another action."
         _call(on_cancel)
         _call(on_resolution, "another confirmation is already pending", False)
         return message
