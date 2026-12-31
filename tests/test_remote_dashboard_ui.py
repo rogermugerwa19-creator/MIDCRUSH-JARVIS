@@ -1,0 +1,60 @@
+from pathlib import Path
+import re
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / "dashboard" / "static"
+
+
+class RemoteDashboardUITests(unittest.TestCase):
+    def test_dashboard_keeps_javascript_dom_hooks(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        static_ids = re.findall(r'\bid=["\']([^"\']+)["\']', source)
+        for element_id in (
+            "toast", "pill", "st", "enc", "feed", "inp",
+            "file-inp", "mic-btn", "wake",
+        ):
+            with self.subTest(element_id=element_id):
+                self.assertEqual(
+                    static_ids.count(element_id),
+                    1,
+                    f"JavaScript hook #{element_id} must exist exactly once",
+                )
+
+    def test_dashboard_keeps_secure_remote_protocol_hooks(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        for marker in (
+            "AES-GCM",
+            "PBKDF2",
+            "/api/command",
+            "/api/upload",
+            "/api/wake",
+            "/ws?token=",
+            "/ws/phone-audio?token=",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+        self.assertRegex(source, r"_KDF_ROUNDS\s*=\s*200000")
+
+    def test_dashboard_has_responsive_hud_visuals(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        for marker in (
+            "#00d4ff",
+            "#00060a",
+            ".hud-rail",
+            "@media",
+            "prefers-reduced-motion",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+    def test_pairing_page_keeps_existing_login_contract(self):
+        source = (STATIC / "login.html").read_text(encoding="utf-8")
+        self.assertIn('maxlength="6"', source)
+        self.assertIn("api/device-login", source)
+        self.assertIn("fetch('/login'", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
