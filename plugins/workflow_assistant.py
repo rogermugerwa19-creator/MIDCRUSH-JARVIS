@@ -91,13 +91,17 @@ def safe_catalog(catalog):
                     copied.setdefault("maxLength", 1000)
                 filtered[field] = copied
         filtered[selector] = {"type": "STRING", "enum": permitted}
+        required = [selector]
+        for field in schema.get("required") or []:
+            if field in filtered and field not in required:
+                required.append(field)
         safe.append({
             "name": name,
             "description": str(raw.get("description") or "")[:800],
             "parameters": {
                 "type": "OBJECT",
                 "properties": filtered,
-                "required": [selector],
+                "required": required,
                 "additionalProperties": False,
             },
         })
