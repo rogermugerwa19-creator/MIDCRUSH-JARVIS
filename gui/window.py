@@ -546,7 +546,7 @@ class MainWindow(QMainWindow):
     def start_camera_stream(self) -> None:
         # Both features use the webcam; never let two workers compete for it.
         if self._gesture_service is not None:
-            self._gesture_service.stop()
+            self._gesture_service.stop(wait=5.0)
         self._cam_stop.clear()
         self._cam_stream_sig.emit(True)
         t = threading.Thread(target=self._cam_loop, daemon=True, name="cam-stream")
@@ -1845,16 +1845,22 @@ class MainWindow(QMainWindow):
 
     def _apply_gesture_action(self, action: str) -> None:
         """Runs only on Qt's thread; the camera worker can request no other actions."""
-        if action == "listen":
-            if self._video_auto_muted:
-                self._log.append_log("SYS: Open-palm gesture ignored while video audio is auto-muting the microphone.")
-                return
+        from core.gesture_shortcuts import safe_gesture_action
+
+        allowed = safe_gesture_action(action, video_auto_muted=self._video_auto_muted)
+        if allowed is None:
+            if action == "listen" and self._video_auto_muted:
+                self._log.append_log(
+                    "SYS: Open-palm gesture ignored while video audio is auto-muting the microphone."
+                )
+            return
+        if allowed == "listen":
             if self._muted:
                 self._set_muted(False, "Gesture shortcut: open palm.")
-        elif action == "mute":
+        elif allowed == "mute":
             if not self._muted:
                 self._set_muted(True, "Gesture shortcut: closed fist.")
-        elif action == "interrupt":
+        elif allowed == "interrupt":
             self._do_interrupt()
 
     def _shutdown_gesture_shortcuts(self) -> None:
