@@ -57,7 +57,7 @@
 - Uses the two existing models/hands/*.onnx assets and OpenCV DNN.
 
 - [x] **Step 1: Add tests for palm anchors, busy-camera refusal, worker release, and debounce/release-to-rearm.**
-- [x] **Step 2: Verify RED** for the missing core module, wrong thumb joint (closed-fist test), and missing stop-completion result (camera-stop test). The busy-camera/refusal lifecycle tests were added after the worker existed, so their individual RED runs were not observed; their green integration runs prove execution, not a separate RED cycle.
+- [x] **Step 2: Verify RED** for the missing core module, wrong thumb joint (closed-fist test), missing stop-completion result (camera-stop test), and the busy-camera model-load ordering test. The original busy-camera refusal/release integration tests were added after the worker existed; the strengthened model-load ordering assertion was run RED before the final reorder.
 - [x] **Step 3: Implement palm detection, 21-point hand estimation and a bounded background camera worker.**
 - [x] **Step 4: Verify all targeted tests GREEN** in the full Python suite.
 
@@ -87,9 +87,9 @@
 
 ## Verification record — 2026-12-31
 - The core feature's RED checkpoint failed because core.gesture_shortcuts was absent; the corrected NumPy-free fixtures then exposed the missing safe_gesture_action guard.
-- The UI RED checkpoint ran against the pre-change MainWindow and failed on the missing CONTROLS switch, camera state label and Qt signal bridge. The follow-up thumb-landmark checkpoint failed the closed-fist test with the old joint index, and the stop-completion checkpoint failed because stop() returned no completion result. Temporary validation PRs #22, #23 and #24 were closed without merging.
+- The UI RED checkpoint ran against the pre-change MainWindow and failed on the missing CONTROLS switch, camera state label and Qt signal bridge. The follow-up thumb-landmark checkpoint failed the closed-fist test with the old joint index; the stop-completion checkpoint failed because stop() returned no completion result; and the strengthened busy-camera test failed because ONNX tracker construction preceded the ownership check. Temporary validation PRs #22, #23 and #24 were closed without merging.
 - Python validation on the final code passed: 56 unit tests, changed-module compilation, browser diagnostics and plugin declaration validation.
-- Final Python workflow on commit cfa9298cfda225d718a34ae1b2b434fb403d43e7 passed: 56 tests, 4 supplemental checks, 17 plugin declarations and changed-module compilation.
+- Final Python workflow on commit 7f80369b7281beed472d566c80f6380dc2459cee passed: 56 tests, 4 supplemental checks, 17 plugin declarations and changed-module compilation.
 - Final Windows desktop/action regression workflow on the same commit passed all 59 steps.
 - Tests cover local pose classification, correct MediaPipe thumb indices, unknown/ambiguous pose rejection, dwell/cooldown/release, busy-camera refusal, confirmed camera release on STOP, the UI switch, Qt signal wiring, and video auto-mute guard.
 - No OpenCV/NumPy import or model loading happens until the user enables Gesture Shortcuts. Camera frames remain local and are not saved or sent.
