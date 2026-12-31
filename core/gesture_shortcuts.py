@@ -62,8 +62,8 @@ def classify_hand_pose(landmarks) -> str | None:
         return None
 
     wrist = xy[0]
-    # Each pair is (joint, fingertip), in MediaPipe's 21-point order.
-    pairs = ((5, 4), (6, 8), (10, 12), (14, 16), (18, 20))
+    # Each pair is (joint, fingertip), in MediaPipe's 21-point order. Thumb IP/tip are 3/4.
+    pairs = ((3, 4), (6, 8), (10, 12), (14, 16), (18, 20))
     extended = []
     for joint, tip in pairs:
         jx, jy = xy[joint]
