@@ -39,9 +39,9 @@ def hand_landmarks(extended):
         points[joint] = [20, 70, 0]
         points[tip] = [20, 150 if is_open else 70, 0]
 
-    # Thumb uses the reference pair (5, 4) with a sideways extension.
+    # MediaPipe thumb joints are 2 (MCP), 3 (IP) and 4 (tip).
     points[2] = [30, 12, 0]
-    points[5] = [55, 22, 0]
+    points[3] = [55, 22, 0]
     points[4] = [120 if extended[0] else 55, 12, 0]
     return points
 
