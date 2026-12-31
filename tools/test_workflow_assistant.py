@@ -101,7 +101,7 @@ class WorkflowAssistantTests(unittest.TestCase):
         google = by_name["google_workspace"]
         operations = google["parameters"]["properties"]["operation"]["enum"]
         self.assertEqual(operations, [
-            "calendar_create", "calendar_delete", "calendar_upcoming",
+            "calendar_create", "calendar_delete", "calendar_upcoming", "drive_search",
             "gmail_search", "gmail_send", "sheets_read", "sheets_write",
             "tasks_complete", "tasks_create", "tasks_list",
             "youtube_channel", "youtube_latest_uploads",
