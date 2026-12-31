@@ -95,7 +95,7 @@ class WorkflowAssistantTests(unittest.TestCase):
 
         safe = workflow.safe_catalog(catalog)
         props = safe[0]["parameters"]["properties"]
-        self.assertEqual(props["action"]["enum"], ["status", "search", "repository", "issues", "read_file"])
+        self.assertEqual(props["action"]["enum"], ["issues", "read_file", "repository", "search", "status"])
         self.assertIn("query", props)
         self.assertNotIn("message", props)
 
