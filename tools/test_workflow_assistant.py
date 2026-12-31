@@ -76,9 +76,10 @@ class WorkflowAssistantTests(unittest.TestCase):
         }
         catalog = [
             declaration("google_workspace", "operation", [
-                "gmail_search", "gmail_create_draft", "gmail_send", "sheets_read",
-                "sheets_write", "tasks_create", "tasks_complete", "calendar_create",
-                "calendar_delete",
+                "gmail_search", "gmail_create_draft", "gmail_send", "calendar_upcoming",
+                "drive_search", "sheets_read", "sheets_write", "youtube_channel",
+                "youtube_latest_uploads", "tasks_list", "tasks_create", "tasks_complete",
+                "calendar_create", "calendar_delete",
             ], workspace_fields),
             declaration("calendar_control", "action",
                         ["status", "list", "authorize", "create", "delete"], calendar_fields),
