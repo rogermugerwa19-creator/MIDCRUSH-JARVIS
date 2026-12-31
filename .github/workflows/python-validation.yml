@@ -53,6 +53,7 @@ jobs:
             tools/test_confirm_workflow.py \
             plugins/workflow_assistant.py \
             tools/test_workflow_assistant.py \
+            tools/test_workflow_ui.py \
             plugins/google_workspace.py \
             tools/test_gmail_control.py \
             plugins/calendar_control.py \
@@ -90,6 +91,9 @@ jobs:
 
       - name: Test read-only connected-app workflows
         run: python tools/test_workflow_assistant.py
+
+      - name: Test native connected-app workflow HUD
+        run: python tools/test_workflow_ui.py
 
       - name: Validate plugin declarations
         run: |
