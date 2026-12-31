@@ -761,18 +761,25 @@ def _continue_job(job_id: str, player):
                 pending_step.update(state="awaiting_confirmation",
                                     result="Waiting for the user to approve the exact action on the HUD.")
                 updated_steps[index] = pending_step
-                _store.update(
+                saved = _store.update(
                     job_id, steps=updated_steps,
                     status="awaiting_confirmation", current_step=index + 1,
                     updated=time.time(),
                 )
                 early_resolution = _confirmation_results.pop(key, None)
+                cancel_requested = bool(saved and saved.get("cancel_requested"))
             if early_resolution is not None:
                 resolved_result, accepted = early_resolution
                 if _apply_confirmation_result(
                     job_id, index, resolved_result, accepted, player
                 ):
                     continue
+            elif cancel_requested:
+                # STOP may have arrived after the connector created its HUD
+                # banner but before this job persisted awaiting_confirmation.
+                # Now the banner is owned and can be safely withdrawn.
+                from core import confirm
+                confirm.withdraw_workflow(job_id)
             return
 
         if step.get("requires_confirmation"):
@@ -823,9 +830,20 @@ def _worker(job_id, task, player):
     with _jobs_lock:
         _players[job_id] = player
     try:
+        if job.get("cancel_requested"):
+            _finish_job(job_id, "cancelled", player,
+                        "The workflow was cancelled before planning began.")
+            return
         if not job.get("plan_ready"):
             _store.update(job_id, status="planning", updated=time.time())
             _plan_job(job_id, player)
+            # STOP may have been pressed while Gemini was planning. Do not
+            # let a late plan response erase that request or start a connector.
+            job = _store.get(job_id) or {}
+            if job.get("cancel_requested"):
+                _finish_job(job_id, "cancelled", player,
+                            "The workflow was cancelled before any connector step started.")
+                return
         _continue_job(job_id, player)
     except Exception as exc:
         message = f"Workflow could not finish: {type(exc).__name__}: {str(exc)[:500]}"
@@ -833,9 +851,9 @@ def _worker(job_id, task, player):
         completed = any(
             row.get("state") == "completed" for row in current.get("steps", [])
         )
-        _finish_job(
-            job_id, "partial" if completed else "failed", player, message
-        )
+        status = ("cancelled" if current.get("cancel_requested") else
+                  ("partial" if completed else "failed"))
+        _finish_job(job_id, status, player, message)
 
 
 def _start(task, player):
@@ -900,9 +918,12 @@ def control_job(job_id: str, operation: str) -> bool:
             # external connector call may be in flight. Keep the job waiting
             # for that result instead of claiming the action was cancelled.
             confirm.withdraw_workflow(key)
-        elif status in {"queued", "paused", "planning"}:
+        elif status == "paused":
             _finish_job(key, "cancelled", _players.get(key),
-                        "The workflow was cancelled before its next step.")
+                        "The paused workflow was cancelled before its next step.")
+        # Queued/planning workers own their completion transition. They check
+        # cancel_requested before planning and again after Gemini returns, so
+        # a late plan can never overwrite a terminal cancellation.
         return True
 
     # A recovered needs_review job is deliberately not resumed automatically.
