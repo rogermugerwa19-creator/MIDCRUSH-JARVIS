@@ -331,10 +331,6 @@ class WorkflowAssistantTests(unittest.TestCase):
         self.assertNotIn("send", workflow.PLUGIN["parameters"]["properties"]["operation"]["enum"])
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
-
-
 class _InlineThread:
     """Run a worker immediately so lifecycle tests do not depend on timing."""
     def __init__(self, target, args=(), kwargs=None, **_):
@@ -598,4 +594,5 @@ class WorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(listed[0]["job_id"], "wf-persisted")
         self.assertEqual(status.data["report"], "The inbox is clear.")
 
-
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
