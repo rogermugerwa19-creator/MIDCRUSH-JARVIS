@@ -75,7 +75,19 @@ class WorkflowAssistantTests(unittest.TestCase):
         self.assertFalse(by_name["google_workspace"]["parameters"]["additionalProperties"])
         self.assertEqual(
             by_name["calendar_control"]["parameters"]["properties"]["action"]["enum"],
-            ["status", "list"],
+            ["list", "status"],
+        )
+
+    def test_required_connector_fields_are_preserved_by_the_filtered_schema(self):
+        catalog = [declaration(
+            "repository_hub", "operation", ["list_repositories"],
+            {"provider": {"type": "STRING", "enum": ["gitlab", "bitbucket"]},
+             "owner": {"type": "STRING"}, "repo": {"type": "STRING"}},
+        )]
+        safe = workflow.safe_catalog(catalog)
+        self.assertEqual(
+            safe[0]["parameters"]["required"],
+            ["operation", "provider"],
         )
 
     def test_planner_cannot_invent_an_operation_for_a_string_selector(self):
