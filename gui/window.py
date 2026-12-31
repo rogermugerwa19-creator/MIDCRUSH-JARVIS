@@ -3268,7 +3268,17 @@ class MainWindow(QMainWindow):
                     args=(instruction,),
                     daemon=True,
                 ).start()
-        ov = WorkspaceOverlay(on_run=_dispatch, parent=cw)
+        def _show_workflow_report(title, report):
+            # Use the existing thread-safe content-panel signal so the overlay
+            # never reaches into widgets owned by the main window.
+            self._content_sig.emit(str(title or "JARVIS WORKFLOW")[:48],
+                                  str(report or "")[:12_000])
+
+        ov = WorkspaceOverlay(
+            on_run=_dispatch,
+            on_workflow_report=_show_workflow_report,
+            parent=cw,
+        )
         self._show_popup(ov, 720, 520)
         self._workspace_overlay = ov
 
