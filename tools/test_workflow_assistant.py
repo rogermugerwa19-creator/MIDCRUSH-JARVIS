@@ -649,7 +649,8 @@ class WorkflowLifecycleTests(unittest.TestCase):
             result = self.store.get(job_id)
 
         self.assertEqual(result["status"], "cancelled")
-        self.assertEqual(player.calls, [player.calls[0]])
+        self.assertEqual(len(player.calls), 1)
+        self.assertEqual(player.calls[0][1]["operation"], "gmail_send")
         self.assertEqual(self.confirm.pending_title(), "")
         self.assertEqual(self.confirmed_actions, [])
 
