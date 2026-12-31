@@ -961,7 +961,7 @@ def run(parameters, player=None, session_memory=None):
     operation = str(params.get("operation") or "run").strip().lower()
     if operation == "run":
         try:
-            job_id = _start(params.get("task"), player)
+            job_id = start_workflow(params.get("task"), player)
         except ValueError as exc:
             return outcome.failed("workflow_assistant", str(exc))
         return outcome.started(
