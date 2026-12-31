@@ -79,12 +79,13 @@ class WorkflowAssistantTests(unittest.TestCase):
         )
 
     def test_required_connector_fields_are_preserved_by_the_filtered_schema(self):
-        catalog = [declaration(
+        repo_decl = declaration(
             "repository_hub", "operation", ["list_repositories"],
             {"provider": {"type": "STRING", "enum": ["gitlab", "bitbucket"]},
              "owner": {"type": "STRING"}, "repo": {"type": "STRING"}},
-        )]
-        safe = workflow.safe_catalog(catalog)
+        )
+        repo_decl["parameters"]["required"] = ["operation", "provider"]
+        safe = workflow.safe_catalog([repo_decl])
         self.assertEqual(
             safe[0]["parameters"]["required"],
             ["operation", "provider"],
