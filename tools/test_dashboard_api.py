@@ -12,18 +12,15 @@ sys.path.insert(0, str(ROOT))
 
 from dashboard import server as dashboard_server
 
-try:
-    from fastapi.testclient import TestClient
-except Exception:  # pragma: no cover - dependency is optional for non-dashboard builds
-    TestClient = None
+from fastapi.testclient import TestClient
 
 
-@unittest.skipUnless(
-    dashboard_server._DEPS_OK and TestClient is not None,
-    "FastAPI/TestClient dependencies are not installed",
-)
 class DashboardApiTests(unittest.TestCase):
     def setUp(self):
+        self.assertTrue(
+            dashboard_server._DEPS_OK,
+            "The dashboard API tests require FastAPI and Uvicorn; CI installs them explicitly.",
+        )
         self.temp = tempfile.TemporaryDirectory()
         self.uploads = Path(self.temp.name) / "uploads"
         self.uploads.mkdir()
