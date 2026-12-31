@@ -599,6 +599,60 @@ class WorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(listed[0]["job_id"], "wf-persisted")
         self.assertIn('report="The inbox is clear."', str(status))
 
+    def test_cancel_during_planning_does_not_execute_connector_steps(self):
+        player = self._player()
+        plan = _workflow_plan()
+
+        def plan_then_cancel(_prompt, **_kwargs):
+            job = self.store.all(limit=1)[0]
+            self.assertTrue(workflow.control_job(job["job_id"], "cancel"))
+            return plan
+
+        with patch("core.gemini.as_json", side_effect=plan_then_cancel), \
+             patch("core.gemini.text", return_value="The workflow was cancelled."), \
+             patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start("Send the update email.", player)
+            result = self.store.get(job_id)
+
+        self.assertEqual(result["status"], "cancelled")
+        self.assertTrue(result["cancel_requested"])
+        self.assertEqual(player.calls, [])
+        self.assertEqual(self.confirmed_actions, [])
+        self.assertEqual(self.confirm.pending_title(), "")
+
+    def test_cancel_before_confirmation_banner_appears_withdraws_new_banner(self):
+        owner = self
+
+        class CancelBeforeBannerPlayer(FakePlayer):
+            def run_tool(self, name, arguments):
+                self.calls.append((name, dict(arguments)))
+                if arguments.get("operation") == "gmail_send":
+                    def send():
+                        owner.confirmed_actions.append("sent")
+                        return "Gmail accepted message message-123."
+
+                    pending = owner.confirm.request(
+                        key="workflow-gmail-send",
+                        title="Send Gmail to recipient@example.com",
+                        detail="Exact email body shown here.",
+                        run=send,
+                    )
+                    job = owner.store.all(limit=1)[0]
+                    owner.assertTrue(workflow.control_job(job["job_id"], "cancel"))
+                    return pending
+                return "status=done The matching inbox item was read."
+
+        player = CancelBeforeBannerPlayer(_workflow_catalog())
+        planner, summarizer = self._mocks()
+        with planner, summarizer, patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start("Send the update email.", player)
+            result = self.store.get(job_id)
+
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(player.calls, [player.calls[0]])
+        self.assertEqual(self.confirm.pending_title(), "")
+        self.assertEqual(self.confirmed_actions, [])
+
     def test_cancel_after_hud_acceptance_waits_for_external_result(self):
         player = self._player()
         planner, summarizer = self._mocks()
