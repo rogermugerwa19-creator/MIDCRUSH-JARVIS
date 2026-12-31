@@ -103,6 +103,7 @@ class GestureActionSafetyTests(unittest.TestCase):
 class GestureWorkerTests(unittest.TestCase):
     def test_busy_camera_fails_closed_before_opening_a_capture_device(self):
         camera_opened = []
+        tracker_loaded = []
         completed = threading.Event()
         statuses = []
 
@@ -117,7 +118,7 @@ class GestureWorkerTests(unittest.TestCase):
         service = GestureShortcuts(
             on_action=lambda _action: None,
             on_status=status,
-            tracker_factory=lambda _path: object(),
+            tracker_factory=lambda _path: tracker_loaded.append(True),
             camera_factory=lambda: camera_opened.append(True),
         )
         with patch.dict(sys.modules, {"core.cameras": camera_module}):
@@ -126,6 +127,7 @@ class GestureWorkerTests(unittest.TestCase):
             service.stop()
 
         self.assertEqual(camera_opened, [])
+        self.assertEqual(tracker_loaded, [])
         self.assertTrue(any("already being used" in message for message, _, _ in statuses))
 
     def test_stopping_worker_releases_its_camera(self):
