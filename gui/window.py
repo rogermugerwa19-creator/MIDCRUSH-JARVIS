@@ -546,7 +546,12 @@ class MainWindow(QMainWindow):
     def start_camera_stream(self) -> None:
         # Both features use the webcam; never let two workers compete for it.
         if self._gesture_service is not None:
-            self._gesture_service.stop(wait=5.0)
+            if not self._gesture_service.stop(wait=5.0):
+                self._log_sig.emit(
+                    "SYS: Gesture camera is still releasing. The live camera feed was not started; "
+                    "press STOP or try again."
+                )
+                return
         self._cam_stop.clear()
         self._cam_stream_sig.emit(True)
         t = threading.Thread(target=self._cam_loop, daemon=True, name="cam-stream")
