@@ -6,7 +6,7 @@ from core.gesture_shortcuts import GestureDebouncer, classify_hand_pose, generat
 
 def hand_landmarks(extended):
     """Small deterministic 21-point fixture in the same layout as MediaPipe."""
-    points = np.zeros((21, 3), dtype=np.float32)
+    points = [[0.0, 0.0, 0.0] for _ in range(21)]
     points[0] = [0, 0, 0]  # wrist
 
     # (base, PIP/base used by the reference classifier, tip)
