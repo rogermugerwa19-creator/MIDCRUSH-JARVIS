@@ -108,16 +108,18 @@
   - `withdraw_workflow(workflow_id: str) -> bool`.
   A confirmation created inside the context stores the workflow owner and a one-shot resolution callback. The callback receives the completed action result plus `True` after CONFIRM, or a cancellation/expiry/failure reason plus `False` otherwise.
 
-- [ ] **Step 1: Write failing confirmation tests** in `tools/test_confirm_workflow.py`:
+- [x] **Step 1: Write failing confirmation tests** in `tools/test_confirm_workflow.py`:
   - `test_confirm_runs_action_then_notifies_owning_workflow_once`: the action runs only after `resolve(True)`, then its result reaches the captured workflow callback exactly once.
   - `test_cancel_and_expiry_notify_workflow_without_running_action`: cancellation and timeout notify `False` and never call the action.
   - `test_withdraw_workflow_only_withdraws_its_own_pending_confirmation`: a different workflow ID cannot withdraw the active banner.
   - `test_second_pending_confirmation_does_not_overwrite_first`: a second request is refused while the first is pending and its callback is resolved as not approved.
   - `test_confirmation_without_bound_ui_fails_closed_and_notifies_workflow`: callback receives failure and the action never runs.
-- [ ] **Step 2: Run `python tools/test_confirm_workflow.py` and verify RED.** Expected: missing context/ownership APIs and no workflow callback behavior.
-- [ ] **Step 3: Implement scoped confirmation context** with `contextvars.ContextVar`, capture its callback in `_Pending`, notify it exactly once on every accepted/cancelled/expired/unavailable path, and add workflow-specific withdrawal. Refuse to replace an existing live pending confirmation. Keep existing non-workflow confirmation callers compatible.
-- [ ] **Step 4: Run `python tools/test_confirm_workflow.py` and verify GREEN.** Expected: all five tests pass; existing confirmation callers still resolve normally.
-- [ ] **Step 5: Commit** as `feat: link HUD approvals to owning workflows`.
+- [x] **Step 2: Run `python tools/test_confirm_workflow.py` and verify RED.** Expected: missing context/ownership APIs and no workflow callback behavior.
+- [x] **Step 3: Implement scoped confirmation context** with `contextvars.ContextVar`, capture its callback in `_Pending`, notify it exactly once on every accepted/cancelled/expired/unavailable path, and add workflow-specific withdrawal. Refuse to replace an existing live pending confirmation. Keep existing non-workflow confirmation callers compatible.
+- [x] **Step 4: Run `python tools/test_confirm_workflow.py` and verify GREEN.** Expected: all five tests pass; existing confirmation callers still resolve normally.
+- [x] **Step 5: Commit** as `feat: link HUD approvals to owning workflows`.
+
+**Task 3 verification record:** The five confirmation tests first failed with the expected missing `workflow_context` API. The implementation then passed all five focused tests plus Gemini routing, persistent store, existing workflow tests and plugin declaration checks in Python validation run `53016900983` (head `2e63ff9`).
 
 ### Task 4: Expand the planner to safe, confirmation-gated operations
 
