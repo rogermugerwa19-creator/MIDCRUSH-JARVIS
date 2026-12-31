@@ -505,7 +505,12 @@ class WorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(self.confirm.pending_title(), "")
 
     def test_pause_at_safe_step_boundary_then_resume(self):
+        pause_state = {"requested": False}
+
         def pause_after_first_read(_name, _arguments):
+            if pause_state["requested"]:
+                return
+            pause_state["requested"] = True
             jobs = self.store.all(limit=1)
             workflow.control_job(jobs[0]["job_id"], "pause")
 
