@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-_FINISHED = {"completed", "partial", "failed", "cancelled"}
+_FINISHED = {"completed", "partial", "failed", "cancelled", "needs_review"}
 _ACTIVE = {"queued", "planning", "running", "awaiting_confirmation", "paused"}
 _JOB_ID = re.compile(r"^[A-Za-z0-9_-]{1,48}$")
 
