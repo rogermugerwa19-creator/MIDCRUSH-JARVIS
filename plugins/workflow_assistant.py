@@ -660,7 +660,7 @@ def _confirmation_resolved(job_id: str, index: int, result: str, accepted: bool)
     should_resume = False
     with _jobs_lock:
         job = _store.get(job_id)
-        if job is None:
+        if job is None or job.get("status") in _TERMINAL_STATES:
             return
         _confirmation_results[key] = (str(result), bool(accepted))
         # During run_tool the confirmation may be resolved before it returns
@@ -894,11 +894,12 @@ def control_job(job_id: str, operation: str) -> bool:
         _store.update(key, cancel_requested=True, updated=time.time())
         if status == "awaiting_confirmation":
             from core import confirm
+            # If the banner is still pending, withdrawing it triggers the
+            # workflow callback, which records a declined action. If withdraw
+            # returns False, the user may already have pressed CONFIRM and the
+            # external connector call may be in flight. Keep the job waiting
+            # for that result instead of claiming the action was cancelled.
             confirm.withdraw_workflow(key)
-            latest = _store.get(key) or {}
-            if latest.get("status") == "awaiting_confirmation":
-                _finish_job(key, "cancelled", _players.get(key),
-                            "The pending approval was withdrawn with this workflow.")
         elif status in {"queued", "paused", "planning"}:
             _finish_job(key, "cancelled", _players.get(key),
                         "The workflow was cancelled before its next step.")
