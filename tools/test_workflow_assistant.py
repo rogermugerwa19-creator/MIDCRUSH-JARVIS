@@ -53,30 +53,159 @@ class FakePlayer:
 
 
 class WorkflowAssistantTests(unittest.TestCase):
-    def test_catalog_keeps_only_allowlisted_read_only_operations(self):
+    def test_catalog_exposes_verified_hud_gated_writes_but_not_unsafe_operations(self):
+        workspace_fields = {
+            field: {"type": "STRING"} for field in (
+                "query", "to", "subject", "body", "spreadsheet_id", "range",
+                "values", "event_title", "event_start", "event_end",
+                "event_description", "event_id", "task_id", "task_title",
+                "task_notes", "task_due", "task_list_id",
+            )
+        }
+        calendar_fields = {
+            field: {"type": "STRING"} for field in (
+                "max_results", "summary", "start", "end", "event_description",
+                "event_id", "timezone", "location",
+            )
+        }
+        discord_fields = {
+            field: {"type": "STRING"} for field in ("guild_id", "channel_id", "text", "limit")
+        }
+        telegram_fields = {
+            field: {"type": "STRING"} for field in ("chat_id", "text", "limit")
+        }
         catalog = [
             declaration("google_workspace", "operation", [
-                "gmail_search", "gmail_send", "sheets_read", "sheets_write",
-            ], {"query": {"type": "STRING"}, "values": {"type": "STRING"}}),
-            declaration("calendar_control", "action", ["status", "list", "create", "delete"]),
-            declaration("send_message", "action", ["send"]),
+                "gmail_search", "gmail_create_draft", "gmail_send", "sheets_read",
+                "sheets_write", "tasks_create", "tasks_complete", "calendar_create",
+                "calendar_delete",
+            ], workspace_fields),
+            declaration("calendar_control", "action",
+                        ["status", "list", "authorize", "create", "delete"], calendar_fields),
+            declaration("discord", "operation",
+                        ["get_bot", "list_channels", "read_messages", "send_message"], discord_fields),
+            declaration("telegram", "operation",
+                        ["get_bot", "get_updates", "send_message"], telegram_fields),
+            declaration("whatsapp_personal", "operation", ["check_link", "send_message"]),
             declaration("unknown_plugin", "operation", ["read"]),
         ]
 
         safe = workflow.safe_catalog(catalog)
         by_name = {item["name"]: item for item in safe}
 
-        self.assertEqual(set(by_name), {"google_workspace", "calendar_control"})
+        self.assertEqual(set(by_name), {
+            "google_workspace", "calendar_control", "discord", "telegram",
+            "whatsapp_personal",
+        })
+        google = by_name["google_workspace"]
+        operations = google["parameters"]["properties"]["operation"]["enum"]
+        self.assertEqual(operations, [
+            "calendar_create", "calendar_delete", "calendar_upcoming",
+            "gmail_search", "gmail_send", "sheets_read", "sheets_write",
+            "tasks_complete", "tasks_create", "tasks_list",
+            "youtube_channel", "youtube_latest_uploads",
+        ])
+        self.assertNotIn("gmail_create_draft", operations)
+        self.assertIn("to", google["parameters"]["properties"])
+        self.assertIn("values", google["parameters"]["properties"])
+        self.assertNotIn("confirmed", google["parameters"]["properties"])
         self.assertEqual(
-            by_name["google_workspace"]["parameters"]["properties"]["operation"]["enum"],
-            ["gmail_search", "sheets_read"],
+            set(google["operation_fields"]["gmail_send"]),
+            {"to", "subject", "body"},
         )
-        self.assertNotIn("values", by_name["google_workspace"]["parameters"]["properties"])
-        self.assertFalse(by_name["google_workspace"]["parameters"]["additionalProperties"])
+        self.assertEqual(
+            set(google["operation_required"]["gmail_send"]),
+            {"to", "subject", "body"},
+        )
         self.assertEqual(
             by_name["calendar_control"]["parameters"]["properties"]["action"]["enum"],
-            ["list", "status"],
+            ["create", "delete", "list", "status"],
         )
+        self.assertIn("send_message",
+                      by_name["discord"]["parameters"]["properties"]["operation"]["enum"])
+        self.assertEqual(
+            by_name["telegram"]["parameters"]["properties"]["operation"]["enum"],
+            ["get_bot", "send_message"],
+        )
+        self.assertNotIn(
+            "get_updates",
+            by_name["telegram"]["parameters"]["properties"]["operation"]["enum"],
+        )
+        self.assertEqual(
+            by_name["whatsapp_personal"]["parameters"]["properties"]["operation"]["enum"],
+            ["check_link"],
+        )
+        self.assertFalse(google["parameters"]["additionalProperties"])
+
+    def test_plan_rejects_confirmation_bypass_and_wrong_operation_fields(self):
+        fields = {
+            name: {"type": "STRING"} for name in (
+                "to", "subject", "body", "event_title", "event_start",
+                "event_end", "event_description", "event_id",
+            )
+        }
+        catalog = workflow.safe_catalog([
+            declaration("google_workspace", "operation", [
+                "gmail_send", "calendar_create", "calendar_delete",
+            ], fields)
+        ])
+        with self.assertRaises(ValueError):
+            workflow.validate_plan(
+                {"steps": [{
+                    "tool": "google_workspace",
+                    "arguments": {
+                        "operation": "gmail_send", "to": "friend@example.com",
+                        "subject": "Hello", "body": "A test", "confirmed": True,
+                    },
+                }]},
+                catalog,
+            )
+        with self.assertRaises(ValueError):
+            workflow.validate_plan(
+                {"steps": [{
+                    "tool": "google_workspace",
+                    "arguments": {
+                        "operation": "gmail_send", "to": "friend@example.com",
+                        "subject": "Hello", "body": "A test", "event_id": "calendar-id",
+                    },
+                }]},
+                catalog,
+            )
+        approved = workflow.validate_plan(
+            {"steps": [{
+                "tool": "google_workspace",
+                "arguments": {
+                    "operation": "gmail_send", "to": "friend@example.com",
+                    "subject": "Hello", "body": "A test",
+                },
+            }]},
+            catalog,
+        )
+        self.assertEqual(approved[0]["arguments"]["operation"], "gmail_send")
+
+    def test_prompt_requires_real_hud_approval_for_confirmed_operations(self):
+        catalog = workflow.safe_catalog([
+            declaration("google_workspace", "operation", ["gmail_send"], {
+                "to": {"type": "STRING"}, "subject": {"type": "STRING"},
+                "body": {"type": "STRING"},
+            })
+        ])
+        prompt = workflow._plan_prompt("Send the update email.", catalog)
+        self.assertIn("HUD confirmation", prompt)
+        self.assertIn("Never supply a confirmed argument", prompt)
+        self.assertIn("gmail_send", prompt)
+
+    def test_planner_and_summarizer_are_gemini_only(self):
+        catalog = [declaration("github", "operation", ["list_repositories"])]
+        player = FakePlayer(catalog, ["status=done repositories=1"])
+        plan = {"title": "Repository check", "steps": [
+            {"tool": "github", "arguments": {"operation": "list_repositories"}}
+        ]}
+        with patch("core.gemini.as_json", return_value=plan) as planner, \
+             patch("core.gemini.text", return_value="One repository was found.") as summarizer:
+            workflow.perform_workflow("Check my repositories.", player)
+        self.assertTrue(planner.call_args.kwargs.get("gemini_only"))
+        self.assertTrue(summarizer.call_args.kwargs.get("gemini_only"))
 
     def test_required_connector_fields_are_preserved_by_the_filtered_schema(self):
         repo_decl = declaration(
