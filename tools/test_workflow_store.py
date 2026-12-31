@@ -60,6 +60,8 @@ class WorkflowStoreTests(unittest.TestCase):
 
             for status in ("queued", "planning", "running", "awaiting_confirmation", "paused"):
                 self.assertEqual(by_id["wf-" + status]["status"], "needs_review")
+                self.assertIn("review", by_id["wf-" + status]["report"].lower())
+            self.assertIn("not retried", by_id["wf-running"]["report"].lower())
             for status in ("completed", "failed", "cancelled"):
                 self.assertEqual(store.get("wf-" + status)["status"], status)
 
