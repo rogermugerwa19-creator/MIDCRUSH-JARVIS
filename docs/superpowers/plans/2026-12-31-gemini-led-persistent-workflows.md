@@ -63,10 +63,12 @@
 
 **Task 1 verification record:** The RED run on commit `e96aa0b` failed with the expected unsupported `gemini_only` keyword in the three new call/helper tests; the existing provider-fallback compatibility test passed. The GREEN run on commit `3384a24` passed the Gemini routing test step and the complete Python validation workflow (`53016099888`).
 
+**Task 2 ruling:** The store lives at `core/workflow_store.py`, not under `plugins/`, because CI validates every non-private Python file in `plugins/` as a plugin declaration. A storage helper must not masquerade as a plugin; placing it in `core/` preserves the plugin registry contract.
+
 ### Task 2: Create an atomic persistent workflow store
 
 **Files:**
-- Create: `plugins/workflow_store.py`
+- Create: `core/workflow_store.py`
 - Create: `tools/test_workflow_store.py`
 
 **Interfaces:**
@@ -145,7 +147,7 @@
 **Files:**
 - Modify: `plugins/workflow_assistant.py`
 - Modify: `tools/test_workflow_assistant.py`
-- Consume: `plugins/workflow_store.py` and `core.confirm.workflow_context`
+- Consume: `core/workflow_store.py` and `core.confirm.workflow_context`
 
 **Interfaces:**
 - Consumes:
@@ -219,7 +221,7 @@
 - Consumes: all completed Tasks 1–6.
 - Produces: accurate plugin instructions, reproducible CI validation and a spec verification record matching the shipped behavior.
 
-- [ ] **Step 1: Add CI entries** for compiling `core/confirm.py`, `core/gemini.py`, `plugins/workflow_store.py`, `plugins/workflow_assistant.py`, `gui/overlays.py`, and `gui/window.py`; run Gemini routing, confirmation, store, workflow, UI and existing full-suite tests.
+- [ ] **Step 1: Add CI entries** for compiling `core/confirm.py`, `core/gemini.py`, `core/workflow_store.py`, `plugins/workflow_assistant.py`, `gui/overlays.py`, and `gui/window.py`; run Gemini routing, confirmation, store, workflow, UI and existing full-suite tests.
 - [ ] **Step 2: Update the plugin declaration** so it describes the real Gemini-only, persisted and confirmation-gated workflow behavior, available operations and safe-restart policy without overstating connected integrations.
 - [ ] **Step 3: Update the spec** with implemented status, exact lifecycle/allowlist, automated test evidence and honest limitations (no live external account use, physical Windows app interaction, or deployment claim).
 - [ ] **Step 4: Run the full Python validation workflow and Windows desktop/action regression workflow.** Expected: both GitHub Actions workflows pass for the final head. Any live account or local-device checks not run are explicitly reported as not performed.
