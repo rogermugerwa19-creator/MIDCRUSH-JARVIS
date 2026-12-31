@@ -599,5 +599,35 @@ class WorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(listed[0]["job_id"], "wf-persisted")
         self.assertIn('report="The inbox is clear."', str(status))
 
+    def test_cancel_after_hud_acceptance_waits_for_external_result(self):
+        player = self._player()
+        planner, summarizer = self._mocks()
+        with planner, summarizer, patch.object(workflow.threading, "Thread", _InlineThread):
+            job_id = workflow._start("Send the update email and check for replies.", player)
+            self.assertEqual(self.store.get(job_id)["status"], "awaiting_confirmation")
+
+            # Model the user having pressed CONFIRM: the shared gate has
+            # consumed its pending banner, while the external request is still
+            # running and its result callback has not reached the workflow.
+            with self.confirm._lock:
+                self.confirm._pending = None
+            self.assertTrue(workflow.control_job(job_id, "cancel"))
+            waiting = self.store.get(job_id)
+            self.assertEqual(waiting["status"], "awaiting_confirmation")
+            self.assertTrue(waiting["cancel_requested"])
+
+            self.confirmed_actions.append("sent")
+            workflow._confirmation_resolved(
+                job_id, 0, "Gmail accepted message message-123.", True
+            )
+            finished = self.store.get(job_id)
+
+        self.assertEqual(finished["status"], "cancelled")
+        self.assertEqual(finished["steps"][0]["state"], "completed")
+        self.assertIn("Gmail accepted", finished["steps"][0]["result"])
+        self.assertEqual(len(player.calls), 1)
+        self.assertEqual(self.confirmed_actions, ["sent"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
