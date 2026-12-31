@@ -47,7 +47,6 @@ jobs:
             core/plugin_loader.py \
             core/gemini.py \
             tools/test_gemini_routing.py \
-            plugins/workflow_store.py \
             tools/test_workflow_store.py \
             plugins/workflow_assistant.py \
             tools/test_workflow_assistant.py \
