@@ -383,14 +383,18 @@ class GestureShortcuts:
             self._thread.start()
             return True
 
-    def stop(self, wait: float = 0.0) -> None:
+    def stop(self, wait: float = 0.0) -> bool:
+        """Request shutdown and report whether the camera worker has exited."""
         self._stop.set()
         with self._lock:
             thread = self._thread
             camera_active = self._camera_active
         self._status("STOPPING GESTURE SHORTCUTS…", False, camera_active)
-        if wait > 0 and thread is not None and thread is not threading.current_thread():
+        if thread is None:
+            return True
+        if wait > 0 and thread is not threading.current_thread():
             thread.join(max(0.0, float(wait)))
+        return not thread.is_alive()
 
     def _make_camera(self):
         if self._camera_factory is not None:
