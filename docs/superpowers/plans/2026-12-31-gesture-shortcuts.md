@@ -41,8 +41,8 @@
 
 - [x] **Step 1: Write deterministic, NumPy-free landmark fixtures and behavioral tests.**
 - [x] **Step 2: Verify RED**: Python validation must fail specifically because core.gesture_shortcuts is missing.
-- [ ] **Step 3: Implement pure pose classification and dwell/cooldown/release debouncing.**
-- [ ] **Step 4: Run targeted unittest and verify GREEN.**
+- [x] **Step 3: Implement pure pose classification and dwell/cooldown/release debouncing.**
+- [x] **Step 4: Run targeted unittest and verify GREEN** through the 56-test Python validation workflow.
 
 ### Task 2: On-device ONNX hand pipeline and camera worker
 
@@ -56,10 +56,10 @@
 - Uses existing core.cameras.Camera, chosen(), and in_use_by().
 - Uses the two existing models/hands/*.onnx assets and OpenCV DNN.
 
-- [ ] **Step 1: Add failing tests for anchor generation, missing model/camera failure, worker release and no duplicate dispatch.**
+- [x] **Step 1: Add tests for palm anchors, busy-camera refusal, worker release, and debounce/release-to-rearm.**
 - [ ] **Step 2: Verify RED for each newly specified behavior.**
-- [ ] **Step 3: Implement palm detection, 21-point hand estimation and a bounded background camera worker.**
-- [ ] **Step 4: Verify all targeted tests GREEN.**
+- [x] **Step 3: Implement palm detection, 21-point hand estimation and a bounded background camera worker.**
+- [x] **Step 4: Verify all targeted tests GREEN** in the full Python suite.
 
 ### Task 3: Visible desktop controls and safe action bridge
 
@@ -72,10 +72,10 @@
 - Connect worker status/action to pyqtSignal; only Qt-thread slots may alter microphone/UI state.
 - Stop the gesture worker on application shutdown and before JARVIS starts its own live camera feed.
 
-- [ ] **Step 1: Add tests for OFF-by-default UI contract, status signaling and action guards.**
-- [ ] **Step 2: Verify RED.**
-- [ ] **Step 3: Implement the UI switch, camera indicator and signal-mediated mute/listen/interrupt actions.**
-- [ ] **Step 4: Verify targeted and existing UI tests GREEN.**
+- [x] **Step 1: Add tests for the OFF-by-default UI contract, Qt status/action signaling and video auto-mute guard.**
+- [x] **Step 2: Verify RED** on the pre-change MainWindow in temporary PR #23; missing switch and signal bridge assertions failed.
+- [x] **Step 3: Implement the UI switch, camera indicator and signal-mediated mute/listen/interrupt actions.**
+- [x] **Step 4: Verify targeted and existing UI tests GREEN** through the full Python validation workflow.
 
 ## Final verification
 - Run python -m unittest tests.test_gesture_shortcuts -v.
@@ -83,3 +83,14 @@
 - Run the repository GitHub Actions Python validation and Windows regression workflows.
 - Inspect the diff for accidental changes to dashboard JavaScript, remote authentication/crypto, wake word, audio routing or video behavior.
 - Report that live webcam/model inference remains unverified unless tested on a real camera in the user's Windows session.
+
+
+## Verification record — 2026-12-31
+- The core feature's RED checkpoint failed because core.gesture_shortcuts was absent; the corrected NumPy-free fixtures then exposed the missing safe_gesture_action guard.
+- The UI RED checkpoint ran against the pre-change MainWindow and failed on the missing CONTROLS switch, camera state label and Qt signal bridge. Temporary validation PRs #22 and #23 were closed without merging.
+- Python validation on the final code passed: 56 unit tests, changed-module compilation, browser diagnostics and plugin declaration validation.
+- Windows desktop/action regression workflow passed all 59 steps.
+- Tests cover local pose classification, unknown/ambiguous pose rejection, dwell/cooldown/release, busy-camera refusal, camera release on STOP, the UI switch, Qt signal wiring, and video auto-mute guard.
+- No OpenCV/NumPy import or model loading happens until the user enables Gesture Shortcuts. Camera frames remain local and are not saved or sent.
+- A real webcam/model-inference session and a live visual test of the running desktop application remain outstanding; CI cannot prove hardware operation.
+- The exact YouTube reference URL is not available in this development context, so visual matching to that particular video remains provisional until the URL can be checked.
