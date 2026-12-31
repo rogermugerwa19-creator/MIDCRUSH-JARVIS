@@ -179,7 +179,7 @@
 - [x] **Step 5: Run `python -m unittest discover -s tests -p "test_*.py"` and verify GREEN.** The repository's full Python test discovery step passed in run `53018223612`.
 - [x] **Step 6: Commit** the persistent workflow runner and lifecycle controls on `feature/jarvis-remote-hud`.
 
-**Task 5 verification record:** Python validation `53018223612` passed on `698e3e3aaaabcd8f8fdbf359fad331fed2456ac6`. The runner now stores workflow jobs, pauses at safe step boundaries, resumes after user confirmation, records cancellation, and refuses to resume `needs_review` jobs. The separate Windows desktop/action regression for the final Task 5 test head is still being checked.
+**Task 5 verification record:** Python validation `53018223612` passed on `698e3e3aaaabcd8f8fdbf359fad331fed2456ac6`, including all 19 workflow-assistant tests and full Python test discovery. Windows desktop/action regression `53018223564` passed all 59 steps on the same workflow-engine revision. The runner stores workflow jobs, pauses at safe step boundaries, resumes after user confirmation, records cancellation, and refuses to resume `needs_review` jobs.
 
 ### Task 6: Add workflow history and controls to the native Workspace HUD
 
@@ -193,15 +193,17 @@
 - Consumes: `plugins.workflow_assistant.list_jobs()`, `plugins.workflow_assistant.control_job(job_id, operation)`, and the existing `MainWindow._content_sig` report display signal.
 - Produces: a separate **CONNECTED APP WORKFLOWS** section in the existing `WorkspaceOverlay`, showing recent job titles, status, step progress, report access, and pause/resume/cancel controls. Existing background research controls remain separate and unchanged.
 
-- [ ] **Step 1: Write failing UI contract tests**:
+- [x] **Step 1: Write failing UI contract tests**:
   - `test_workspace_has_separate_connected_workflow_section`: the overlay names the section and refreshes workflow rows independently of research jobs.
   - `test_workflow_rows_show_state_progress_and_report_control`: rows show state/current step and expose report access.
   - `test_workflow_controls_call_pause_resume_cancel_only_when_valid`: controls invoke the workflow service with the correct job ID and operation.
   - `test_workspace_research_task_controls_remain_unchanged`: existing research pause/resume/stop controls remain present.
-- [ ] **Step 2: Run `python tools/test_workflow_ui.py` and verify RED.** Expected: the current Workspace UI does not show connected-app workflow history or controls.
-- [ ] **Step 3: Implement the separate workflow section** in `WorkspaceOverlay` with a refresh timer and compact rows. Pass report display through the existing thread-safe content signal in `MainWindow`; keep worker operations off the Qt UI thread and do not alter the phone remote protocol.
-- [ ] **Step 4: Run `python tools/test_workflow_ui.py` and `python tools/test_workspace_task_ui.py` and verify GREEN.**
-- [ ] **Step 5: Commit** as `feat: show connected-app workflows in native Workspace`.
+- [x] **Step 2: Run `python tools/test_workflow_ui.py` and verify RED.** Expected: the current Workspace UI does not show connected-app workflow history or controls.
+- [x] **Step 3: Implement the separate workflow section** in `WorkspaceOverlay` with a refresh timer and compact rows. Pass report display through the existing thread-safe content signal in `MainWindow`; keep worker operations off the Qt UI thread and do not alter the phone remote protocol.
+- [x] **Step 4: Run `python tools/test_workflow_ui.py` and `python tools/test_workspace_task_ui.py` and verify GREEN.**
+- [x] **Step 5: Commit** as `feat: show connected-app workflows in native Workspace`.
+
+**Task 6 verification record:** Python validation `53018599548` passed on `bfc6396b369ae7525944f1cf0bebe9a0522dcfc7`, including all five native HUD workflow contract tests and the existing Workspace research-task UI suite. Windows desktop/action regression `53018599524` passed all 59 steps on the same commit. The research-task controls remain separate; workflow reports use the existing content-panel signal, and job controls dispatch away from the Qt thread.
 
 ### Task 7: Update workflow documentation and CI verification
 
