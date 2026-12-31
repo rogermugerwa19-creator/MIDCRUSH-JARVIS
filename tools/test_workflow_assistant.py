@@ -53,6 +53,13 @@ class FakePlayer:
 
 
 class WorkflowAssistantTests(unittest.TestCase):
+    def test_public_start_workflow_helper_uses_persistent_runner(self):
+        player = FakePlayer([])
+        with patch.object(workflow, "_start", return_value="wf-started") as start:
+            result = workflow.start_workflow("Check my inbox.", player)
+        self.assertEqual(result, "wf-started")
+        start.assert_called_once_with("Check my inbox.", player)
+
     def test_catalog_exposes_verified_hud_gated_writes_but_not_unsafe_operations(self):
         workspace_fields = {
             field: {"type": "STRING"} for field in (
