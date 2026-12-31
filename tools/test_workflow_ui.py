@@ -64,10 +64,13 @@ class ConnectedWorkflowUiTests(unittest.TestCase):
         self.assertIn("core.tasks", refresh)
         self.assertIn("workspace_tasks", refresh)
         self.assertIn("control_workspace_task", control)
-        self.assertIn("_refresh_connected_workflows", source_method(
-            workspace, "_refresh_connected_workflows"
-        ) if any(node.name == "_refresh_connected_workflows" for node in workspace.body
-                 if isinstance(node, ast.FunctionDef)) else "")
+        method_names = {
+            node.name for node in workspace.body
+            if isinstance(node, ast.FunctionDef)
+        }
+        self.assertIn("_refresh_background_tasks", method_names)
+        self.assertIn("_refresh_connected_workflows", method_names)
+        self.assertNotEqual("_refresh_background_tasks", "_refresh_connected_workflows")
 
 
 if __name__ == "__main__":
