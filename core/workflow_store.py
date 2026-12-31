@@ -151,6 +151,20 @@ class WorkflowStore:
                 updated["status"] = "needs_review"
                 updated["interrupted_at"] = time.time()
                 updated["updated"] = updated["interrupted_at"]
+                if not str(updated.get("report") or "").strip():
+                    if status in {"running", "awaiting_confirmation"}:
+                        updated["report"] = (
+                            "JARVIS restarted while a connector step was running or waiting "
+                            "for HUD approval. The uncertain action was not retried. Review "
+                            "the current step and check the external app before requesting "
+                            "any repeat action."
+                        )
+                    else:
+                        updated["report"] = (
+                            "JARVIS restarted before this workflow finished. It was marked "
+                            "for review and was not resumed automatically. Review the saved "
+                            "steps before continuing."
+                        )
                 steps = updated.get("steps")
                 if isinstance(steps, list):
                     index = updated.get("current_step")
