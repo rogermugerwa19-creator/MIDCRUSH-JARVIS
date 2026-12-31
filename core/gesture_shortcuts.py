@@ -408,14 +408,19 @@ class GestureShortcuts:
         try:
             if self._stop.is_set():
                 return
-            tracker = self._tracker_factory(self._models_dir)
-            if self._stop.is_set():
-                return
 
+            # Check camera ownership before loading either ONNX network. A busy
+            # webcam should fail quickly without the model-load cost.
             from core.cameras import in_use_by
             holder = in_use_by()
             if holder:
                 raise RuntimeError(f"camera is already being used by {holder}")
+            if self._stop.is_set():
+                return
+
+            tracker = self._tracker_factory(self._models_dir)
+            if self._stop.is_set():
+                return
 
             camera = self._make_camera()
             if not camera.open():
