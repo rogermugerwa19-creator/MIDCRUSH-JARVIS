@@ -126,6 +126,69 @@ class DashboardApiTests(unittest.TestCase):
                 response = getattr(self.client, method)(path, **kwargs)
                 self.assertEqual(response.status_code, 401)
 
+    def test_dashboard_endpoints_reject_expired_bearer_tokens(self):
+        expired = "expired-dashboard-token"
+        self.server._tokens[expired] = (
+            time.time() - dashboard_server._TOKEN_TTL_SECONDS - 1
+        )
+        headers = {"Authorization": f"Bearer {expired}"}
+        for method, path, kwargs in (
+            ("get", "/api/overview", {}),
+            ("get", "/api/integrations", {}),
+            ("get", "/api/workflows", {}),
+            ("post", "/api/workflows", {"json": {"task": "Read my inbox"}}),
+            ("post", "/api/workflows/wf-active/pause", {}),
+        ):
+            with self.subTest(method=method, path=path):
+                response = getattr(self.client, method)(path, headers=headers, **kwargs)
+                self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.started, [])
+        self.assertEqual(self.controlled, [])
+
+    def test_missing_optional_callbacks_return_service_unavailable(self):
+        self.server.set_dashboard_callbacks()
+        self.assertEqual(
+            self.client.get("/api/overview", headers=self.headers).status_code, 503
+        )
+        self.assertEqual(
+            self.client.get("/api/integrations", headers=self.headers).status_code, 503
+        )
+        self.assertEqual(
+            self.client.get("/api/workflows", headers=self.headers).status_code, 503
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/workflows", headers=self.headers, json={"task": "Read inbox"}
+            ).status_code,
+            503,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/workflows/wf-active/cancel", headers=self.headers
+            ).status_code,
+            503,
+        )
+
+    def test_overview_reads_integration_and_workflow_snapshots_once(self):
+        calls = {"integrations": 0, "workflows": 0}
+
+        def integrations():
+            calls["integrations"] += 1
+            return [{"name": "google_workspace", "enabled": True,
+                     "valid": True, "connection_status": "CONNECTED"}]
+
+        def workflows():
+            calls["workflows"] += 1
+            return []
+
+        self.server.set_dashboard_callbacks(
+            integrations=integrations,
+            workflows=workflows,
+        )
+        response = self.client.get("/api/overview", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(calls, {"integrations": 1, "workflows": 1})
+
     def test_integrations_response_uses_allowlist_and_omits_secrets(self):
         response = self.client.get("/api/integrations", headers=self.headers)
         self.assertEqual(response.status_code, 200)
