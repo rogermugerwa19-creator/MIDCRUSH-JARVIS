@@ -1,27 +1,25 @@
 """Behavior tests for the opt-in local hand-gesture shortcuts."""
 import unittest
 
-import numpy as np
-
 from core.gesture_shortcuts import GestureDebouncer, classify_hand_pose
 
 
 def hand_landmarks(extended):
     """Small deterministic 21-point fixture in the same layout as MediaPipe."""
     points = np.zeros((21, 3), dtype=np.float32)
-    points[0] = (0, 0, 0)  # wrist
+    points[0] = [0, 0, 0]  # wrist
 
     # (base, PIP/base used by the reference classifier, tip)
     fingers = ((5, 6, 8), (9, 10, 12), (13, 14, 16), (17, 18, 20))
     for is_open, (base, joint, tip) in zip(extended[1:], fingers):
-        points[base] = (20, 35, 0)
-        points[joint] = (20, 70, 0)
-        points[tip] = (20, 150 if is_open else 70, 0)
+        points[base] = [20, 35, 0]
+        points[joint] = [20, 70, 0]
+        points[tip] = [20, 150 if is_open else 70, 0]
 
     # Thumb uses the reference pair (5, 4) with a sideways extension.
-    points[2] = (30, 12, 0)
-    points[5] = (55, 22, 0)
-    points[4] = (120 if extended[0] else 55, 12, 0)
+    points[2] = [30, 12, 0]
+    points[5] = [55, 22, 0]
+    points[4] = [120 if extended[0] else 55, 12, 0]
     return points
 
 
