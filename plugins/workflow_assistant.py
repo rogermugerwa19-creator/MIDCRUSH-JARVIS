@@ -16,41 +16,164 @@ JOB_LIMIT = 25
 
 # This allowlist is independent of tool descriptions. A connector gaining a
 # write operation later does not implicitly grant it to workflow planning.
+def _op(fields=(), required=(), confirmation=False):
+    return {
+        "fields": frozenset(fields),
+        "required": frozenset(required),
+        "confirmation": bool(confirmation),
+    }
+
+
+def _read_operations(names, fields=()):
+    return {name: _op(fields) for name in names}
+
+
+# Each operation has its own argument allowlist. Consequential operations are
+# included only when their connector implementation calls core.confirm.request.
 POLICIES = {
-    "google_workspace": ("operation",
-        {"gmail_search", "calendar_upcoming", "drive_search", "sheets_read",
-         "youtube_channel", "youtube_latest_uploads", "tasks_list"},
-        {"query", "max_results", "spreadsheet_id", "range", "task_list_id"}),
-    "gmail_control": ("action", {"status", "search"}, {"query", "max_results"}),
-    "calendar_control": ("action", {"status", "list"}, {"max_results"}),
-    "github": ("operation",
-        {"list_repositories", "list_issues", "list_pull_requests", "repo_summary",
-         "get_issue", "get_pull_request", "search_issues", "list_branches",
-         "list_commits", "read_file"},
-        {"query", "owner", "repo", "state", "number", "branch", "path"}),
-    "github_control": ("action",
-        {"status", "search", "repository", "issues", "read_file"},
-        {"query", "repository", "path", "ref", "state", "max_results"}),
-    "repository_hub": ("operation",
-        {"list_repositories", "repo_summary", "list_issues", "list_pull_requests",
-         "get_issue", "get_pull_request", "search_issues", "list_branches",
-         "list_commits", "read_file"},
-        {"provider", "query", "owner", "repo", "number", "branch", "path", "state"}),
-    "jira": ("operation", {"list_projects", "search_issues", "get_issue"},
-        {"query", "issue_key", "project_key"}),
-    "azure_devops": ("operation",
-        {"list_projects", "list_repositories", "list_branches", "list_commits",
-         "list_pull_requests", "read_file"},
-        {"organization", "project", "repo", "branch", "path", "query"}),
-    "forgejo": ("operation",
-        {"list_repositories", "repo_summary", "list_branches", "list_commits",
-         "list_issues", "list_pull_requests", "read_file"},
-        {"owner", "repo", "branch", "path", "query", "state"}),
-    "supabase": ("operation", {"list_projects", "get_project", "list_branches"},
-        {"project_ref", "query"}),
-    "discord": ("operation", {"get_bot", "list_channels", "read_messages"},
-        {"guild_id", "channel_id", "limit"}),
-    "whatsapp_personal": ("operation", {"check_link"}, set()),
+    "google_workspace": {
+        "selector": "operation",
+        "operations": {
+            "gmail_search": _op({"query"}),
+            "calendar_upcoming": _op(),
+            "drive_search": _op({"query"}),
+            "sheets_read": _op({"spreadsheet_id", "range"},
+                              {"spreadsheet_id", "range"}),
+            "youtube_channel": _op(),
+            "youtube_latest_uploads": _op(),
+            "tasks_list": _op({"task_list_id"}),
+            "gmail_send": _op({"to", "subject", "body"},
+                              {"to", "subject", "body"}, True),
+            "sheets_write": _op({"spreadsheet_id", "range", "values"},
+                                {"spreadsheet_id", "range", "values"}, True),
+            "tasks_create": _op({"task_title", "task_notes", "task_due", "task_list_id"},
+                                {"task_title"}, True),
+            "tasks_complete": _op({"task_id", "task_list_id"}, {"task_id"}, True),
+            "calendar_create": _op(
+                {"event_title", "event_start", "event_end", "event_description"},
+                {"event_title", "event_start", "event_end"}, True),
+            "calendar_delete": _op({"event_id"}, {"event_id"}, True),
+        },
+    },
+    "gmail_control": {
+        "selector": "action",
+        "operations": {
+            "status": _op(),
+            "search": _op({"query", "max_results"}),
+        },
+    },
+    "calendar_control": {
+        "selector": "action",
+        "operations": {
+            "status": _op(),
+            "list": _op(),
+            "create": _op({"summary", "start", "end", "event_description"},
+                          {"summary", "start", "end"}, True),
+            "delete": _op({"event_id"}, {"event_id"}, True),
+        },
+    },
+    "github": {
+        "selector": "operation",
+        "operations": {
+            "list_repositories": _op({"query"}),
+            "list_issues": _op({"owner", "repo", "state"}),
+            "list_pull_requests": _op({"owner", "repo", "state"}),
+            "repo_summary": _op({"owner", "repo"}),
+            "get_issue": _op({"owner", "repo", "number"}),
+            "get_pull_request": _op({"owner", "repo", "number"}),
+            "search_issues": _op({"query", "owner", "repo", "state"}),
+            "list_branches": _op({"owner", "repo"}),
+            "list_commits": _op({"owner", "repo", "branch"}),
+            "read_file": _op({"owner", "repo", "branch", "path"}),
+        },
+    },
+    "github_control": {
+        "selector": "action",
+        "operations": {
+            "status": _op(),
+            "search": _op({"query", "max_results"}),
+            "repository": _op({"repository"}),
+            "issues": _op({"repository", "state", "max_results"}),
+            "read_file": _op({"repository", "path", "ref"}),
+        },
+    },
+    "repository_hub": {
+        "selector": "operation",
+        "operations": {
+            "list_repositories": _op({"provider", "query"}, {"provider"}),
+            "repo_summary": _op({"provider", "owner", "repo"}, {"provider"}),
+            "list_issues": _op({"provider", "owner", "repo", "state"}, {"provider"}),
+            "list_pull_requests": _op({"provider", "owner", "repo", "state"}, {"provider"}),
+            "get_issue": _op({"provider", "owner", "repo", "number"}, {"provider"}),
+            "get_pull_request": _op({"provider", "owner", "repo", "number"}, {"provider"}),
+            "search_issues": _op({"provider", "query", "owner", "repo", "state"}, {"provider"}),
+            "list_branches": _op({"provider", "owner", "repo"}, {"provider"}),
+            "list_commits": _op({"provider", "owner", "repo", "branch"}, {"provider"}),
+            "read_file": _op({"provider", "owner", "repo", "branch", "path"}, {"provider"}),
+        },
+    },
+    "jira": {
+        "selector": "operation",
+        "operations": {
+            "list_projects": _op(),
+            "search_issues": _op({"query", "project_key"}),
+            "get_issue": _op({"issue_key"}, {"issue_key"}),
+        },
+    },
+    "azure_devops": {
+        "selector": "operation",
+        "operations": {
+            "list_projects": _op({"organization", "query"}),
+            "list_repositories": _op({"organization", "project", "query"}),
+            "list_branches": _op({"organization", "project", "repo"}),
+            "list_commits": _op({"organization", "project", "repo", "branch"}),
+            "list_pull_requests": _op({"organization", "project", "repo"}),
+            "read_file": _op({"organization", "project", "repo", "branch", "path"}),
+        },
+    },
+    "forgejo": {
+        "selector": "operation",
+        "operations": {
+            "list_repositories": _op({"query"}),
+            "repo_summary": _op({"owner", "repo"}),
+            "list_branches": _op({"owner", "repo"}),
+            "list_commits": _op({"owner", "repo", "branch"}),
+            "list_issues": _op({"owner", "repo", "state"}),
+            "list_pull_requests": _op({"owner", "repo", "state"}),
+            "read_file": _op({"owner", "repo", "branch", "path"}),
+        },
+    },
+    "supabase": {
+        "selector": "operation",
+        "operations": {
+            "list_projects": _op({"query"}),
+            "get_project": _op({"project_ref"}, {"project_ref"}),
+            "list_branches": _op({"project_ref"}, {"project_ref"}),
+        },
+    },
+    "discord": {
+        "selector": "operation",
+        "operations": {
+            "get_bot": _op(),
+            "list_channels": _op({"guild_id"}, {"guild_id"}),
+            "read_messages": _op({"channel_id", "limit"}, {"channel_id"}),
+            "send_message": _op({"channel_id", "text"},
+                                {"channel_id", "text"}, True),
+        },
+    },
+    "telegram": {
+        "selector": "operation",
+        "operations": {
+            "get_bot": _op(),
+            "send_message": _op({"chat_id", "text"}, {"chat_id", "text"}, True),
+        },
+    },
+    "whatsapp_personal": {
+        "selector": "operation",
+        "operations": {
+            "check_link": _op(),
+        },
+    },
 }
 BLOCKED_STATES = {"failed", "ask", "unverified", "started"}
 _jobs = {}
@@ -58,7 +181,7 @@ _jobs_lock = threading.RLock()
 
 
 def safe_catalog(catalog):
-    """Filter live enabled tools down to connector-specific read operations."""
+    """Filter live enabled tools to per-operation approved arguments."""
     safe = []
     for raw in catalog or []:
         if not isinstance(raw, dict):
@@ -67,7 +190,8 @@ def safe_catalog(catalog):
         policy = POLICIES.get(name)
         if policy is None:
             continue
-        selector, allowed, fields = policy
+        selector = policy["selector"]
+        operations = policy["operations"]
         schema = raw.get("parameters")
         if not isinstance(schema, dict) or schema.get("type") != "OBJECT":
             continue
@@ -78,19 +202,44 @@ def safe_catalog(catalog):
         if not isinstance(selector_rule, dict):
             continue
         declared = selector_rule.get("enum")
-        permitted = sorted(allowed if not isinstance(declared, list)
-                           else allowed.intersection(str(v) for v in declared))
+        permitted = set(operations)
+        if isinstance(declared, list):
+            permitted.intersection_update(str(value) for value in declared)
+
+        # An operation whose required arguments are absent from the connector
+        # schema cannot safely be planned through this catalog.
+        permitted = {
+            operation for operation in permitted
+            if operations[operation]["required"].issubset(props)
+        }
         if not permitted:
             continue
+
+        operation_fields = {
+            operation: sorted(operations[operation]["fields"])
+            for operation in sorted(permitted)
+        }
+        operation_required = {
+            operation: sorted(operations[operation]["required"])
+            for operation in sorted(permitted)
+        }
+        confirmation_operations = sorted(
+            operation for operation in permitted
+            if operations[operation]["confirmation"]
+        )
+        fields = set().union(*(
+            operations[operation]["fields"] | operations[operation]["required"]
+            for operation in permitted
+        ))
         filtered = {}
-        for field in fields:
+        for field in sorted(fields):
             rule = props.get(field)
             if isinstance(rule, dict):
                 copied = copy.deepcopy(rule)
                 if copied.get("type") == "STRING":
                     copied.setdefault("maxLength", 1000)
                 filtered[field] = copied
-        filtered[selector] = {"type": "STRING", "enum": permitted}
+        filtered[selector] = {"type": "STRING", "enum": sorted(permitted)}
         required = [selector]
         for field in schema.get("required") or []:
             if field in filtered and field not in required:
@@ -98,6 +247,10 @@ def safe_catalog(catalog):
         safe.append({
             "name": name,
             "description": str(raw.get("description") or "")[:800],
+            "selector": selector,
+            "operation_fields": operation_fields,
+            "operation_required": operation_required,
+            "confirmation_operations": confirmation_operations,
             "parameters": {
                 "type": "OBJECT",
                 "properties": filtered,
@@ -109,16 +262,16 @@ def safe_catalog(catalog):
 
 
 def validate_plan(plan, catalog):
-    """Reject unknown tools, writes, excess arguments and long plans."""
+    """Reject unknown tools, operations, arguments, unapproved writes and long plans."""
     from core.action_loader import validate_arguments
 
     if not isinstance(plan, dict):
         raise ValueError("The workflow planner did not return a valid plan.")
     steps = plan.get("steps")
     if not isinstance(steps, list) or not steps:
-        raise ValueError("The planner did not identify any safe read-only steps.")
+        raise ValueError("The planner did not identify any approved workflow steps.")
     if len(steps) > MAX_STEPS:
-        raise ValueError(f"A workflow is limited to {MAX_STEPS} read-only steps.")
+        raise ValueError(f"A workflow is limited to {MAX_STEPS} sequential steps.")
     available = {item["name"]: item for item in catalog}
     checked = []
     for index, item in enumerate(steps, 1):
@@ -130,26 +283,54 @@ def validate_plan(plan, catalog):
         args = item.get("arguments")
         if not isinstance(args, dict):
             raise ValueError(f"Step {index} needs an arguments object.")
-        error = validate_arguments(available[name]["parameters"], args)
+        declaration = available[name]
+        error = validate_arguments(declaration["parameters"], args)
         if error:
             raise ValueError(f"Step {index} was rejected: {error}.")
+        selector = declaration["selector"]
+        operation = str(args.get(selector) or "")
+        allowed = set(declaration["operation_fields"].get(operation, ()))
+        required = set(declaration["operation_required"].get(operation, ()))
+        unexpected = set(args) - {selector} - allowed
+        if unexpected:
+            raise ValueError(
+                f"Step {index} supplied fields not allowed for {name}.{operation}: "
+                + ", ".join(sorted(unexpected))
+            )
+        missing = required - set(args)
+        if missing:
+            raise ValueError(
+                f"Step {index} is missing required fields for {name}.{operation}: "
+                + ", ".join(sorted(missing))
+            )
+        requires_confirmation = operation in set(declaration["confirmation_operations"])
         purpose = " ".join(str(item.get("purpose") or "").split())[:240]
-        checked.append({"tool": name, "arguments": dict(args),
-                        "purpose": purpose or f"Read information from {name}."})
+        checked.append({
+            "tool": name,
+            "arguments": dict(args),
+            "purpose": purpose or f"Use {name}.{operation}.",
+            "requires_confirmation": requires_confirmation,
+        })
     return checked
 
 
 def _plan_prompt(task, catalog):
     return (
-        "You are JARVIS's read-only connected-app workflow planner. Return JSON only. "
-        "Use ONLY the exact tools, fields and operations in this catalog. The catalog "
-        "contains read-only operations only. Never plan email/message sending, calendar "
-        "creation/deletion, sheet editing, task mutation, publishing, purchases, account "
-        "changes, desktop control or file writes. If the request requires a write, do "
-        "not perform it; plan only useful safe reads. Use no more than six steps and "
-        "avoid duplicate calls. Return {\"title\":\"short title\",\"steps\":["
+        "You are JARVIS's connected-app workflow planner. Return JSON only. "
+        "Use ONLY the exact tools, operations and argument fields in the catalog. "
+        "Immediate read operations may be run as listed. Operations listed under "
+        "confirmation_operations are consequential writes and may be planned only "
+        "when the user directly requested that exact change. The actual connector "
+        "will show the exact action on JARVIS's HUD and wait for the human to press "
+        "CONFIRM; until then the action has not happened. Never supply a confirmed "
+        "argument, approval token or pretend that the user approved an action. "
+        "Never plan sending or changing anything outside the operations marked for "
+        "confirmation. Do not plan purchases, payments, publishing, account/security "
+        "changes, desktop control, arbitrary file writes or unlisted connector actions. "
+        "Use no more than six sequential steps and avoid duplicate calls. Return "
+        "{\"title\":\"short title\",\"steps\":["
         "{\"tool\":\"exact name\",\"arguments\":{},\"purpose\":\"what this establishes\"}]}. "
-        "If no safe read is useful, return an object with an empty steps array.\n\n"
+        "If no useful approved step exists, return an object with an empty steps array.\n\n"
         "FILTERED CONNECTOR CATALOG:\n"
         + json.dumps(catalog, ensure_ascii=False, separators=(",", ":"))
         + "\n\nUSER REQUEST:\n" + task
@@ -215,7 +396,7 @@ def perform_workflow(task, player, *, planner=None, summarizer=None):
     make_summary = summarizer or gemini.text
     plan = make_plan(
         _plan_prompt(user_task, catalog),
-        tier=gemini.SMART, timeout_ms=45_000, default=None,
+        tier=gemini.SMART, timeout_ms=45_000, default=None, gemini_only=True,
     )
     steps = validate_plan(plan, catalog)
     title = " ".join(str(plan.get("title") or "Connected-app review").split())[:80]
@@ -239,7 +420,7 @@ def perform_workflow(task, player, *, planner=None, summarizer=None):
 
     report = make_summary(
         _summary_prompt(user_task, title, rows),
-        tier=gemini.SMART, timeout_ms=45_000, default="",
+        tier=gemini.SMART, timeout_ms=45_000, default="", gemini_only=True,
     )
     report = str(report or "").strip()
     if not report:
