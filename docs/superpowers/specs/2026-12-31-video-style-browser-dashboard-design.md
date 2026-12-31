@@ -1,12 +1,20 @@
 # Video-Style JARVIS Browser Dashboard
 
-**Status:** Approved by the user's instruction to proceed; implementation planned on `feature/jarvis-remote-hud`.
+**Status:** Implemented and CI-verified on `feature/jarvis-remote-hud` (code head `7588d9fba432b55250001430a1066f11efa6702f`).
 
 ## Intent
 
 Bring the paired JARVIS browser experience closer to the dashboard shown in the user's reference video: an overview, a real connected-app network, workflow history and templates, file management, and the existing voice/chat command surface. This is a browser dashboard for the existing Windows/native JARVIS application, not a second cloud-hosted JARVIS product.
 
 The reference demonstrates a dashboard/network/workflow/file experience with voice interaction and multi-app orchestration. The current application already has a native HUD, Gemini Live voice, plugin manager, persistent workflow runner, a QR-paired HTTPS companion, an encrypted command channel, file upload/list/download, and a WebSocket activity stream. The next phase composes those real capabilities into a useful browser dashboard instead of duplicating the backend.
+
+## Delivered implementation
+
+The paired FastAPI dashboard now has bearer-authenticated `/api/overview`, `/api/integrations`, `/api/workflows`, workflow-start and workflow-control endpoints. Server callbacks are wired to the actual local plugin registry and persistent workflow service. Integration metadata is allowlisted; workflow responses omit the raw user task and connector argument dictionaries; file records include modification time. Workflow start/control callbacks run off the FastAPI event loop.
+
+The paired browser now opens on an Overview page and provides five responsive views: Overview, Apps / Network, Workflows, Files and Command. The original command stream, global command composer, microphone, WAKE control, AES-GCM/PBKDF2 helpers, QR login, WebSocket command stream and phone-audio transport remain in place. Apps and guided templates use the actual local plugin registry; Inbox Brief and Schedule Prep require a valid/enabled/CONNECTED `google_workspace` plugin, while Project Pulse requires `github` or `repository_hub`. Untrusted connector names, descriptions, workflow reports/results and filenames are rendered as text.
+
+The browser can queue a workflow and pause, resume or cancel it. It has no confirmation operation or approval button: consequential connector actions continue to require the existing native Windows HUD CONFIRM. `needs_review` jobs are shown without retry controls. There is no claim of 150+ integrations, no new cloud backend, no arbitrary filesystem browsing, and no remote file deletion.
 
 ## Goals
 
@@ -80,6 +88,18 @@ The new dashboard callbacks are optional. If no callback is wired, the API retur
 - Reading or summarizing uploaded files as workflow input; this phase lists and transfers files only.
 - Deleting remote files, arbitrary filesystem browsing, shell access, arbitrary HTTP webhook execution, or unrestricted desktop control.
 - Changing the existing remote pairing protocol or microphone transport.
+
+## Final verification record
+
+Final code head: `7588d9fba432b55250001430a1066f11efa6702f`.
+
+- Python validation: run `53027962537` — **success**. It passed the existing 56-test discovery suite, focused browser debugger (4), Gemini routing (5), native workflow HUD (5), dashboard API (12), browser contract (7), JavaScript syntax (1), workflow store (6), confirmation (5) and workflow lifecycle (23) suites, plus image-search and plugin-declaration validation.
+- Windows desktop/action regression: run `53027962535` — **success**, all 59 steps passed.
+- The API tests verify bearer authentication (including expiry), missing callback behavior, secret/argument redaction, real callback counts, start-task validation, and pause/resume/cancel only.
+- The browser tests verify all five pages, preservation of old command/voice/crypto IDs, authenticated API use, verified-only templates, absence of phone approval, safe text rendering, and reuse of existing upload/download.
+- Node `--check` validates the inline dashboard JavaScript.
+
+These are repository CI checks. They do not prove that a live Google/GitHub account action ran, that the browser UI was visually inspected on the user's phone, or that the desktop executable was installed/launched on the user's computer. Those checks remain unperformed.
 
 ## Verification
 
