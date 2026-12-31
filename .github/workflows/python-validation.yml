@@ -45,6 +45,8 @@ jobs:
             plugins/_whatsapp_core.py \
             plugins/whatsapp_control.py \
             core/plugin_loader.py \
+            plugins/workflow_assistant.py \
+            tools/test_workflow_assistant.py \
             plugins/google_workspace.py \
             tools/test_gmail_control.py \
             plugins/calendar_control.py \
@@ -70,6 +72,9 @@ jobs:
 
       - name: Test native browser DevTools diagnostics
         run: python tools/test_browser_debugger.py
+
+      - name: Test read-only connected-app workflows
+        run: python tools/test_workflow_assistant.py
 
       - name: Validate plugin declarations
         run: |
