@@ -1230,7 +1230,9 @@ class DashboardServer:
             if len(task) > 4000:
                 return JSONResponse({"error": "Workflow tasks are limited to 4,000 characters."}, status_code=413)
             try:
-                job_id = str(self._start_workflow_callback(task) or "").strip()
+                job_id = str(
+                    await asyncio.to_thread(self._start_workflow_callback, task) or ""
+                ).strip()
             except Exception as exc:
                 print(f"[Dashboard] workflow start failed: {type(exc).__name__}")
                 return JSONResponse({"error": "The local workflow runner could not start this task."}, status_code=503)
@@ -1258,7 +1260,12 @@ class DashboardServer:
                     status_code=503,
                 )
             try:
-                changed = bool(self._control_workflow_callback(job_id, operation))
+                # Cancellation can finalize a saved workflow and summarize it;
+                # keep that work off the FastAPI event loop so WebSockets/voice
+                # traffic continue to be serviced during the operation.
+                changed = bool(await asyncio.to_thread(
+                    self._control_workflow_callback, job_id, operation
+                ))
             except Exception as exc:
                 print(f"[Dashboard] workflow control failed: {type(exc).__name__}")
                 return JSONResponse({"error": "The local workflow control failed."}, status_code=503)
