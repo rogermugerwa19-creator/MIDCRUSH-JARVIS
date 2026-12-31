@@ -40,7 +40,7 @@ class WorkflowStoreTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             store = WorkflowStore(Path(directory))
             store.create(job("wf-atomic"))
-            with patch("plugins.workflow_store.os.replace",
+            with patch("core.workflow_store.os.replace",
                        side_effect=PermissionError("target temporarily locked")):
                 with self.assertRaises(PermissionError):
                     store.update("wf-atomic", status="completed")
