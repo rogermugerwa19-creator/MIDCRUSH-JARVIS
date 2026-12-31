@@ -49,6 +49,8 @@ jobs:
             tools/test_gemini_routing.py \
             core/workflow_store.py \
             tools/test_workflow_store.py \
+            core/confirm.py \
+            tools/test_confirm_workflow.py \
             plugins/workflow_assistant.py \
             tools/test_workflow_assistant.py \
             plugins/google_workspace.py \
@@ -82,6 +84,9 @@ jobs:
 
       - name: Test persistent workflow store
         run: python tools/test_workflow_store.py
+
+      - name: Test workflow confirmation callbacks
+        run: python tools/test_confirm_workflow.py
 
       - name: Test read-only connected-app workflows
         run: python tools/test_workflow_assistant.py
