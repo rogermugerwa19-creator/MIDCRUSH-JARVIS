@@ -824,9 +824,10 @@ class ComputerAccessOverlay(QWidget):
 class WorkspaceOverlay(QWidget):
     """Dedicated task workspace for planning and carrying out multi-step work."""
 
-    def __init__(self, on_run=None, parent=None):
+    def __init__(self, on_run=None, on_workflow_report=None, parent=None):
         super().__init__(parent)
         self._on_run = on_run
+        self._on_workflow_report = on_workflow_report
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
             WorkspaceOverlay {{
@@ -883,6 +884,33 @@ class WorkspaceOverlay(QWidget):
         self._workspace_task_timer.timeout.connect(self._refresh_background_tasks)
         self._workspace_task_timer.start()
         self._refresh_background_tasks()
+
+        # Connected-app workflows are a separate job engine from background
+        # research. Its compact history remains visible in the same Workspace.
+        workflow_heading = QLabel("CONNECTED APP WORKFLOWS")
+        workflow_heading.setFont(hud_font(9, QFont.Weight.Bold))
+        workflow_heading.setStyleSheet(f"color: {C.PRI}; background: transparent;")
+        lay.addWidget(workflow_heading)
+
+        self._workflow_box = QWidget()
+        self._workflow_layout = QVBoxLayout(self._workflow_box)
+        self._workflow_layout.setContentsMargins(0, 0, 0, 0)
+        self._workflow_layout.setSpacing(3)
+        self._workflow_scroll = QScrollArea()
+        self._workflow_scroll.setWidgetResizable(True)
+        self._workflow_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._workflow_scroll.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        self._workflow_scroll.setMaximumHeight(132)
+        self._workflow_scroll.setWidget(self._workflow_box)
+        lay.addWidget(self._workflow_scroll)
+
+        self._workflow_timer = QTimer(self)
+        self._workflow_timer.setInterval(3000)
+        self._workflow_timer.timeout.connect(self._refresh_connected_workflows)
+        self._workflow_timer.start()
+        self._refresh_connected_workflows()
 
         self._kind = QComboBox()
         self._kind.addItems([
@@ -1021,6 +1049,136 @@ class WorkspaceOverlay(QWidget):
                 row_layout.addWidget(cancel)
 
             self._workspace_task_layout.addWidget(row)
+
+    def _refresh_connected_workflows(self):
+        """Show persisted app-workflow status without mixing in research jobs."""
+        focused = QApplication.focusWidget()
+        if focused is not None and (
+            focused is self._workflow_box or self._workflow_box.isAncestorOf(focused)
+        ):
+            return
+        try:
+            from plugins import workflow_assistant
+            jobs = workflow_assistant.list_jobs(limit=4)
+        except Exception as exc:
+            jobs = []
+            self._workflow_box.setToolTip(
+                f"Connected-app workflow status is unavailable: {type(exc).__name__}"
+            )
+
+        while self._workflow_layout.count():
+            item = self._workflow_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+
+        if not jobs:
+            empty = QLabel("No connected-app workflows yet.")
+            empty.setFont(hud_font(8))
+            empty.setStyleSheet(f"color: {C.TEXT_DIM}; background: transparent;")
+            self._workflow_layout.addWidget(empty)
+            return
+
+        for job in jobs:
+            job_id = str(job.get("job_id") or "")
+            status = str(job.get("status") or "unknown")
+            title_text = str(job.get("title") or "Connected-app workflow")
+            current = max(0, int(job.get("current_step") or 0))
+            total = max(0, int(job.get("step_count") or 0))
+            status_label = "NEEDS REVIEW" if status == "needs_review" else status.upper()
+
+            row = QWidget()
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(5, 2, 5, 2)
+            row_layout.setSpacing(5)
+
+            title = QLabel(f"{title_text[:24]} · {status_label}")
+            title.setMinimumWidth(130)
+            title.setWordWrap(False)
+            title.setFont(hud_font(8))
+            title.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
+            title.setToolTip(
+                f"{title_text}\nWorkflow: {job_id}\n"
+                f"Step: {current}/{total}\nStatus: {status_label}"
+            )
+            row_layout.addWidget(title, 1)
+
+            progress = QProgressBar()
+            progress.setRange(0, max(1, total))
+            progress.setValue(min(max(0, total), current))
+            progress.setTextVisible(False)
+            progress.setFixedSize(58, 9)
+            progress.setToolTip(f"Workflow steps: {current}/{total}")
+            row_layout.addWidget(progress)
+
+            report = str(job.get("report") or "")
+            view = QPushButton("VIEW")
+            view.setFixedHeight(25)
+            view.setEnabled(bool(report))
+            view.setToolTip("View the saved workflow report")
+            view.clicked.connect(
+                lambda _checked=False, heading=title_text, body=report:
+                self._view_workflow_report(heading, body)
+            )
+            row_layout.addWidget(view)
+
+            active = status in {
+                "queued", "planning", "running", "awaiting_confirmation", "paused"
+            }
+            if active:
+                next_action = "resume" if status == "paused" else "pause"
+                control = QPushButton("RESUME" if next_action == "resume" else "PAUSE")
+                control.setFixedHeight(25)
+                control.setToolTip(
+                    "Resume after a safe pause" if next_action == "resume"
+                    else "Pause after the current step; a pending approval stays visible"
+                )
+                control.clicked.connect(
+                    lambda _checked=False, jid=job_id, action=next_action:
+                    self._control_connected_workflow(jid, action)
+                )
+                row_layout.addWidget(control)
+
+                stop = QPushButton("STOP")
+                stop.setFixedHeight(25)
+                stop.setToolTip("Cancel this workflow only")
+                stop.clicked.connect(
+                    lambda _checked=False, jid=job_id:
+                    self._control_connected_workflow(jid, "cancel")
+                )
+                row_layout.addWidget(stop)
+
+            self._workflow_layout.addWidget(row)
+
+    def _control_connected_workflow(self, job_id: str, operation: str):
+        """Dispatch workflow controls away from Qt; connector work may be slow."""
+        if operation not in {"pause", "resume", "cancel"} or not job_id:
+            return
+        self._task.setFocus()
+
+        def _apply():
+            try:
+                from plugins import workflow_assistant
+                changed = workflow_assistant.control_job(job_id, operation)
+                if not changed:
+                    print(f"[WORKSPACE] Workflow {job_id} cannot be {operation}d now.")
+            except Exception as exc:
+                print(
+                    f"[WORKSPACE] Could not {operation} workflow {job_id}: "
+                    f"{type(exc).__name__}: {exc}"
+                )
+
+        threading.Thread(
+            target=_apply, daemon=True,
+            name=f"jarvis-workflow-ui-{operation}",
+        ).start()
+
+    def _view_workflow_report(self, title: str, report: str):
+        """Open a saved workflow report through the main window's content signal."""
+        if not report:
+            return
+        if callable(self._on_workflow_report):
+            self._on_workflow_report(str(title)[:48], str(report)[:12_000])
 
     def _control_workspace_task(self, task_id: str, action: str):
         try:
