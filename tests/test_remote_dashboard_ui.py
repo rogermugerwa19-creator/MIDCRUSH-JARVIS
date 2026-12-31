@@ -56,5 +56,12 @@ class RemoteDashboardUITests(unittest.TestCase):
         self.assertIn("fetch('/login'", source)
 
 
+    def test_pairing_page_uses_matching_hud_visuals(self):
+        source = (STATIC / "login.html").read_text(encoding="utf-8")
+        for marker in ("#00d4ff", "#00060a", "prefers-reduced-motion", ":focus-visible"):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, source)
+
+
 if __name__ == "__main__":
     unittest.main()
