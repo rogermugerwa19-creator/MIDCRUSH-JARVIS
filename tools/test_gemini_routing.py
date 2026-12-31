@@ -50,6 +50,20 @@ class GeminiRoutingTests(unittest.TestCase):
             )
         self.assertTrue(call.call_args.kwargs["gemini_only"])
 
+    def test_gemini_only_ignores_provider_prefix_passed_as_tier(self):
+        with patch.object(gemini, "_provider_call",
+                          side_effect=AssertionError("Gemini-only calls must not call a provider")), \
+             patch.object(gemini, "api_key", return_value="gemini-key"), \
+             patch.object(gemini, "usable_rungs", side_effect=lambda ladder: list(ladder)[:1]), \
+             patch.object(gemini, "_live_call", return_value=gemini._Reply("Gemini answer")):
+            answer = gemini.call(
+                "workflow prompt",
+                tier=gemini.PROVIDER_PREFIX + "external-sidecar",
+                gemini_only=True,
+            )
+
+        self.assertEqual(answer.text, "Gemini answer")
+
     def test_gemini_only_without_gemini_key_fails_closed(self):
         with patch.object(gemini, "_provider_rungs",
                           side_effect=AssertionError("must not inspect providers")), \
