@@ -898,8 +898,9 @@ class DashboardServer:
                 print(f"[Dashboard] {label} callback failed: {type(exc).__name__}")
                 return None
 
-        def _safe_integrations() -> list[dict]:
-            raw = _callback_value(self._integrations_callback, "integrations")
+        def _safe_integrations(raw=None) -> list[dict]:
+            if raw is None:
+                raw = _callback_value(self._integrations_callback, "integrations")
             if not isinstance(raw, (list, tuple)):
                 return []
             safe = []
@@ -917,8 +918,9 @@ class DashboardServer:
                 })
             return safe
 
-        def _safe_workflows() -> list[dict]:
-            raw = _callback_value(self._workflows_callback, "workflows")
+        def _safe_workflows(raw=None) -> list[dict]:
+            if raw is None:
+                raw = _callback_value(self._workflows_callback, "workflows")
             if not isinstance(raw, (list, tuple)):
                 return []
             safe = []
@@ -1154,8 +1156,8 @@ class DashboardServer:
                     {"error": "Dashboard data could not be read from the local app."},
                     status_code=503,
                 )
-            integrations = _safe_integrations()
-            workflows = _safe_workflows()
+            integrations = _safe_integrations(raw_integrations)
+            workflows = _safe_workflows(raw_workflows)
             active_states = {"queued", "planning", "running", "awaiting_confirmation", "paused"}
             recent = _recent_activity()
             return JSONResponse({
@@ -1188,7 +1190,7 @@ class DashboardServer:
                     {"error": "Integration data could not be read from the local app."},
                     status_code=503,
                 )
-            return JSONResponse({"integrations": _safe_integrations()})
+            return JSONResponse({"integrations": _safe_integrations(raw)})
 
         @app.get("/api/workflows")
         async def dashboard_workflows(req: Request):
@@ -1205,7 +1207,7 @@ class DashboardServer:
                     {"error": "Workflow history could not be read from the local app."},
                     status_code=503,
                 )
-            return JSONResponse({"workflows": _safe_workflows()})
+            return JSONResponse({"workflows": _safe_workflows(raw)})
 
         @app.post("/api/workflows")
         async def dashboard_start_workflow(req: Request):
