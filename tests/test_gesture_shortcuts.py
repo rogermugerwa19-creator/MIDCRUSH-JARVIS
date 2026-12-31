@@ -1,10 +1,17 @@
 """Behavior tests for the opt-in local hand-gesture shortcuts."""
 import ast
+import sys
+import threading
+import time
+import types
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 from pathlib import Path
 
 from core.gesture_shortcuts import (
-    GestureDebouncer, classify_hand_pose, generate_palm_anchors, safe_gesture_action,
+    GestureDebouncer, GestureShortcuts, classify_hand_pose, generate_palm_anchors,
+    safe_gesture_action,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +97,69 @@ class GestureActionSafetyTests(unittest.TestCase):
         self.assertIn("self._set_muted(False", source)
         self.assertIn("self._set_muted(True", source)
         self.assertIn("self._do_interrupt()", source)
+
+
+
+class GestureWorkerTests(unittest.TestCase):
+    def test_busy_camera_fails_closed_before_opening_a_capture_device(self):
+        camera_opened = []
+        completed = threading.Event()
+        statuses = []
+
+        camera_module = types.ModuleType("core.cameras")
+        camera_module.in_use_by = lambda: "AnotherCameraApp"
+
+        def status(message, running, camera_on):
+            statuses.append((message, running, camera_on))
+            if not running:
+                completed.set()
+
+        service = GestureShortcuts(
+            on_action=lambda _action: None,
+            on_status=status,
+            tracker_factory=lambda _path: object(),
+            camera_factory=lambda: camera_opened.append(True),
+        )
+        with patch.dict(sys.modules, {"core.cameras": camera_module}):
+            self.assertTrue(service.start())
+            self.assertTrue(completed.wait(3.0))
+            service.stop()
+
+        self.assertEqual(camera_opened, [])
+        self.assertTrue(any("already being used" in message for message, _, _ in statuses))
+
+    def test_stopping_worker_releases_its_camera(self):
+        camera_released = threading.Event()
+        camera_started = threading.Event()
+        camera_module = types.ModuleType("core.cameras")
+        camera_module.in_use_by = lambda: ""
+
+        class FakeCamera:
+            def open(self):
+                return True
+
+            def read(self):
+                time.sleep(0.01)
+                return None
+
+            def release(self):
+                camera_released.set()
+
+        def status(_message, _running, camera_on):
+            if camera_on:
+                camera_started.set()
+
+        service = GestureShortcuts(
+            on_action=lambda _action: None,
+            on_status=status,
+            tracker_factory=lambda _path: object(),
+            camera_factory=FakeCamera,
+        )
+        with patch.dict(sys.modules, {"core.cameras": camera_module}):
+            self.assertTrue(service.start())
+            self.assertTrue(camera_started.wait(3.0))
+            service.stop()
+            self.assertTrue(camera_released.wait(3.0))
 
 
 class GestureDebouncerTests(unittest.TestCase):
