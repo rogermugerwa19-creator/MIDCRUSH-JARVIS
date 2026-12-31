@@ -128,23 +128,21 @@
 - Modify: `tools/test_workflow_assistant.py`
 
 **Interfaces:**
-- Consumes: existing `safe_catalog(catalog)`, `validate_plan(plan, catalog)`, `_plan_prompt(task, catalog)`, and connector schemas from `player.tool_catalog()`.
-- Produces:
-  - operation policies that distinguish immediate read operations from exact operations proven to call `core.confirm.request`.
-  - a planner prompt that may propose those confirmed operations but cannot provide its own approval.
-  - validation that rejects arbitrary extra fields and all unapproved operations.
-  - planning/summarization calls that pass `gemini_only=True` to the helpers from Task 1.
+- Consumes: plugin declarations, connector schemas, `core.confirm.request`, and Task 1 Gemini-only routing.
+- Produces: per-connector/per-operation field policies for immediate reads and verified HUD-gated writes; strict plan validation; an explicit approval prompt; and Gemini-only planning/summarization.
 
-- [ ] **Step 1: Write failing policy and prompt tests** in `tools/test_workflow_assistant.py`:
-  - `test_catalog_includes_only_verified_hud_gated_write_operations`: assert the approved Google Workspace operations (Gmail send, Sheets write, task create/complete, Calendar create/delete) and the verified gated Calendar/Discord/Telegram message operations are exposed; Gmail draft, Telegram update polling, WhatsApp send, and all non-gated writes remain excluded.
-  - `test_plan_cannot_supply_its_own_confirmation_or_extra_write_fields`: model-supplied `confirmed`, invented approval fields, unknown parameters and unapproved write operations are rejected.
-  - `test_prompt_explains_that_user_must_confirm_exact_action_on_hud`: ensure the planner is not instructed to execute a write before human approval.
-  - `test_planner_and_summarizer_are_gemini_only`: assert both model calls receive `gemini_only=True`.
-- [ ] **Step 2: Run `python tools/test_workflow_assistant.py` and verify RED.** Expected: current read-only policy omits the confirmed operations and the Gemini-only assertions fail.
-- [ ] **Step 3: Verify every proposed write operation in source** before adding it: `plugins/google_workspace.py`, `plugins/calendar_control.py`, `plugins/discord.py` and `plugins/telegram.py` must call the shared `core.confirm.request` path; do not whitelist any operation based only on its description.
-- [ ] **Step 4: Implement the separated read/confirmed policy** and strict argument schemas. Keep the six-step limit and existing size caps. The model may plan a confirmation-gated step, but cannot set a `confirmed` field or bypass the real HUD gate.
-- [ ] **Step 5: Run `python tools/test_workflow_assistant.py` and verify GREEN.** Expected: the new policy/prompt/Gemini tests and all previous workflow tests pass.
-- [ ] **Step 6: Commit** as `feat: allow verified confirmation-gated workflow steps`.
+- [x] **Step 1: Write failing policy and prompt tests** in `tools/test_workflow_assistant.py`:
+  - `test_catalog_exposes_verified_hud_gated_writes_but_not_unsafe_operations`
+  - `test_plan_rejects_confirmation_bypass_and_wrong_operation_fields`
+  - `test_prompt_requires_real_hud_approval_for_confirmed_operations`
+  - `test_planner_and_summarizer_are_gemini_only`
+- [x] **Step 2: Run the targeted tests and verify RED.** CI run `53017143858` (head `6eb18a1`) failed on the expected missing write policies, Telegram support and Gemini-only calls. Subsequent RED runs exposed the incomplete test fixture and prompt wording, which were corrected.
+- [x] **Step 3: Verify every proposed write operation in source**: Google Workspace send/Sheets write/task mutations/Calendar create-delete, Calendar plugin create-delete, Discord send and Telegram send all invoke the shared `core.confirm.request` gate. Gmail draft, Telegram inbox polling and WhatsApp model-controlled send remain excluded.
+- [x] **Step 4: Implement the separated read/confirmed policy** and strict per-operation argument fields. The workflow planner cannot supply `confirmed` or other approval tokens.
+- [x] **Step 5: Run the targeted test and verify GREEN.** Python validation run `53017598191` passed on head `75a4d15`; the four new policy/Gemini assertions and the previous workflow tests passed.
+- [x] **Step 6: Commit** the gated operation policies and tests on `feature/jarvis-remote-hud`.
+
+**Task 4 verification record:** Python validation `53017598191` passed on `75a4d15bcf5e9be49126021d766de235c9672d68`; Windows desktop/action regression `53017598063` also passed.
 
 ### Task 5: Implement persistent workflow execution and lifecycle controls
 
@@ -154,42 +152,34 @@
 - Consume: `core/workflow_store.py` and `core.confirm.workflow_context`
 
 **Interfaces:**
-- Consumes:
-  - `WorkflowStore` from Task 2.
-  - `confirm.workflow_context(workflow_id, on_resolution)` and `confirm.withdraw_workflow(workflow_id)` from Task 3.
-  - the operation catalog/policy from Task 4.
+- Consumes: persistent `WorkflowStore`, confirmation ownership callbacks, and the Task 4 operation policy.
 - Produces:
   - `list_jobs(limit: int = 8) -> list[dict]`
   - `control_job(job_id: str, operation: str) -> bool` for `pause`, `resume`, and `cancel`.
   - plugin operations `run`, `list`, `status`, `pause`, `resume`, and `cancel`.
-  - a persisted state machine with job states `queued`, `planning`, `running`, `awaiting_confirmation`, `paused`, `completed`, `partial`, `failed`, `cancelled`, and `needs_review`.
+  - persisted states: `queued`, `planning`, `running`, `awaiting_confirmation`, `paused`, `completed`, `partial`, `failed`, `cancelled`, and `needs_review`.
 
-- [ ] **Step 1: Write failing lifecycle tests** in `tools/test_workflow_assistant.py`:
-  - `test_run_persists_job_before_worker_starts`.
-  - `test_workflow_pauses_at_safe_step_boundary_and_resumes`.
-  - `test_confirmation_pending_persists_and_does_not_finish_job`.
-  - `test_confirmation_callback_resumes_next_step_once`.
-  - `test_cancel_withdraws_only_own_confirmation_and_stops_remaining_steps`.
-  - `test_pause_during_confirmation_waits_for_decision_then_pauses`.
-  - `test_restart_recovery_does_not_replay_uncertain_connector_call`.
-  - `test_list_and_status_return_persisted_jobs_after_module_reload`.
-  - `test_failed_or_unverified_step_stops_the_workflow`.
-  Use a fake player, temporary store root, deterministic planner/summarizer, and events rather than real connector accounts or sleep-based timing.
-- [ ] **Step 2: Run the targeted workflow tests and verify RED.** Expected: the current in-memory runner has no durable state, lifecycle controls or confirmation continuation.
-- [ ] **Step 3: Implement the workflow state machine**:
-  - Resolve the root to `<application-base>/memory/workflows` for source and frozen builds.
-  - Persist the job before starting a worker and persist every state/step transition.
-  - Execute steps sequentially; before each connector call persist `running`.
-  - Wrap each connector invocation in `confirm.workflow_context`. When it returns the pending marker, leave the job in `awaiting_confirmation` and yield the worker.
-  - On the one-shot callback, record the action result and start continuation on a worker thread only after explicit acceptance. Cancellation, timeout or failure marks the workflow partial/cancelled and stops later steps.
-  - Pause only at safe step boundaries; a pending approval stays visible until user decision unless the workflow is explicitly cancelled.
-  - Persist cancellation and withdraw only that workflow's pending confirmation.
-  - On startup, mark all nonterminal jobs `needs_review`; never automatically retry an uncertain call.
-  - Keep results bounded and treat every connector response as untrusted in the summarization prompt.
-  - Retain the most recent 25 finished jobs without deleting active jobs.
-- [ ] **Step 4: Run `python tools/test_workflow_assistant.py` and verify GREEN.** Expected: all lifecycle and previous policy tests pass.
-- [ ] **Step 5: Run `python -m unittest discover -s tests -p "test_*.py"` and verify GREEN.** Expected: existing application regression tests pass.
-- [ ] **Step 6: Commit** as `feat: add durable resumable JARVIS workflows`.
+- [x] **Step 1: Write failing lifecycle tests** in `tools/test_workflow_assistant.py`:
+  - `test_run_persists_job_before_worker_starts`
+  - `test_pause_at_safe_step_boundary_then_resume`
+  - `test_confirmation_pending_is_persisted_then_confirm_resumes_next_step_once`
+  - `test_cancel_withdraws_only_own_confirmation_and_prevents_action`
+  - `test_pause_during_confirmation_waits_for_decision_then_pauses`
+  - `test_restart_recovery_marks_uncertain_step_and_resume_does_not_replay`
+  - `test_list_and_status_read_jobs_from_reloaded_store`
+- [x] **Step 2: Run targeted workflow tests and verify RED.** After moving the `unittest.main()` guard below the new test class so CI actually discovers it, run `53017814014` failed with the expected missing persistent `_store` API.
+- [x] **Step 3: Implement the workflow state machine**:
+  - Store jobs under `<application-base>/memory/workflows`, before starting a worker, and checkpoint each step.
+  - Wrap connector invocations in `confirm.workflow_context`; pending approvals persist as `awaiting_confirmation` and yield the worker.
+  - Continue only after the exact HUD approval callback reports the real connector result.
+  - Pause at safe boundaries; preserve a pending approval until it is resolved; cancel withdraws only that job's confirmation.
+  - On process start, mark nonterminal jobs `needs_review`; do not replay an uncertain connector step.
+  - Bound and persist results; treat connector output as untrusted; retain the newest 25 finished jobs.
+- [x] **Step 4: Run `python tools/test_workflow_assistant.py` and verify GREEN.** Python validation run `53018223612` passed all 19 workflow-assistant tests, including pause/resume, approval continuation, cancellation, persistence, restart recovery and prior operation-policy tests.
+- [x] **Step 5: Run `python -m unittest discover -s tests -p "test_*.py"` and verify GREEN.** The repository's full Python test discovery step passed in run `53018223612`.
+- [x] **Step 6: Commit** the persistent workflow runner and lifecycle controls on `feature/jarvis-remote-hud`.
+
+**Task 5 verification record:** Python validation `53018223612` passed on `698e3e3aaaabcd8f8fdbf359fad331fed2456ac6`. The runner now stores workflow jobs, pauses at safe step boundaries, resumes after user confirmation, records cancellation, and refuses to resume `needs_review` jobs. The separate Windows desktop/action regression for the final Task 5 test head is still being checked.
 
 ### Task 6: Add workflow history and controls to the native Workspace HUD
 
