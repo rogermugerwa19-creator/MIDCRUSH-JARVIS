@@ -1086,6 +1086,15 @@ class WorkspaceOverlay(QWidget):
             current = max(0, int(job.get("current_step") or 0))
             total = max(0, int(job.get("step_count") or 0))
             status_label = "NEEDS REVIEW" if status == "needs_review" else status.upper()
+            saved_steps = list(job.get("steps") or [])
+            latest = next(
+                (step for step in reversed(saved_steps)
+                 if isinstance(step, dict) and (step.get("result") or step.get("note"))),
+                {},
+            )
+            latest_result = " ".join(
+                str(latest.get("result") or latest.get("note") or "").split()
+            )[:320]
 
             row = QWidget()
             row_layout = QHBoxLayout(row)
@@ -1099,7 +1108,8 @@ class WorkspaceOverlay(QWidget):
             title.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
             title.setToolTip(
                 f"{title_text}\nWorkflow: {job_id}\n"
-                f"Step: {current}/{total}\nStatus: {status_label}"
+                f"Step: {current}/{total}\nStatus: {status_label}\n"
+                f"Latest result: {latest_result or 'No connector result yet.'}"
             )
             row_layout.addWidget(title, 1)
 
