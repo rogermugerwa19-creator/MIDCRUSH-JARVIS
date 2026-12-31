@@ -82,16 +82,18 @@
   - `recover_interrupted() -> list[dict]`
   Each job is a separate JSON file, writes use temporary files plus `os.replace`, and records are copied on read so callers cannot mutate stored objects without an update.
 
-- [ ] **Step 1: Write failing store tests** in `tools/test_workflow_store.py`:
+- [x] **Step 1: Write failing store tests** in `tools/test_workflow_store.py`:
   - `test_create_get_and_update_round_trip`: persist and reload a job from a temporary directory.
   - `test_update_writes_atomically_and_retains_previous_record_on_replace_failure`: use a controlled replace failure and verify the prior record is preserved.
   - `test_recover_interrupted_marks_active_jobs_needs_review`: active/planning/running/awaiting-confirmation records become `needs_review`; terminal jobs stay terminal.
   - `test_retention_prunes_oldest_finished_jobs_only`: preserve active jobs and the newest 25 finished jobs.
   - `test_store_returns_detached_copies`: mutating a returned dictionary does not change persisted state.
-- [ ] **Step 2: Run `python tools/test_workflow_store.py` and verify RED.** Expected: import or missing-method failures identify the unimplemented store API.
-- [ ] **Step 3: Implement the workflow store** with a consistent root path supplied by the workflow plugin, per-job JSON files, atomic replacement, locking, detached copies, recovery marking and bounded pruning.
-- [ ] **Step 4: Run `python tools/test_workflow_store.py` and verify GREEN.** Expected: all five store tests pass.
-- [ ] **Step 5: Commit** as `feat: persist connected-app workflow history`.
+- [x] **Step 2: Run `python tools/test_workflow_store.py` and verify RED.** Expected: import or missing-method failures identify the unimplemented store API.
+- [x] **Step 3: Implement the workflow store** with a consistent root path supplied by the workflow plugin, per-job JSON files, atomic replacement, locking, detached copies, recovery marking and bounded pruning.
+- [x] **Step 4: Run `python tools/test_workflow_store.py` and verify GREEN.** Expected: all five store tests pass.
+- [x] **Step 5: Commit** as `feat: persist connected-app workflow history`.
+
+**Task 2 verification record:** The test-first RED stage first reported the missing `core.workflow_store` API. The store passed all five focused tests and the full Python validation run `53016667519` (exact head `0c757d4`). During validation, the package placement was changed from the initially planned plugin folder to `core/workflow_store.py`; the reason is recorded in the Task 2 ruling above. A test-only patch target was then updated to match the new module path.
 
 ### Task 3: Attach workflow ownership to confirmation decisions
 
