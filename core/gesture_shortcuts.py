@@ -18,6 +18,15 @@ _ACTIONS = {
 }
 
 
+def safe_gesture_action(action: str, video_auto_muted: bool = False) -> str | None:
+    """Allow only the three local actions; never unmute over video audio."""
+    if action not in _ACTIONS.values():
+        return None
+    if action == "listen" and video_auto_muted:
+        return None
+    return action
+
+
 def generate_palm_anchors() -> tuple[tuple[float, float], ...]:
     """Generate the 2016 anchors used by the bundled 192x192 palm model."""
     anchors: list[tuple[float, float]] = []
@@ -354,6 +363,7 @@ class GestureShortcuts:
         self._stop = threading.Event()
         self._lock = threading.RLock()
         self._thread: threading.Thread | None = None
+        self._camera_active = False
 
     def _status(self, message: str, running: bool, camera_on: bool) -> None:
         try:
@@ -373,9 +383,15 @@ class GestureShortcuts:
             self._thread.start()
             return True
 
-    def stop(self) -> None:
+    def stop(self, wait: float = 0.0) -> None:
         self._stop.set()
-        self._status("STOPPING GESTURE SHORTCUTS…", False, False)
+        with self._lock:
+            thread = self._thread
+            camera_active = self._camera_active
+        self._status("STOPPING GESTURE SHORTCUTS…" if camera_active else "STOPPING GESTURE SHORTCUTS…",
+                     False, camera_active)
+        if wait > 0 and thread is not None and thread is not threading.current_thread():
+            thread.join(max(0.0, float(wait)))
 
     def _make_camera(self):
         if self._camera_factory is not None:
@@ -403,6 +419,8 @@ class GestureShortcuts:
             if self._stop.is_set():
                 return
 
+            with self._lock:
+                self._camera_active = True
             self._status("CAMERA ON · LOCAL PROCESSING ONLY", True, True)
             debounce = GestureDebouncer()
             next_inference = 0.0
@@ -432,4 +450,6 @@ class GestureShortcuts:
                     camera.release()
                 except Exception:
                     pass
+            with self._lock:
+                self._camera_active = False
             self._status("CAMERA OFF · GESTURE SHORTCUTS STOPPED", False, False)
