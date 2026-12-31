@@ -61,7 +61,7 @@ class WorkflowStoreTests(unittest.TestCase):
             for status in ("queued", "planning", "running", "awaiting_confirmation", "paused"):
                 self.assertEqual(by_id["wf-" + status]["status"], "needs_review")
             for status in ("completed", "failed", "cancelled"):
-                self.assertEqual(by_id["wf-" + status]["status"], status)
+                self.assertEqual(store.get("wf-" + status)["status"], status)
 
     def test_retention_prunes_oldest_finished_jobs_only(self):
         with TemporaryDirectory() as directory:
