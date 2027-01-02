@@ -30,7 +30,7 @@ class WindowsPackageContractTests(unittest.TestCase):
 
         for path in (
             "actions", "plugins", "dashboard", "agents", "locales", "models",
-            "core/prompt.txt", "core/face_model.obj", "config/jarvis.ico",
+            "core/prompt.txt", "core/face_model.obj", "config/jarvis.ico", "LICENSE",
         ):
             self.assertIn(path, source, f"spec does not bundle {path}")
         self.assertTrue(any(
