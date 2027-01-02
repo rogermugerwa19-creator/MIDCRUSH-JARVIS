@@ -98,6 +98,7 @@ class WindowsPackageContractTests(unittest.TestCase):
         self.assertIn("sounddevice", package_smoke.REQUIRED_IMPORTS)
         self.assertIn("google.genai", package_smoke.REQUIRED_IMPORTS)
         self.assertIn("PyQt6", package_smoke.REQUIRED_IMPORTS)
+        self.assertIn("ui", package_smoke.REQUIRED_IMPORTS)
         self.assertIn("cv2", package_smoke.REQUIRED_IMPORTS)
         source = Path(package_smoke.__file__).read_text(encoding="utf-8")
         self.assertIn("discover_actions", source)
