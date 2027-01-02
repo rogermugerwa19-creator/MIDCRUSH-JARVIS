@@ -292,6 +292,22 @@ class DashboardApiTests(unittest.TestCase):
             "session_key": "remembered-key"
         }
 
+        class FakeSocket:
+            def __init__(self):
+                self.closed = None
+
+            async def close(self, code=1000, reason=None):
+                self.closed = (code, reason)
+
+        other_command_socket = FakeSocket()
+        other_audio_socket = FakeSocket()
+        current_socket = FakeSocket()
+        self.server._session_sockets[other_command_socket] = other_live
+        self.server._session_sockets[other_audio_socket] = other_live
+        self.server._session_sockets[current_socket] = self.token
+        self.server._clients.add(other_command_socket)
+        self.server._clients.add(current_socket)
+
         denied = self.client.post("/api/revoke-devices")
         self.assertEqual(denied.status_code, 401)
         self.assertIn(other_live, self.server._tokens)
@@ -306,6 +322,14 @@ class DashboardApiTests(unittest.TestCase):
         self.assertNotIn(other_live, self.server._tokens)
         self.assertNotIn("remembered-device", self.server._device_sessions)
         self.assertEqual(self.server._token_keys, {self.token: "current-key"})
+        self.assertEqual(other_command_socket.closed[0], 4001)
+        self.assertEqual(other_audio_socket.closed[0], 4001)
+        self.assertIsNone(current_socket.closed)
+        self.assertNotIn(other_command_socket, self.server._session_sockets)
+        self.assertNotIn(other_audio_socket, self.server._session_sockets)
+        self.assertIn(current_socket, self.server._session_sockets)
+        self.assertNotIn(other_command_socket, self.server._clients)
+        self.assertIn(current_socket, self.server._clients)
 
     def test_remote_interrupt_requires_auth_and_invokes_local_callback(self):
         denied = self.client.post("/api/interrupt")
