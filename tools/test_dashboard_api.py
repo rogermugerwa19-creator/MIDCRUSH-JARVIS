@@ -290,6 +290,9 @@ class DashboardApiTests(unittest.TestCase):
         self.server._token_keys[other_live] = "other-key"
         self.server._aes_cache["current-key"] = b"current-session"
         self.server._aes_cache["other-key"] = b"revoked-session"
+        self.server._device_sessions["current-device"] = {
+            "session_key": "current-key"
+        }
         self.server._device_sessions["remembered-device"] = {
             "session_key": "remembered-key"
         }
@@ -314,6 +317,7 @@ class DashboardApiTests(unittest.TestCase):
         self.assertEqual(denied.status_code, 401)
         self.assertIn(other_live, self.server._tokens)
         self.assertIn("remembered-device", self.server._device_sessions)
+        self.assertIn("current-device", self.server._device_sessions)
         self.assertIsNone(other_command_socket.closed)
         self.assertIsNone(other_audio_socket.closed)
         self.assertIn(other_command_socket, self.server._session_sockets)
@@ -327,6 +331,10 @@ class DashboardApiTests(unittest.TestCase):
         self.assertIn(self.token, self.server._tokens)
         self.assertNotIn(other_live, self.server._tokens)
         self.assertNotIn("remembered-device", self.server._device_sessions)
+        self.assertEqual(
+            self.server._device_sessions,
+            {"current-device": {"session_key": "current-key"}},
+        )
         self.assertEqual(self.server._token_keys, {self.token: "current-key"})
         self.assertEqual(self.server._aes_cache, {"current-key": b"current-session"})
         self.assertEqual(other_command_socket.closed[0], 4001)
