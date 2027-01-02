@@ -41,6 +41,7 @@ REQUIRED_IMPORTS = (
     "sounddevice",
     "google.genai",
     "PyQt6",
+    "ui",
     "cv2",
     "fastapi",
     "uvicorn",
