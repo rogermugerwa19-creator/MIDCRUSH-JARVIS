@@ -88,6 +88,22 @@ def run_package_smoke_test() -> int:
                 f"import {module_name}: {type(exc).__name__}: {exc}"
             )
 
+    # Playwright's Python package computes its Node and CLI paths relative to
+    # inspect.getfile(playwright). Confirm both are real files in the frozen
+    # folder without launching Node or downloading browser binaries.
+    try:
+        from playwright._impl._driver import compute_driver_executable
+
+        node_executable, cli_script = compute_driver_executable()
+        if not Path(node_executable).is_file():
+            errors.append(f"Playwright Node executable missing: {node_executable}")
+        if not Path(cli_script).is_file():
+            errors.append(f"Playwright CLI script missing: {cli_script}")
+    except Exception as exc:
+        errors.append(
+            f"Playwright driver: {type(exc).__name__}: {exc}"
+        )
+
     try:
         from core.action_loader import discover_actions
         from core.plugin_loader import discover_plugins
