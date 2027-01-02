@@ -86,5 +86,15 @@ class RemoteDashboardUITests(unittest.TestCase):
         self.assertIn("set_interrupt_callback", server)
         self.assertIn("set_interrupt_callback(self.interrupt)", main)
 
+    def test_remote_dashboard_settings_can_revoke_other_devices(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        self.assertIn('data-page="settings"', source)
+        self.assertIn('id="page-settings"', source)
+        self.assertIn('id="devices-revoke"', source)
+        self.assertIn("window.confirm(", source)
+        self.assertIn("'/api/revoke-devices'", source)
+        self.assertIn("This browser will remain connected.", source)
+        self.assertIn("'settings'].includes(name)", source)
+
 if __name__ == "__main__":
     unittest.main()
