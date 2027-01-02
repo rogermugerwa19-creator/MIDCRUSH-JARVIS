@@ -34,6 +34,13 @@ for _stream in ("stdout", "stderr"):
 
 # ─────────────────────────────────────────────────────────────────────────────
 
+# This early path is used by PyInstaller CI to validate a frozen distribution.
+# It must run before imports that create the desktop UI, audio stream, camera,
+# Gemini session, dashboard server, or connected-app execution context.
+if "--package-smoke-test" in _sys.argv:
+    from core.package_smoke import run_package_smoke_test
+    raise SystemExit(run_package_smoke_test())
+
 import asyncio
 import re
 import threading
