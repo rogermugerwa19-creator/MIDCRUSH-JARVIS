@@ -726,6 +726,9 @@ class DashboardServer:
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
         self._clients: set[WebSocket]     = set()
+        # Every authenticated WebSocket is tied to its pairing token so a
+        # device revocation can close already-open command and microphone links.
+        self._session_sockets: dict[WebSocket, str] = {}
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
@@ -1143,6 +1146,21 @@ class DashboardServer:
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
             if keep is not None:
                 self._tokens[mine] = keep
+
+            # Token invalidation alone does not terminate a WebSocket that was
+            # accepted earlier. Close every command and phone-audio socket
+            # associated with another token, while preserving this browser.
+            for socket, socket_token in list(self._session_sockets.items()):
+                if socket_token == mine:
+                    continue
+                self._session_sockets.pop(socket, None)
+                self._clients.discard(socket)
+                try:
+                    await socket.close(
+                        code=4001, reason="Paired device access was revoked"
+                    )
+                except Exception:
+                    pass
             return JSONResponse({"ok": True, "revoked": count, "sessions_ended": live})
 
         @app.get("/api/overview")
@@ -1344,6 +1362,7 @@ class DashboardServer:
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
+            self._session_sockets[websocket] = tok
             asyncio.create_task(self.broadcast(
                 {"type": "sys", "text": "Phone microphone live."}
             ))
@@ -1359,6 +1378,7 @@ class DashboardServer:
             except WebSocketDisconnect:
                 pass
             finally:
+                self._session_sockets.pop(websocket, None)
                 asyncio.create_task(self.broadcast(
                     {"type": "sys", "text": "Phone microphone stopped."}
                 ))
@@ -1464,6 +1484,7 @@ class DashboardServer:
                 return
             await websocket.accept()
             self._clients.add(websocket)
+            self._session_sockets[websocket] = tok
             for entry in self._history[-50:]:
                 try:
                     await websocket.send_json(entry)
@@ -1483,6 +1504,7 @@ class DashboardServer:
                 pass
             finally:
                 self._clients.discard(websocket)
+                self._session_sockets.pop(websocket, None)
 
         return app
 
