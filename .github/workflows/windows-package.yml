@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-package-${{ github.ref }}
+  group: windows-package-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
