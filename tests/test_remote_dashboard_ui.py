@@ -63,5 +63,18 @@ class RemoteDashboardUITests(unittest.TestCase):
                 self.assertIn(marker, source)
 
 
+    def test_remote_command_dock_exposes_interrupt_control(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        self.assertEqual(source.count('id="interrupt-btn"'), 1)
+        self.assertIn("/api/interrupt", source)
+        self.assertIn("function doInterrupt()", source)
+
+    def test_remote_voice_status_is_visible_and_accessible(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        self.assertEqual(source.count('id="voice-status"'), 1)
+        self.assertIn('aria-live="polite"', source)
+        self.assertIn("VOICE CHANNEL", source)
+        self.assertIn("classList.add('recording')", source)
+
 if __name__ == "__main__":
     unittest.main()
