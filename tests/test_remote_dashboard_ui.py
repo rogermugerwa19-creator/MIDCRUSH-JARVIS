@@ -75,6 +75,8 @@ class RemoteDashboardUITests(unittest.TestCase):
         self.assertIn('aria-live="polite"', source)
         self.assertIn("VOICE CHANNEL", source)
         self.assertIn("classList.add('recording')", source)
+        self.assertGreater(source.index('id="voice-status"'), source.index("</nav>"))
+        self.assertLess(source.index('id="voice-status"'), source.index('<div class="dash-pages">'))
 
     def test_remote_interrupt_is_authenticated_and_wired_to_voice_engine(self):
         server = (ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
