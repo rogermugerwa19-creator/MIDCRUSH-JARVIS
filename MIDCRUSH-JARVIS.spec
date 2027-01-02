@@ -2,7 +2,7 @@
 """PyInstaller onedir spec for the Windows portable build."""
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve()
 
@@ -21,15 +21,24 @@ def source_modules(directory: str) -> list[str]:
 # These registries use spec_from_file_location at runtime. Keep the .py
 # sources as real files beside the executable AND add them to analysis so
 # PyInstaller can discover their non-standard dependencies.
+# Playwright resolves node.exe and package/cli.js relative to its Python
+# package path. Collect its driver files as filesystem data and its package
+# modules as source files through hooks/hook-playwright.py.
+playwright_datas, playwright_binaries, playwright_hiddenimports = collect_all("playwright")
+sounddevice_datas, sounddevice_binaries, sounddevice_hiddenimports = collect_all("sounddevice")
+
 hiddenimports = (
     source_modules("actions")
     + source_modules("plugins")
     + source_modules("providers")
     + collect_submodules("google.genai")
-    + collect_submodules("playwright")
+    + playwright_hiddenimports
+    + sounddevice_hiddenimports
 )
 
-datas = [
+binaries = playwright_binaries + sounddevice_binaries
+
+datas = playwright_datas + sounddevice_datas + [
     (str(ROOT / "actions"), "actions"),
     (str(ROOT / "plugins"), "plugins"),
     (str(ROOT / "dashboard"), "dashboard"),
@@ -51,10 +60,10 @@ for relative in (
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
-    hookspath=[],
+    hookspath=[str(ROOT / "hooks")],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[],
