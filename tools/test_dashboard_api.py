@@ -283,6 +283,30 @@ class DashboardApiTests(unittest.TestCase):
         )
         self.assertEqual(invalid.status_code, 409)
 
+    def test_revoke_devices_keeps_current_browser_and_ends_other_sessions(self):
+        other_live = "other-live-session"
+        self.server._tokens[other_live] = time.time()
+        self.server._token_keys[self.token] = "current-key"
+        self.server._token_keys[other_live] = "other-key"
+        self.server._device_sessions["remembered-device"] = {
+            "session_key": "remembered-key"
+        }
+
+        denied = self.client.post("/api/revoke-devices")
+        self.assertEqual(denied.status_code, 401)
+        self.assertIn(other_live, self.server._tokens)
+        self.assertIn("remembered-device", self.server._device_sessions)
+
+        response = self.client.post("/api/revoke-devices", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {
+            "ok": True, "revoked": 1, "sessions_ended": 1
+        })
+        self.assertIn(self.token, self.server._tokens)
+        self.assertNotIn(other_live, self.server._tokens)
+        self.assertNotIn("remembered-device", self.server._device_sessions)
+        self.assertEqual(self.server._token_keys, {self.token: "current-key"})
+
     def test_remote_interrupt_requires_auth_and_invokes_local_callback(self):
         denied = self.client.post("/api/interrupt")
         self.assertEqual(denied.status_code, 401)
