@@ -526,6 +526,7 @@
     <button type="button" class="dash-tab" data-page="workflows" role="tab" aria-selected="false">WORKFLOWS</button>
     <button type="button" class="dash-tab" data-page="files" role="tab" aria-selected="false">FILES</button>
     <button type="button" class="dash-tab" data-page="command" role="tab" aria-selected="false">COMMAND</button>
+    <button type="button" class="dash-tab" data-page="settings" role="tab" aria-selected="false">SETTINGS</button>
   </nav>
       <div class="voice-monitor" id="voice-status" aria-live="polite">
         <span class="voice-monitor-label">VOICE CHANNEL</span>
@@ -630,6 +631,42 @@
         <div class="dash-list" id="files-list"><div class="dash-empty">Loading transferred files…</div></div>
       </section>
       <div class="dash-note">The dashboard only lists the dedicated JARVIS uploads folder. It does not expose arbitrary folders or provide remote file deletion.</div>
+    </section>
+
+    <section id="page-settings" class="dash-page" aria-label="JARVIS session settings">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">PREFERENCES / SESSION SECURITY</div>
+          <h1 class="dash-title">Settings & security</h1>
+          <p class="dash-subtitle">Manage this paired browser session and the devices trusted by your local JARVIS desktop.</p>
+        </div>
+        <span class="dash-status connected">LOCAL SESSION</span>
+      </div>
+      <div class="dash-two-col">
+        <section class="dash-panel">
+          <div class="dash-panel-title">Current connection</div>
+          <div class="dash-row">
+            <div class="dash-row-copy">
+              <div class="dash-row-title">This browser</div>
+              <div class="dash-row-detail">Paired to the running JARVIS desktop using a private session token. Voice and command traffic use the authenticated local dashboard connection.</div>
+            </div>
+            <span class="dash-status connected">PAIRED</span>
+          </div>
+          <div class="dash-note">Your desktop remains the authority for app credentials and approval of consequential actions. This page never displays connector secrets.</div>
+        </section>
+        <section class="dash-panel">
+          <div class="dash-panel-title">Trusted devices</div>
+          <div class="dash-row">
+            <div class="dash-row-copy">
+              <div class="dash-row-title">Revoke other paired devices</div>
+              <div class="dash-row-detail">Remove saved device pairings and end their active dashboard sessions. This browser stays connected.</div>
+            </div>
+          </div>
+          <button type="button" class="dash-button danger" id="devices-revoke">REVOKE OTHER DEVICES</button>
+          <div class="dash-meta" id="settings-feedback" role="status" aria-live="polite">No security changes requested.</div>
+        </section>
+      </div>
+      <div class="dash-note">To connect, disconnect or repair individual applications, use the Plugins Hub on the JARVIS desktop. App-specific preferences remain managed by their native connectors.</div>
     </section>
 
     <section id="page-command" class="dash-page command-page" aria-label="JARVIS command stream">
@@ -1170,7 +1207,7 @@
     }
 
     function _showDashboardPage(name) {
-      const safeName = ['overview', 'apps', 'workflows', 'files', 'command'].includes(name)
+      const safeName = ['overview', 'apps', 'workflows', 'files', 'command', 'settings'].includes(name)
         ? name : 'overview';
       document.querySelectorAll('.dash-page').forEach(page => {
         page.classList.toggle('active', page.id === 'page-' + safeName);
@@ -1514,6 +1551,25 @@
     document.getElementById('files-refresh').addEventListener('click', _refreshDashboard);
     document.getElementById('files-upload').addEventListener('click', () => {
       document.getElementById('file-inp').click();
+    });
+
+    document.getElementById('devices-revoke').addEventListener('click', async () => {
+      const feedback = document.getElementById('settings-feedback');
+      const button = document.getElementById('devices-revoke');
+      if (!window.confirm('Revoke all other paired devices and end their active sessions? This browser will remain connected.')) return;
+      button.disabled = true;
+      feedback.textContent = 'Revoking other device sessions…';
+      try {
+        const result = await _dashboardFetch('/api/revoke-devices', { method: 'POST' });
+        feedback.textContent = 'Security updated. ' + Number(result.revoked || 0) +
+          ' saved device pairings removed; ' + Number(result.sessions_ended || 0) +
+          ' other active sessions ended.';
+        toast('DEVICE ACCESS UPDATED');
+      } catch (error) {
+        feedback.textContent = error && error.message ? error.message : 'Could not update device access.';
+      } finally {
+        button.disabled = false;
+      }
     });
 
     setInterval(_refreshDashboard, 30000);
