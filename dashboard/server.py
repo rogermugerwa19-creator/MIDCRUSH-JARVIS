@@ -1142,8 +1142,13 @@ class DashboardServer:
             live  = len(self._tokens) - (1 if mine in self._tokens else 0)
             self._device_sessions.clear()
             keep = self._tokens.get(mine)
+            current_key = self._token_keys.get(mine)
             self._tokens.clear()
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
+            self._aes_cache = {
+                key: value for key, value in self._aes_cache.items()
+                if current_key is not None and key == current_key
+            }
             if keep is not None:
                 self._tokens[mine] = keep
 
