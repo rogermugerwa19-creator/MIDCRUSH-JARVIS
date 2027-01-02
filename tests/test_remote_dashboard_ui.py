@@ -86,6 +86,14 @@ class RemoteDashboardUITests(unittest.TestCase):
         self.assertIn("set_interrupt_callback", server)
         self.assertIn("set_interrupt_callback(self.interrupt)", main)
 
+    def test_phone_microphone_capture_uses_silent_audio_output(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        self.assertIn("function _connectSilentAudioNode(node, ctx)", source)
+        self.assertIn("mute.gain.value = 0", source)
+        self.assertIn("_connectSilentAudioNode(nd, ctx)", source)
+        self.assertIn("_connectSilentAudioNode(sp, ctx)", source)
+        self.assertIn("if (_audioMute)", source)
+
     def test_remote_command_reports_delivery_errors(self):
         source = (STATIC / "app.html").read_text(encoding="utf-8")
         do_send = source[source.index("async function doSend()"):source.index("function doWake()")]
