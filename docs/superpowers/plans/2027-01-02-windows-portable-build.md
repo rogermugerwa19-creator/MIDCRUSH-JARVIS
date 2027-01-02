@@ -10,6 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2027-01-02-windows-portable-build-design.md`
 
+## Current execution status (2027-01-02)
+
+- Final feature-branch head at the time of this update: `4cc5a2bc1d8fe5276775c18ca3ffd29ec7c85278`.
+- Python validation passed on this head: run `53235089332`.
+- Windows desktop/action regression passed on this head: run `53235089379`.
+- Windows portable build run `53235089329` is still executing the PyInstaller build step. Its smoke test, ZIP creation and artifact upload have not yet completed; do not treat the package as delivered until those steps succeed.
+- The package smoke test previously caught a PowerShell GUI-process exit-code issue; the workflow now uses `Start-Process -Wait -PassThru` to read the frozen executable's exit status.
+- Playwright's filesystem-relative Node driver is collected explicitly; the smoke test checks both `node.exe` and `package/cli.js` paths before allowing artifact creation.
+
 ## Global Constraints
 
 - Continue on `feature/jarvis-remote-hud`; keep PR #21 open, draft and unmerged.
@@ -39,15 +48,15 @@
 **Interfaces:**
 - The test contract covers `MIDCRUSH-JARVIS.spec`, `core/package_smoke.py`, the early `--package-smoke-test` branch in `main.py`, and `.github/workflows/windows-package.yml`.
 
-- [ ] **Step 1: Write failing tests** for:
+- [x] **Step 1: Write failing tests** for:
   - onedir legacy root layout and explicit required data directories;
   - presence of dynamic action/plugin source folders and dashboard/model resources;
   - exclusion of credentials and user state from the spec;
   - early handling of `--package-smoke-test` before UI/audio imports;
   - smoke-test failure for missing required files and success for complete temporary fixtures;
   - Windows packaging workflow build, smoke-test and artifact-upload steps.
-- [ ] **Step 2: Register the test in Python validation CI.**
-- [ ] **Step 3: Trigger CI and confirm RED** is caused by the missing package spec/smoke implementation, not a test syntax error.
+- [x] **Step 2: Register the test in Python validation CI.**
+- [x] **Step 3: Trigger CI and confirm RED** is caused by the missing package spec/smoke implementation, not a test syntax error.
 
 ### Task 2: Implement the spec and launch-free smoke test
 
@@ -61,11 +70,11 @@
 - `core.package_smoke.run_package_smoke_test() -> int` checks bundle paths, critical runtime imports and action/plugin discovery; it prints a concise result and returns 0 only when all required checks pass.
 - `main.py` handles `--package-smoke-test` after its minimal stdlib setup and before importing UI/audio/Gemini runtime modules.
 
-- [ ] **Step 1: Implement path checks** using explicit required paths for action/plugin sources, prompt/avatar/model data, dashboard pages, agents and locales.
-- [ ] **Step 2: Add runtime import and discovery checks** without network, camera, microphone, UI or account actions.
-- [ ] **Step 3: Add the early CLI branch** in `main.py`.
-- [ ] **Step 4: Add PyInstaller analysis data and hidden imports** for dynamic action/plugin modules; set the EXE contents directory to `.`; use the existing icon; build as onedir and windowed.
-- [ ] **Step 5: Run Python package-contract tests and all current Python tests**; compile changed modules.
+- [x] **Step 1: Implement path checks** using explicit required paths for action/plugin sources, prompt/avatar/model data, dashboard pages, agents and locales.
+- [x] **Step 2: Add runtime import and discovery checks** without network, camera, microphone, UI or account actions.
+- [x] **Step 3: Add the early CLI branch** in `main.py`.
+- [x] **Step 4: Add PyInstaller analysis data and hidden imports** for dynamic action/plugin modules; set the EXE contents directory to `.`; use the existing icon; build as onedir and windowed.
+- [x] **Step 5: Run Python package-contract tests and all current Python tests**; compile changed modules.
 
 ### Task 3: Add Windows build workflow and first-run notes
 
@@ -74,19 +83,19 @@
 - Create: `docs/WINDOWS_PORTABLE_BUILD.md`
 - Modify: `.github/workflows/python-validation.yml` only if test registration needs adjustment.
 
-- [ ] **Step 1: Create a Windows x64 Actions workflow** for pull requests to `main` and manual dispatch.
+- [x] **Step 1: Create a Windows x64 Actions workflow** for pull requests to `main` and manual dispatch.
 - [ ] **Step 2: Install the declared application requirements and PyInstaller 6**, build from the spec, and run `dist/MIDCRUSH-JARVIS/MIDCRUSH-JARVIS.exe --package-smoke-test`.
-- [ ] **Step 3: Add first-run notes** explaining extraction, first-run Gemini key setup, keeping the folder together, and the Playwright browser limitation.
+- [x] **Step 3: Add first-run notes** explaining extraction, first-run Gemini key setup, keeping the folder together, and the Playwright browser limitation.
 - [ ] **Step 4: Zip the whole onedir folder** as `MIDCRUSH-JARVIS-windows-x64.zip` and upload it as a workflow artifact.
 - [ ] **Step 5: Trigger the workflow and inspect the actual result**; fix any build or smoke-test failures with a new failing test where behavior changes.
 
 ### Task 4: Verify, review and record
 
-- [ ] **Step 1: Run the full Python validation workflow** and the existing Windows desktop/action regression workflow on the latest head.
+- [x] **Step 1: Run the full Python validation workflow** and the existing Windows desktop/action regression workflow on the latest head.
 - [ ] **Step 2: Verify the Windows package workflow succeeds**, including the executable smoke-test and uploaded artifact metadata.
-- [ ] **Step 3: Review spec data paths, dynamic imports, secrets exclusion, CLI ordering and first-run notes.**
+- [x] **Step 3: Review spec data paths, dynamic imports, secrets exclusion, CLI ordering and first-run notes.**
 - [ ] **Step 4: Record exact workflow run IDs, artifact name, final commit and unperformed device checks in this plan.
-- [ ] **Step 5: Keep PR #21 open, draft and unmerged.**
+- [x] **Step 5: Keep PR #21 open, draft and unmerged.**
 
 ## Execution Notes
 
