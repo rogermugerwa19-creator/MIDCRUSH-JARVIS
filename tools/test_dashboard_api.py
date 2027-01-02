@@ -30,6 +30,7 @@ class DashboardApiTests(unittest.TestCase):
         self.server._tokens[self.token] = time.time()
         self.started = []
         self.controlled = []
+        self.interrupted = []
 
         integrations = [
             {
@@ -89,6 +90,7 @@ class DashboardApiTests(unittest.TestCase):
                 ],
             }
         ]
+        self.server.set_interrupt_callback(self._interrupt)
         self.server.set_dashboard_callbacks(
             integrations=lambda: integrations,
             workflows=lambda: workflows,
@@ -105,6 +107,9 @@ class DashboardApiTests(unittest.TestCase):
     def tearDown(self):
         self.client.close()
         self.temp.cleanup()
+
+    def _interrupt(self):
+        self.interrupted.append(True)
 
     def _start_workflow(self, task):
         self.started.append(task)
@@ -277,6 +282,21 @@ class DashboardApiTests(unittest.TestCase):
             "/api/workflows/wf-invalid/resume", headers=self.headers
         )
         self.assertEqual(invalid.status_code, 409)
+
+    def test_remote_interrupt_requires_auth_and_invokes_local_callback(self):
+        denied = self.client.post("/api/interrupt")
+        self.assertEqual(denied.status_code, 401)
+        self.assertEqual(self.interrupted, [])
+
+        response = self.client.post("/api/interrupt", headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True})
+        self.assertEqual(self.interrupted, [True])
+
+        self.server.set_interrupt_callback(None)
+        unavailable = self.client.post("/api/interrupt", headers=self.headers)
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(self.interrupted, [True])
 
     def test_file_listing_stays_inside_uploads_directory(self):
         (self.uploads / "safe-report.txt").write_text("safe", encoding="utf-8")
