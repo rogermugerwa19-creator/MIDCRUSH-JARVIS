@@ -729,6 +729,7 @@ class DashboardServer:
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
+        self._interrupt_callback          = None
         self._connect_callback            = None
         # The native app supplies local callbacks after its plugin registry is
         # ready. The paired browser never receives registry objects or secrets.
@@ -833,6 +834,10 @@ class DashboardServer:
 
     def set_connect_callback(self, fn) -> None:
         self._connect_callback = fn
+
+    def set_interrupt_callback(self, fn) -> None:
+        """Connect the paired remote interrupt control to the live session."""
+        self._interrupt_callback = fn
 
     def set_dashboard_callbacks(self, integrations=None, workflows=None,
                                 start_workflow=None, control_workflow=None) -> None:
@@ -1307,6 +1312,27 @@ class DashboardServer:
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             if self._wake_callback:
                 self._wake_callback()
+            return JSONResponse({"ok": True})
+
+        @app.post("/api/interrupt")
+        async def interrupt_ep(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not callable(self._interrupt_callback):
+                return JSONResponse(
+                    {"error": "Remote interrupt is not available in this session."},
+                    status_code=503,
+                )
+            try:
+                # The dashboard and voice engine share the asyncio loop. Invoke
+                # the engine callback here so its audio queue/state stays ordered.
+                self._interrupt_callback()
+            except Exception as exc:
+                print(f"[Dashboard] remote interrupt failed: {type(exc).__name__}")
+                return JSONResponse({"error": "The local interrupt could not be applied."}, status_code=503)
+            asyncio.create_task(self.broadcast({
+                "type": "sys", "text": "Remote interrupt requested."
+            }))
             return JSONResponse({"ok": True})
 
         # ── Phone mic real-time audio → Gemini Live ──────────────────────────
