@@ -25,6 +25,8 @@ class WindowsPackageContractTests(unittest.TestCase):
         self.assertIn('name="MIDCRUSH-JARVIS"', source)
         self.assertIn("exclude_binaries=True", source)
         self.assertIn("console=False", source)
+        self.assertIn("node.exe", source.lower())
+        self.assertIn("driver/package", source.lower())
 
         for path in (
             "actions", "plugins", "dashboard", "agents", "locales", "models",
@@ -39,6 +41,12 @@ class WindowsPackageContractTests(unittest.TestCase):
             isinstance(node, ast.Call) and getattr(node.func, "id", "") == "COLLECT"
             for node in ast.walk(tree)
         ))
+
+    def test_playwright_is_collected_as_filesystem_source_for_its_relative_driver(self):
+        hook_path = ROOT / "hooks" / "hook-playwright.py"
+        self.assertTrue(hook_path.is_file(), "missing Playwright filesystem hook")
+        hook_source = hook_path.read_text(encoding="utf-8")
+        self.assertIn('module_collection_mode = "py"', hook_source)
 
     def test_spec_does_not_bundle_runtime_user_state_or_credentials(self):
         spec_path = ROOT / "MIDCRUSH-JARVIS.spec"
@@ -94,6 +102,7 @@ class WindowsPackageContractTests(unittest.TestCase):
         source = Path(package_smoke.__file__).read_text(encoding="utf-8")
         self.assertIn("discover_actions", source)
         self.assertIn("discover_plugins", source)
+        self.assertIn("compute_driver_executable", source)
         self.assertIn('"web_search"', source)
         self.assertIn('"gmail_control"', source)
         self.assertIn('"calendar_control"', source)
