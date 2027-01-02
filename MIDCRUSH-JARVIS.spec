@@ -25,7 +25,6 @@ def source_modules(directory: str) -> list[str]:
 # package path. Collect its driver files as filesystem data and its package
 # modules as source files through hooks/hook-playwright.py.
 playwright_datas, playwright_binaries, playwright_hiddenimports = collect_all("playwright")
-sounddevice_datas, sounddevice_binaries, sounddevice_hiddenimports = collect_all("sounddevice")
 
 hiddenimports = (
     source_modules("actions")
@@ -33,12 +32,13 @@ hiddenimports = (
     + source_modules("providers")
     + collect_submodules("google.genai")
     + playwright_hiddenimports
-    + sounddevice_hiddenimports
 )
 
-binaries = playwright_binaries + sounddevice_binaries
+# The official PyInstaller hooks-contrib hook for sounddevice collects the
+# Windows PortAudio DLL. Keep that hook enabled by not excluding sounddevice.
+binaries = playwright_binaries
 
-datas = playwright_datas + sounddevice_datas + [
+datas = playwright_datas + [
     (str(ROOT / "actions"), "actions"),
     (str(ROOT / "plugins"), "plugins"),
     (str(ROOT / "dashboard"), "dashboard"),
