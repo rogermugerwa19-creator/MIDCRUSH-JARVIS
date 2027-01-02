@@ -277,6 +277,36 @@
       border-color: rgba(255,85,114,.55); animation: mic-pulse 1s ease-in-out infinite;
     }
     #mic-btn.unsupported { opacity: .3; cursor: not-allowed; }
+    .btn-interrupt {
+      min-width: 44px; min-height: 44px; padding: 0 11px;
+      color: var(--danger); background: rgba(255,85,114,.07);
+      border: 1px solid rgba(255,85,114,.32); border-radius: 2px;
+      font: 800 9px "Cascadia Mono",Consolas,monospace; letter-spacing: .7px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .btn-interrupt:hover { background: rgba(255,85,114,.15); border-color: var(--danger); }
+    .btn-interrupt:disabled { opacity: .45; cursor: wait; }
+    .voice-monitor {
+      min-height: 38px; flex: 0 0 auto; display: flex; align-items: center;
+      gap: 12px; padding: 7px 18px; border-bottom: 1px solid rgba(0,212,255,.1);
+      background: rgba(0,18,27,.58); color: var(--muted);
+      font: 700 8px "Cascadia Mono",Consolas,monospace; letter-spacing: 1.5px;
+    }
+    .voice-monitor-label { color: var(--accent-dim); white-space: nowrap; }
+    .voice-state { color: var(--muted); }
+    .voice-monitor.is-live .voice-state { color: var(--green); }
+    .voice-bars { height: 17px; display: flex; align-items: center; gap: 3px; }
+    .voice-bars i {
+      display: block; width: 3px; height: 4px; border-radius: 2px;
+      background: var(--accent-dim); opacity: .55;
+    }
+    .voice-monitor.is-live .voice-bars i {
+      background: var(--accent); opacity: 1; box-shadow: 0 0 7px rgba(0,212,255,.6);
+      animation: voice-wave .72s ease-in-out infinite alternate;
+    }
+    .voice-bars i:nth-child(2n) { animation-delay: -.22s; }
+    .voice-bars i:nth-child(3n) { animation-delay: -.46s; }
+    @keyframes voice-wave { from { height: 4px; } to { height: 16px; } }
     @keyframes mic-pulse { 0%,100%{opacity:1} 50%{opacity:.62} }
 
     /* Toast and dynamically inserted voice guidance */
@@ -617,6 +647,11 @@
         </div>
         <span class="panel-index">SESSION / 01</span>
       </div>
+      <div class="voice-monitor" id="voice-status" aria-live="polite">
+        <span class="voice-monitor-label">VOICE CHANNEL</span>
+        <span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="voice-state" id="voice-state">STANDBY · TAP MIC</span>
+      </div>
       <main id="feed"></main>
     </section>
   </div>
@@ -628,7 +663,8 @@
     <input id="inp" placeholder="Send a command to JARVIS…" autocomplete="off">
     <label class="btn-attach" for="file-inp" title="Send file" tabindex="0">📎</label>
     <input type="file" id="file-inp" multiple accept="*/*" style="display:none">
-    <button id="mic-btn" onclick="doMic()" title="Voice command">🎤</button>
+    <button id="mic-btn" onclick="doMic()" title="Voice command" aria-label="Start voice input" aria-pressed="false">🎤</button>
+    <button class="btn-interrupt" id="interrupt-btn" type="button" onclick="doInterrupt()" title="Interrupt JARVIS speech" aria-label="Interrupt JARVIS speech">⏹ <span>INTERRUPT</span></button>
     <button class="btn btn-wake" id="wake" onclick="doWake()">WAKE</button>
     <button class="btn btn-send" onclick="doSend()">SEND</button>
   </footer>
@@ -912,6 +948,25 @@
       _authFetch('/api/wake', { method: 'POST' });
     }
 
+    async function doInterrupt() {
+      const button = document.getElementById('interrupt-btn');
+      button.disabled = true;
+      try {
+        const response = await _authFetch('/api/interrupt', { method: 'POST' });
+        let payload = {};
+        try { payload = await response.json(); } catch (_) {}
+        if (!response.ok) throw new Error(payload.error || 'Interrupt request failed.');
+        sys('Interrupt signal sent to JARVIS.');
+        toast('INTERRUPT SENT');
+      } catch (error) {
+        const message = error && error.message ? error.message : 'Interrupt request failed.';
+        sys(message);
+        toast(message);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     document.getElementById('inp').addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
     });
@@ -932,10 +987,20 @@
     let _micStm   = null;
     let _audioNd  = null;
 
+    function _setVoiceStatus(label, active) {
+      const status = document.getElementById('voice-status');
+      const text = document.getElementById('voice-state');
+      if (status) status.classList.toggle('is-live', Boolean(active));
+      if (text) text.textContent = label;
+      micBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+
     function _micIdle() {
       micBtn.innerHTML = '🎤';
       micBtn.title     = 'Voice — tap to speak';
+      micBtn.setAttribute('aria-label', 'Start voice input');
       micBtn.classList.remove('recording');
+      _setVoiceStatus('STANDBY · TAP MIC', false);
     }
 
     // Float32 PCM → resample to 16 kHz + convert to Int16
@@ -986,18 +1051,22 @@
       if (_voiceWs) { _stopVoice(); return; }
 
       if (!navigator.mediaDevices?.getUserMedia) {
+        _setVoiceStatus('MICROPHONE API UNAVAILABLE', false);
         _showVoiceSetup();
         return;
       }
+      _setVoiceStatus('REQUESTING MICROPHONE', false);
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
         });
       } catch (e) {
-        sys(e.name === 'NotAllowedError'
+        const message = e.name === 'NotAllowedError'
           ? 'Microphone denied — tap the address bar lock and allow microphone.'
-          : 'Mic error: ' + e.message);
+          : 'Mic error: ' + e.message;
+        sys(message);
+        _setVoiceStatus('MICROPHONE UNAVAILABLE', false);
         return;
       }
 
@@ -1050,8 +1119,10 @@
         }
 
         micBtn.innerHTML = '⏹';
-        micBtn.title     = 'Tap to stop';
+        micBtn.title     = 'Tap to stop voice input';
+        micBtn.setAttribute('aria-label', 'Stop voice input');
         micBtn.classList.add('recording');
+        _setVoiceStatus('MICROPHONE LIVE · SPEAK NOW', true);
         sys('Voice live — speak now');
         toast('🎤 Live');
       };
