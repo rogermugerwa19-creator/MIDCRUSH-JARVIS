@@ -115,6 +115,9 @@ jobs:
       - name: Test persistent workflow store
         run: python tools/test_workflow_store.py
 
+      - name: Test Windows portable package contract
+        run: python tools/test_windows_package.py
+
       - name: Test workflow confirmation callbacks
         run: python tools/test_confirm_workflow.py
 
