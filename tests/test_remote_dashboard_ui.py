@@ -76,5 +76,13 @@ class RemoteDashboardUITests(unittest.TestCase):
         self.assertIn("VOICE CHANNEL", source)
         self.assertIn("classList.add('recording')", source)
 
+    def test_remote_interrupt_is_authenticated_and_wired_to_voice_engine(self):
+        server = (ROOT / "dashboard" / "server.py").read_text(encoding="utf-8")
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        self.assertIn('@app.post("/api/interrupt")', server)
+        self.assertIn('if not _auth(req):', server[server.index('@app.post("/api/interrupt")'):])
+        self.assertIn("set_interrupt_callback", server)
+        self.assertIn("set_interrupt_callback(self.interrupt)", main)
+
 if __name__ == "__main__":
     unittest.main()
