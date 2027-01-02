@@ -48,11 +48,12 @@ datas = playwright_datas + [
     (str(ROOT / "core" / "prompt.txt"), "core"),
     (str(ROOT / "core" / "face_model.obj"), "core"),
     (str(ROOT / "config" / "jarvis.ico"), "config"),
+    (str(ROOT / "LICENSE"), "."),
 ]
 
 for relative in (
     "actions", "plugins", "dashboard", "agents", "locales", "models",
-    "core/prompt.txt", "core/face_model.obj", "config/jarvis.ico",
+    "core/prompt.txt", "core/face_model.obj", "config/jarvis.ico", "LICENSE",
 ):
     if not (ROOT / relative).exists():
         raise SystemExit(f"Required build input is missing: {ROOT / relative}")
