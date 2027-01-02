@@ -811,7 +811,10 @@
     ws.onclose   = () => sys('Connection lost — refresh to reconnect.');
     ws.onerror   = () => sys('Connection error.');
     ws.onmessage = (e) => {
-      const m = JSON.parse(e.data);
+      let m;
+      try { m = JSON.parse(e.data); }
+      catch (_) { sys('Ignored an unreadable dashboard event.'); return; }
+      if (!m || typeof m !== 'object') return;
       if (m.type === 'log')           append(m.speaker, m.text);
       if (m.type === 'status')        setStatus(m.state);
       if (m.type === 'wake')          sys('Wake word detected — connecting…');
@@ -976,13 +979,26 @@
       inp.value = '';
       _showDashboardPage('command');
       append('user', txt);
-      const enc  = await _encrypt(txt);
-      const body = enc ? { enc } : { text: txt };
-      _authFetch('/api/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
+      try {
+        const enc = await _encrypt(txt);
+        const body = enc ? { enc } : { text: txt };
+        const response = await _authFetch('/api/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        let payload = {};
+        try { payload = await response.json(); } catch (_) {}
+        if (!response.ok) {
+          throw new Error(payload.error || ('Command request failed (' + response.status + ').'));
+        }
+        sys('Command delivered to the local JARVIS session.');
+      } catch (error) {
+        const message = error && error.message
+          ? error.message : 'Could not send the command to JARVIS.';
+        sys('Command not delivered: ' + message);
+        toast('COMMAND NOT SENT');
+      }
     }
 
     function doWake() {
