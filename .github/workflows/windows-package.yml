@@ -18,6 +18,8 @@ on:
       - "locales/**"
       - "requirements.txt"
       - "MIDCRUSH-JARVIS.spec"
+      - "hooks/**"
+      - "tools/test_windows_package.py"
       - ".github/workflows/windows-package.yml"
   workflow_dispatch:
 
