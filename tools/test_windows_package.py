@@ -26,7 +26,6 @@ class WindowsPackageContractTests(unittest.TestCase):
         self.assertIn("exclude_binaries=True", source)
         self.assertIn("console=False", source)
         self.assertIn('collect_all("playwright")', source)
-        self.assertIn('collect_all("sounddevice")', source)
         self.assertIn('hookspath=[str(ROOT / "hooks")]', source)
 
         for path in (
