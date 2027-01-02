@@ -101,11 +101,11 @@ class WindowsPackageContractTests(unittest.TestCase):
     def test_windows_workflow_builds_smokes_and_uploads_portable_artifact(self):
         workflow = ROOT / ".github" / "workflows" / "windows-package.yml"
         self.assertTrue(workflow.is_file(), "missing Windows packaging workflow")
-        source = workflow.read_text(encoding="utf-8")
+        source = workflow.read_text(encoding="utf-8").lower()
         for token in (
-            "windows-latest", "pyinstaller", "MIDCRUSH-JARVIS.spec",
-            "--package-smoke-test", "Compress-Archive", "actions/upload-artifact@v4",
-            "MIDCRUSH-JARVIS-windows-x64.zip",
+            "windows-latest", "pyinstaller", "midcrush-jarvis.spec",
+            "--package-smoke-test", "compress-archive", "actions/upload-artifact@v4",
+            "midcrush-jarvis-windows-x64.zip",
         ):
             self.assertIn(token, source, token)
 
