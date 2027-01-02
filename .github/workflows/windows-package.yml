@@ -1,0 +1,107 @@
+name: Windows portable package
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "main.py"
+      - "ui.py"
+      - "core/**"
+      - "actions/**"
+      - "plugins/**"
+      - "dashboard/**"
+      - "gui/**"
+      - "memory/**"
+      - "config/**"
+      - "models/**"
+      - "agents/**"
+      - "locales/**"
+      - "requirements.txt"
+      - "MIDCRUSH-JARVIS.spec"
+      - "hooks/**"
+      - "tools/test_windows_package.py"
+      - ".github/workflows/windows-package.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-package-${{ github.sha }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and smoke-test portable Windows x64 app
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install application dependencies and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install "pyinstaller>=6,<7"
+
+      - name: Build onedir Windows application
+        run: python -m PyInstaller --noconfirm --clean MIDCRUSH-JARVIS.spec
+
+      - name: Add portable first-run instructions
+        shell: pwsh
+        run: |
+          @'
+          MIDCRUSH-JARVIS — WINDOWS PORTABLE BUILD
+
+          1. Extract the complete MIDCRUSH-JARVIS folder from this ZIP.
+          2. Keep all files and folders together.
+          3. Start MIDCRUSH-JARVIS.exe.
+          4. On first launch, enter your Gemini API key in the app's normal setup screen.
+             The key is not included in this ZIP.
+          5. Connect the apps you use in the desktop PLUGINS manager.
+
+          IMPORTANT
+          - This is a Windows x64 portable folder, not a one-file installer.
+          - Do not move the EXE out of its folder; actions, plugins, models and dashboard
+            assets are loaded from neighbouring folders.
+          - Playwright browser binaries are not included in this initial package. Browser
+            automation may need Chromium/Firefox installed separately. The source setup
+            route documents this as: python -m playwright install chromium firefox.
+          - This build is not code-signed. Windows SmartScreen may show an unfamiliar-app
+            warning; only run builds obtained from the repository's Actions artifacts.
+          - Integrations require your own account connection and may have provider limits.
+          - Camera gestures require an available webcam and your explicit opt-in.
+          - No API keys, OAuth tokens, personal memory, workflow history or logs are shipped.
+          '@ | Set-Content -Path "dist/MIDCRUSH-JARVIS/README_FIRST_RUN.txt" -Encoding UTF8
+
+      - name: Verify the packaged executable without starting the assistant
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "dist/MIDCRUSH-JARVIS/MIDCRUSH-JARVIS.exe").Path
+          $workingDirectory = Split-Path -Parent $exe
+          $process = Start-Process -FilePath $exe -ArgumentList "--package-smoke-test" -WorkingDirectory $workingDirectory -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) {
+            throw "Packaged JARVIS smoke test failed with exit code $($process.ExitCode)"
+          }
+          Write-Host "Packaged JARVIS smoke test exited with code 0."
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/MIDCRUSH-JARVIS" -DestinationPath "dist/MIDCRUSH-JARVIS-windows-x64.zip" -Force
+
+      - name: Upload portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MIDCRUSH-JARVIS-windows-x64
+          path: dist/MIDCRUSH-JARVIS-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 14

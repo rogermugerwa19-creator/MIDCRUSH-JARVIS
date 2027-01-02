@@ -34,6 +34,13 @@ for _stream in ("stdout", "stderr"):
 
 # ─────────────────────────────────────────────────────────────────────────────
 
+# This early path is used by PyInstaller CI to validate a frozen distribution.
+# It must run before imports that create the desktop UI, audio stream, camera,
+# Gemini session, dashboard server, or connected-app execution context.
+if "--package-smoke-test" in _sys.argv:
+    from core.package_smoke import run_package_smoke_test
+    raise SystemExit(run_package_smoke_test())
+
 import asyncio
 import re
 import threading
@@ -2758,8 +2765,16 @@ class JarvisLive:
         # Start dashboard (optional — needs: pip install fastapi "uvicorn[standard]" cryptography)
         try:
             from dashboard.server import DashboardServer
+            from plugins import workflow_assistant
             self._dashboard = DashboardServer()
             self._dashboard.set_connect_callback(self._on_phone_connected)
+            self._dashboard.set_interrupt_callback(self.interrupt)
+            self._dashboard.set_dashboard_callbacks(
+                integrations=self._plugin_registry.list_for_ui,
+                workflows=lambda: workflow_assistant.list_jobs(limit=8),
+                start_workflow=lambda task: workflow_assistant.start_workflow(task, self.ui),
+                control_workflow=workflow_assistant.control_job,
+            )
             self._keep_task(asyncio.create_task(self._dashboard.serve()))
             # Runs for the whole lifetime, not just inside an active session
             self._keep_task(asyncio.create_task(self._process_dashboard_commands()))

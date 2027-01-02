@@ -7,146 +7,706 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --bg:      #07090f;
-      --surface: rgba(255,255,255,0.04);
-      --border:  rgba(255,255,255,0.07);
-      --accent:  #6366f1;
-      --adim:    rgba(99,102,241,0.14);
-      --text:    #dde3ed;
-      --muted:   #5e6a7e;
-      --green:   #22c55e;
-      --gdim:    rgba(34,197,94,0.14);
+      --bg: #00060a;
+      --panel: #010d14;
+      --panel-raised: #061720;
+      --surface: rgba(4, 24, 35, .78);
+      --border: rgba(0, 212, 255, .18);
+      --border-strong: rgba(0, 212, 255, .38);
+      --accent: #00d4ff;
+      --accent-dim: #007a99;
+      --adim: rgba(0, 212, 255, .09);
+      --text: #d8f8ff;
+      --muted: #5a8d9b;
+      --green: #00ff88;
+      --gdim: rgba(0, 255, 136, .10);
+      --danger: #ff5572;
+      --radius: 4px;
     }
     html, body {
-      height: 100%; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      display: flex; flex-direction: column; overflow: hidden;
+      width: 100%; height: 100%; min-height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", "Bahnschrift", "Arial", sans-serif;
+      overflow: hidden;
+    }
+    body {
+      display: flex; flex-direction: column; position: relative;
+      isolation: isolate;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background-image:
+        linear-gradient(rgba(0,212,255,.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,212,255,.035) 1px, transparent 1px);
+      background-size: 34px 34px;
+      mask-image: radial-gradient(ellipse at 50% 45%, #000 8%, transparent 88%);
+    }
+    body::after {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 36%, rgba(0,116,151,.16), transparent 56%),
+        linear-gradient(180deg, rgba(0,6,10,.05), rgba(0,6,10,.42));
     }
 
-    /* ── HEADER ── */
+    /* Top status bar */
     header {
-      flex-shrink: 0; display: flex; align-items: center; gap: 10px;
-      padding: 12px 16px; border-bottom: 1px solid var(--border);
-      background: rgba(7,9,15,0.95);
+      min-height: 68px; flex-shrink: 0; display: flex; align-items: center;
+      gap: 13px; padding: 10px 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0, 8, 13, .94);
+      box-shadow: 0 8px 30px rgba(0,0,0,.22);
+      position: relative; z-index: 2;
     }
-    .logo { font-size: 15px; font-weight: 700; letter-spacing: 6px; }
+    header::after {
+      content: ""; position: absolute; bottom: -1px; left: 22px; width: 110px; height: 1px;
+      background: var(--accent); box-shadow: 0 0 12px var(--accent);
+    }
+    .brand-lockup { display: flex; align-items: center; gap: 11px; min-width: 180px; }
+    .brand-mark {
+      width: 38px; height: 38px; display: grid; place-items: center;
+      border: 1px solid var(--border-strong); color: var(--accent);
+      background: linear-gradient(145deg, rgba(0,212,255,.15), rgba(0,212,255,.015));
+      font: 700 20px "Bahnschrift", "Segoe UI", sans-serif;
+      text-shadow: 0 0 14px rgba(0,212,255,.75);
+      box-shadow: inset 0 0 15px rgba(0,212,255,.06), 0 0 18px rgba(0,212,255,.06);
+      clip-path: polygon(0 0, 78% 0, 100% 22%, 100% 100%, 22% 100%, 0 78%);
+    }
+    .brand-copy { display: flex; flex-direction: column; gap: 3px; }
+    .logo { color: var(--text); font-size: 16px; font-weight: 800; letter-spacing: 5px; line-height: 1; }
     .logo em { color: var(--accent); font-style: normal; }
+    .brand-sub { color: var(--muted); font-size: 8px; letter-spacing: 1.7px; font-weight: 700; }
     .pill {
-      display: flex; align-items: center; gap: 6px; padding: 4px 11px;
-      border-radius: 99px; background: var(--surface); border: 1px solid var(--border);
-      font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
-      color: var(--muted); transition: all 0.3s;
+      display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px;
+      border: 1px solid var(--border); border-radius: 2px;
+      background: rgba(0, 20, 29, .72);
+      font-size: 9px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;
+      color: var(--muted); transition: border-color .2s, color .2s, background .2s;
+      white-space: nowrap;
     }
-    .pill.on { background: var(--gdim); border-color: rgba(34,197,94,0.3); color: var(--green); }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
-    .pill.on .dot { background: var(--green); animation: blink 2s infinite; }
-    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .pill.on { background: var(--gdim); border-color: rgba(0,255,136,.35); color: var(--green); }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+      box-shadow: 0 0 0 3px rgba(90,141,155,.10);
+    }
+    .pill.on .dot { background: var(--green); box-shadow: 0 0 9px var(--green); animation: blink 2s infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.38} }
     .spacer { flex: 1; }
     .enc-badge {
-      font-size: 9px; font-weight: 700; letter-spacing: 1.5px; padding: 3px 8px;
-      border-radius: 4px; display: none;
+      font-size: 9px; font-weight: 800; letter-spacing: 1.3px; padding: 6px 9px;
+      border-radius: 2px; display: none; white-space: nowrap;
     }
-    .enc-badge.on  { display: block; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.25); color: var(--green); }
-    .enc-badge.off { display: block; background: rgba(255,100,100,0.08); border: 1px solid rgba(255,100,100,0.2); color: #f87171; }
-    .url { font-size: 10px; font-family: monospace; color: var(--muted); padding: 4px 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+    .enc-badge.on { display: block; background: rgba(0,255,136,.08); border: 1px solid rgba(0,255,136,.28); color: var(--green); }
+    .enc-badge.off { display: block; background: rgba(255,85,114,.08); border: 1px solid rgba(255,85,114,.28); color: var(--danger); }
+    .url {
+      font: 10px "Cascadia Mono", Consolas, monospace; letter-spacing: .3px;
+      color: var(--muted); padding: 7px 10px;
+      background: rgba(0, 20, 29, .7); border: 1px solid var(--border); border-radius: 2px;
+      white-space: nowrap;
+    }
 
-    /* ── FEED ── */
-    main { flex: 1; overflow-y: auto; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 10px; }
-    main::-webkit-scrollbar { width: 3px; }
-    main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; animation: pop 0.18s ease; }
-    @keyframes pop { from { opacity:0; transform:translateY(4px); } }
-    .msg-j   { align-self:flex-start; background:var(--adim);   border:1px solid rgba(99,102,241,0.18); border-bottom-left-radius:4px; }
-    .msg-u   { align-self:flex-end;   background:var(--surface); border:1px solid var(--border);        border-bottom-right-radius:4px; }
-    .msg-sys { align-self:center; font-size:11px; color:var(--muted); padding:2px 0; background:transparent; border:none; letter-spacing:0.3px; }
-    .lbl { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; margin-bottom:4px; }
-    .msg-j .lbl { color:var(--accent); }
-    .msg-u .lbl { color:var(--muted); text-align:right; }
+    /* Main console + decorative reactor rail */
+    .console-shell {
+      flex: 1; min-height: 0; display: grid;
+      grid-template-columns: minmax(170px, 220px) minmax(0, 1fr);
+      gap: 14px; padding: 16px 20px 12px;
+    }
+    .hud-rail {
+      min-width: 0; display: flex; flex-direction: column; align-items: center;
+      padding: 21px 14px; position: relative; overflow: hidden;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: linear-gradient(180deg, rgba(1,18,27,.92), rgba(0,9,15,.72));
+      box-shadow: inset 0 0 28px rgba(0,212,255,.025);
+    }
+    .hud-rail::before, .conversation-panel::before {
+      content: ""; position: absolute; top: 0; left: 0; width: 38px; height: 2px;
+      background: var(--accent); box-shadow: 0 0 14px var(--accent);
+    }
+    .rail-overline, .panel-overline {
+      color: var(--muted); font: 700 8px "Cascadia Mono", Consolas, monospace;
+      letter-spacing: 2px; text-transform: uppercase;
+    }
+    .reactor {
+      width: 142px; height: 142px; margin: 27px 0 18px;
+      position: relative; display: grid; place-items: center; flex: 0 0 auto;
+    }
+    .reactor::before {
+      content: ""; position: absolute; inset: 18px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(0,212,255,.18), rgba(0,212,255,.045) 52%, transparent 72%);
+      filter: blur(3px); animation: reactor-breathe 4s ease-in-out infinite;
+    }
+    .reactor-ring {
+      position: absolute; border: 1px solid rgba(0,212,255,.38); border-radius: 50%;
+      inset: 8px; box-shadow: 0 0 12px rgba(0,212,255,.08), inset 0 0 12px rgba(0,212,255,.05);
+    }
+    .reactor-ring-a { border-style: dashed; animation: orbit 22s linear infinite; }
+    .reactor-ring-b { inset: 20px; border-color: rgba(0,212,255,.24); animation: orbit-reverse 16s linear infinite; }
+    .reactor-ring-c { inset: 34px; border-color: rgba(0,212,255,.5); border-left-color: transparent; border-right-color: transparent; }
+    .reactor-core {
+      width: 58px; height: 58px; display: grid; place-items: center; z-index: 1;
+      border: 1px solid var(--accent); border-radius: 50%;
+      color: #e4fbff; font-size: 28px; font-weight: 300;
+      background: radial-gradient(circle at 50% 40%, rgba(0,212,255,.35), rgba(0,37,52,.95) 72%);
+      text-shadow: 0 0 16px var(--accent);
+      box-shadow: 0 0 20px rgba(0,212,255,.24), inset 0 0 18px rgba(0,212,255,.16);
+    }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    @keyframes orbit-reverse { to { transform: rotate(-360deg); } }
+    @keyframes reactor-breathe { 50% { opacity: .48; transform: scale(.92); } }
+    .rail-caption { color: var(--text); font-size: 13px; font-weight: 800; letter-spacing: 4px; }
+    .rail-sub { margin-top: 5px; color: var(--accent-dim); font: 700 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; }
+    .rail-divider { width: 100%; height: 1px; margin: 24px 0 18px; background: linear-gradient(90deg, transparent, var(--border-strong), transparent); }
+    .rail-data { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 13px; }
+    .rail-data span { color: var(--muted); font: 700 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.3px; }
+    .rail-data b { color: var(--text); font: 700 8px "Cascadia Mono", Consolas, monospace; letter-spacing: .4px; text-align: right; }
+    .rail-note {
+      margin-top: auto; width: 100%; padding-top: 16px; border-top: 1px solid rgba(0,212,255,.1);
+      color: var(--muted); font: 8px/1.9 "Cascadia Mono", Consolas, monospace; letter-spacing: 1.1px;
+    }
 
-    /* ── FILE CARD ── */
+    /* Conversation stream */
+    .conversation-panel {
+      min-width: 0; min-height: 0; display: flex; flex-direction: column;
+      position: relative; overflow: hidden;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: linear-gradient(180deg, rgba(1,16,24,.86), rgba(0,8,13,.88));
+      box-shadow: 0 18px 50px rgba(0,0,0,.23), inset 0 0 28px rgba(0,212,255,.025);
+    }
+    .panel-head {
+      flex: 0 0 auto; min-height: 54px; padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid rgba(0,212,255,.13);
+      background: rgba(1, 14, 21, .72);
+    }
+    .panel-head > div:first-child { display: flex; flex-direction: column; gap: 4px; }
+    .panel-title { color: var(--text); font: 700 11px "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; }
+    .panel-index { color: var(--muted); font: 9px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.5px; }
+    main#feed {
+      flex: 1; min-height: 0; overflow-y: auto; padding: 22px clamp(14px, 3vw, 34px) 18px;
+      display: flex; flex-direction: column; gap: 13px; scroll-behavior: smooth;
+    }
+    main#feed::-webkit-scrollbar { width: 4px; }
+    main#feed::-webkit-scrollbar-thumb { background: rgba(0,212,255,.22); border-radius: 2px; }
+    .msg {
+      max-width: min(82%, 780px); padding: 12px 16px;
+      border-radius: 2px; font-size: 14px; line-height: 1.65;
+      overflow-wrap: anywhere; animation: pop .18s ease;
+      box-shadow: 0 8px 25px rgba(0,0,0,.13);
+    }
+    @keyframes pop { from { opacity: 0; transform: translateY(5px); } }
+    .msg-j {
+      align-self: flex-start; color: var(--text);
+      background: linear-gradient(110deg, rgba(0,62,80,.32), rgba(0,20,29,.82));
+      border: 1px solid rgba(0,212,255,.22); border-left: 2px solid var(--accent);
+    }
+    .msg-u {
+      align-self: flex-end; color: #c3d5db;
+      background: rgba(10,24,31,.88); border: 1px solid rgba(135,180,194,.15);
+      border-right: 2px solid rgba(0,212,255,.48);
+    }
+    .msg-sys {
+      align-self: center; max-width: 92%; font: 9px "Cascadia Mono", Consolas, monospace;
+      color: var(--muted); padding: 5px 12px; background: rgba(0,212,255,.035);
+      border: 1px solid rgba(0,212,255,.09); letter-spacing: 1px; text-align: center;
+    }
+    .lbl { font: 700 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; text-transform: uppercase; opacity: .8; margin-bottom: 6px; }
+    .msg-j .lbl { color: var(--accent); }
+    .msg-u .lbl { color: var(--muted); text-align: right; }
+
+    /* Transfer cards generated by the existing file transport */
     .msg-file {
-      align-self: flex-end;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 14px; border-bottom-right-radius: 4px;
-      padding: 11px 14px; display: flex; align-items: center; gap: 12px;
-      max-width: 82%; animation: pop 0.18s ease;
+      align-self: flex-end; max-width: min(82%, 780px); min-width: 220px;
+      display: flex; align-items: center; gap: 12px; padding: 13px 15px;
+      background: rgba(4,22,31,.9); border: 1px solid var(--border);
+      border-right: 2px solid var(--accent); border-radius: 2px; animation: pop .18s ease;
     }
-    .fc-icon { font-size: 26px; flex-shrink: 0; }
+    .fc-icon { font-size: 25px; flex-shrink: 0; }
     .fc-meta { flex: 1; min-width: 0; }
-    .fc-lbl  { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; color:var(--muted); margin-bottom:4px; }
-    .fc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .fc-size { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .fc-bar-wrap { height: 3px; background: var(--border); border-radius: 2px; margin-top: 7px; overflow: hidden; }
-    .fc-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; transition: width 0.12s linear; }
-    .fc-status { font-size: 10px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; color: var(--muted); }
+    .fc-lbl { color: var(--muted); font: 700 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.7px; text-transform: uppercase; margin-bottom: 5px; }
+    .fc-name { color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fc-size { color: var(--muted); font: 10px "Cascadia Mono", Consolas, monospace; margin-top: 4px; }
+    .fc-bar-wrap { height: 3px; background: rgba(0,212,255,.1); margin-top: 9px; overflow: hidden; }
+    .fc-bar { height: 100%; width: 0%; background: var(--accent); box-shadow: 0 0 8px var(--accent); transition: width .12s linear; }
+    .fc-status { color: var(--muted); font: 700 9px "Cascadia Mono", Consolas, monospace; letter-spacing: 1px; flex-shrink: 0; }
     .fc-status.done { color: var(--green); }
-    .fc-status.err  { color: #f87171; }
-    .fc-dl { display:block; margin-top:6px; font-size:11px; color:var(--accent); text-decoration:none; font-weight:600; }
-    .fc-dl:hover { opacity: 0.8; }
+    .fc-status.err { color: var(--danger); }
+    .fc-dl { display: inline-block; margin-top: 7px; color: var(--accent); font: 700 10px "Cascadia Mono", Consolas, monospace; text-decoration: none; letter-spacing: .5px; }
+    .fc-dl:hover { text-decoration: underline; }
 
-    /* ── FOOTER ── */
-    footer { flex-shrink:0; padding:10px 14px; border-top:1px solid var(--border); background:rgba(7,9,15,0.95); display:flex; gap:8px; align-items:center; }
-    #inp { flex:1; padding:11px 14px; background:var(--surface); border:1.5px solid var(--border); border-radius:12px; color:var(--text); font-size:14px; outline:none; transition:border-color 0.15s; }
-    #inp:focus { border-color: var(--accent); }
-    #inp::placeholder { color: var(--muted); }
-    .btn { padding:11px 15px; border:none; border-radius:12px; font-size:11px; font-weight:700; letter-spacing:1.5px; cursor:pointer; transition:opacity 0.15s,transform 0.1s; }
-    .btn:active { transform: scale(0.96); }
-    .btn:hover  { opacity: 0.82; }
-    .btn-send { background: var(--accent); color: #fff; }
-    .btn-wake { background:var(--surface); border:1px solid var(--border); color:var(--muted); display:none; }
-    .btn-wake.show { display:block; color:var(--green); border-color:rgba(34,197,94,0.35); }
-    .btn-attach {
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s; display: flex;
+    /* Command dock */
+    footer {
+      flex-shrink: 0; min-height: 78px; padding: 13px 20px;
+      display: flex; align-items: center; gap: 9px;
+      border-top: 1px solid var(--border); background: rgba(0,8,13,.97);
+      box-shadow: 0 -12px 36px rgba(0,0,0,.2);
+    }
+    .composer-mark { min-width: 102px; display: flex; flex-direction: column; gap: 4px; }
+    .composer-mark span { color: var(--muted); font: 700 7px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.5px; }
+    .composer-mark b { color: var(--accent); font: 700 9px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.7px; }
+    #inp {
+      flex: 1; min-width: 0; height: 46px; padding: 0 15px;
+      background: rgba(2,20,29,.95); border: 1px solid rgba(0,212,255,.2);
+      border-radius: 2px; color: var(--text); font: 13px "Segoe UI", sans-serif;
+      outline: none; transition: border-color .15s, box-shadow .15s;
+    }
+    #inp:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0,212,255,.09), 0 0 18px rgba(0,212,255,.08); }
+    #inp::placeholder { color: #487482; }
+    .btn {
+      min-height: 44px; padding: 0 16px; border: 1px solid var(--border-strong);
+      border-radius: 2px; font: 800 9px "Cascadia Mono", Consolas, monospace;
+      letter-spacing: 1.4px; cursor: pointer; white-space: nowrap;
+      transition: background .15s, border-color .15s, transform .1s, color .15s;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn:hover { border-color: var(--accent); }
+    .btn-send { color: #001015; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 15px rgba(0,212,255,.14); }
+    .btn-send:hover { background: #5ce5ff; }
+    .btn-wake { display: none; color: var(--muted); background: rgba(0,212,255,.04); }
+    .btn-wake.show { display: block; color: var(--green); border-color: rgba(0,255,136,.4); background: rgba(0,255,136,.06); }
+    .btn-attach, #mic-btn {
+      min-width: 44px; min-height: 44px; padding: 0 12px; display: flex;
       align-items: center; justify-content: center; flex-shrink: 0;
+      color: var(--muted); background: rgba(0,212,255,.035);
+      border: 1px solid var(--border); border-radius: 2px;
+      font-size: 16px; line-height: 1; cursor: pointer;
+      transition: border-color .15s, color .15s, background .15s, transform .1s;
     }
-    .btn-attach:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
-    .btn-attach:active { transform: scale(0.96); }
-
-    /* ── MIC BUTTON ── */
-    #mic-btn {
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s, background 0.2s, border-color 0.2s;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-    }
-    #mic-btn:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
-    #mic-btn:active { transform: scale(0.96); }
+    .btn-attach:hover, #mic-btn:hover { border-color: var(--accent); color: var(--accent); background: rgba(0,212,255,.09); }
+    .btn-attach:active, #mic-btn:active { transform: translateY(1px); }
     #mic-btn.recording {
-      background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #ef4444;
-      animation: mic-pulse 1s ease-in-out infinite;
+      color: #fff; background: rgba(255,85,114,.16);
+      border-color: rgba(255,85,114,.55); animation: mic-pulse 1s ease-in-out infinite;
     }
-    #mic-btn.unsupported { opacity: 0.3; cursor: not-allowed; }
-    @keyframes mic-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.65;transform:scale(0.97)} }
+    #mic-btn.unsupported { opacity: .3; cursor: not-allowed; }
+    .btn-interrupt {
+      min-width: 44px; min-height: 44px; padding: 0 11px;
+      color: var(--danger); background: rgba(255,85,114,.07);
+      border: 1px solid rgba(255,85,114,.32); border-radius: 2px;
+      font: 800 9px "Cascadia Mono",Consolas,monospace; letter-spacing: .7px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .btn-interrupt:hover { background: rgba(255,85,114,.15); border-color: var(--danger); }
+    .btn-interrupt:disabled { opacity: .45; cursor: wait; }
+    .voice-monitor {
+      min-height: 38px; flex: 0 0 auto; display: flex; align-items: center;
+      gap: 12px; padding: 7px 18px; border-bottom: 1px solid rgba(0,212,255,.1);
+      background: rgba(0,18,27,.58); color: var(--muted);
+      font: 700 8px "Cascadia Mono",Consolas,monospace; letter-spacing: 1.5px;
+    }
+    .voice-monitor-label { color: var(--accent-dim); white-space: nowrap; }
+    .voice-state { color: var(--muted); }
+    .voice-monitor.is-live .voice-state { color: var(--green); }
+    .voice-bars { height: 17px; display: flex; align-items: center; gap: 3px; }
+    .voice-bars i {
+      display: block; width: 3px; height: 4px; border-radius: 2px;
+      background: var(--accent-dim); opacity: .55;
+    }
+    .voice-monitor.is-live .voice-bars i {
+      background: var(--accent); opacity: 1; box-shadow: 0 0 7px rgba(0,212,255,.6);
+      animation: voice-wave .72s ease-in-out infinite alternate;
+    }
+    .voice-bars i:nth-child(2n) { animation-delay: -.22s; }
+    .voice-bars i:nth-child(3n) { animation-delay: -.46s; }
+    @keyframes voice-wave { from { height: 4px; } to { height: 16px; } }
+    @keyframes mic-pulse { 0%,100%{opacity:1} 50%{opacity:.62} }
 
-    /* ── TOAST ── */
+    /* Toast and dynamically inserted voice guidance */
     #toast {
-      position:fixed; top:66px; left:50%; transform:translateX(-50%) translateY(-8px);
-      background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.4);
-      color:var(--green); font-size:12px; font-weight:700; letter-spacing:1px;
-      padding:7px 18px; border-radius:99px;
-      opacity:0; transition:opacity 0.22s,transform 0.22s;
-      pointer-events:none; white-space:nowrap;
+      position: fixed; top: 82px; left: 50%; z-index: 8;
+      transform: translateX(-50%) translateY(-8px);
+      padding: 9px 17px; color: var(--green);
+      background: rgba(0,25,19,.95); border: 1px solid rgba(0,255,136,.38);
+      font: 700 10px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.1px;
+      opacity: 0; pointer-events: none; white-space: nowrap;
+      transition: opacity .22s, transform .22s;
     }
-    #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #voice-setup {
+      background: rgba(0,212,255,.06) !important;
+      border-color: rgba(0,212,255,.25) !important;
+      color: var(--text) !important;
+    }
+    #voice-setup > div { color: var(--accent) !important; }
+    #voice-setup ol { color: var(--muted) !important; }
+    #voice-setup li strong { color: var(--text) !important; }
+    #flags-url { background: rgba(0,212,255,.08) !important; }
+
+    button:focus-visible, label:focus-visible, a:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 3px;
+    }
+    input:focus-visible { outline: none; }
+
+    @media (max-width: 820px) {
+      header { min-height: 62px; padding: 9px 13px; gap: 8px; }
+      .brand-lockup { min-width: 145px; }
+      .brand-mark { width: 34px; height: 34px; }
+      .brand-sub { font-size: 7px; letter-spacing: 1px; }
+      .console-shell { grid-template-columns: 145px minmax(0,1fr); gap: 9px; padding: 10px; }
+      .hud-rail { padding: 18px 9px; }
+      .reactor { width: 112px; height: 112px; }
+      .panel-head { min-height: 48px; padding: 9px 12px; }
+      footer { padding: 10px 12px; gap: 7px; }
+      .composer-mark { min-width: 72px; }
+      .composer-mark b { letter-spacing: 1px; }
+      .url { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+    }
+    @media (max-width: 620px) {
+      header { min-height: 58px; }
+      .brand-lockup { min-width: 0; margin-right: auto; }
+      .brand-sub { display: none; }
+      .logo { font-size: 14px; letter-spacing: 3px; }
+      .pill { padding: 6px 8px; font-size: 8px; letter-spacing: .8px; }
+      .enc-badge { font-size: 8px; padding: 5px 6px; }
+      .url { display: none; }
+      .console-shell { display: block; padding: 8px 8px 7px; }
+      .hud-rail { display: none; }
+      .conversation-panel { height: 100%; }
+      .panel-head { min-height: 42px; padding: 8px 11px; }
+      .panel-index { font-size: 8px; }
+      main#feed { padding: 14px 10px; gap: 10px; }
+      .msg, .msg-file { max-width: 94%; }
+      .msg { padding: 10px 12px; font-size: 13px; }
+      .msg-file { min-width: 0; padding: 10px; }
+      footer { min-height: 68px; padding: 8px; gap: 6px; }
+      .composer-mark { display: none; }
+      #inp { height: 44px; padding: 0 10px; font-size: 12px; }
+      .btn { min-height: 44px; padding: 0 10px; font-size: 8px; letter-spacing: .7px; }
+      .btn-attach, #mic-btn { min-width: 42px; min-height: 44px; padding: 0 9px; }
+      .btn-interrupt { min-width: 42px; padding: 0 9px; font-size: 13px; }
+      .btn-interrupt span { display: none; }
+      .voice-monitor { padding: 6px 11px; gap: 9px; }
+      .voice-monitor-label { font-size: 7px; }
+      .voice-state { font-size: 7px; letter-spacing: .8px; }
+    }
+    @media (max-width: 390px) {
+      header { gap: 6px; padding-inline: 9px; }
+      .pill { gap: 5px; padding: 5px 6px; font-size: 7px; }
+      .enc-badge { font-size: 7px; letter-spacing: .5px; }
+      .btn { padding-inline: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important; animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important; transition-duration: .01ms !important;
+      }
+    }
+  
+    /* Video-style dashboard navigation and page surfaces */
+    .dash-nav {
+      flex-shrink: 0; display: flex; align-items: center; gap: 7px;
+      padding: 9px 20px 8px; overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0, 11, 17, .88);
+      scrollbar-width: thin; scrollbar-color: rgba(0,212,255,.24) transparent;
+    }
+    .dash-tab {
+      min-height: 34px; padding: 0 14px; flex-shrink: 0;
+      color: var(--muted); background: rgba(0,212,255,.025);
+      border: 1px solid transparent; border-radius: 2px;
+      font: 800 8px "Cascadia Mono", Consolas, monospace;
+      letter-spacing: 1.35px; cursor: pointer;
+    }
+    .dash-tab:hover { color: var(--text); border-color: var(--border); }
+    .dash-tab.active {
+      color: var(--accent); border-color: var(--border-strong);
+      background: rgba(0,212,255,.09); box-shadow: inset 0 -2px 0 var(--accent);
+    }
+    .dash-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .dash-page {
+      display: none; flex: 1; min-height: 0; overflow: auto;
+      padding: 20px clamp(12px, 2.4vw, 26px) 24px;
+      scrollbar-width: thin; scrollbar-color: rgba(0,212,255,.24) transparent;
+    }
+    .dash-page.active { display: block; }
+    .dash-page.command-page.active { display: flex; padding: 0; overflow: hidden; }
+    .command-page .console-shell { width: 100%; min-height: 0; flex: 1; }
+    .dash-page-head {
+      display: flex; align-items: end; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px; margin-bottom: 18px;
+    }
+    .dash-kicker { color: var(--accent-dim); font: 800 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 2px; }
+    .dash-title { margin-top: 5px; color: var(--text); font: 700 clamp(18px,2.3vw,25px) "Bahnschrift","Segoe UI",sans-serif; letter-spacing: 1px; }
+    .dash-subtitle { margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.6; max-width: 760px; }
+    .dash-meta { color: var(--muted); font: 9px "Cascadia Mono", Consolas, monospace; }
+    .dash-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-bottom: 16px; }
+    .dash-card {
+      min-width: 0; padding: 15px 16px; position: relative; overflow: hidden;
+      background: linear-gradient(145deg, rgba(5,29,40,.88), rgba(1,12,19,.92));
+      border: 1px solid var(--border); border-radius: 3px;
+      box-shadow: inset 0 0 24px rgba(0,212,255,.018);
+    }
+    .dash-card::before { content:""; position:absolute; top:0; left:0; width:28px; height:1px; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+    .dash-metric-label { color: var(--muted); font: 800 8px "Cascadia Mono", Consolas, monospace; letter-spacing: 1.35px; text-transform: uppercase; }
+    .dash-metric-value { margin-top: 9px; color: var(--text); font: 700 28px "Bahnschrift","Segoe UI",sans-serif; letter-spacing: .5px; }
+    .dash-metric-note { margin-top: 4px; color: var(--muted); font-size: 10px; }
+    .dash-panel { min-width:0; padding:16px; background:rgba(1,13,20,.86); border:1px solid var(--border); border-radius:3px; }
+    .dash-panel-title { color:var(--accent); font:800 9px "Cascadia Mono",Consolas,monospace; letter-spacing:1.6px; text-transform:uppercase; margin-bottom:13px; }
+    .dash-two-col { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(240px,.7fr); gap:14px; }
+    .dash-list { display:flex; flex-direction:column; gap:8px; }
+    .dash-row { min-width:0; display:flex; align-items:center; gap:10px; padding:10px 11px; background:rgba(0,212,255,.025); border:1px solid rgba(0,212,255,.09); }
+    .dash-row-copy { min-width:0; flex:1; }
+    .dash-row-title { color:var(--text); font-size:11px; font-weight:700; overflow-wrap:anywhere; }
+    .dash-row-detail { color:var(--muted); font-size:10px; line-height:1.55; margin-top:4px; overflow-wrap:anywhere; }
+    .dash-empty { color:var(--muted); padding:18px 10px; text-align:center; font-size:11px; line-height:1.7; }
+    .dash-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .dash-status { flex-shrink:0; padding:5px 7px; color:var(--muted); background:rgba(90,141,155,.08); border:1px solid rgba(90,141,155,.2); font:800 8px "Cascadia Mono",Consolas,monospace; letter-spacing:.7px; text-transform:uppercase; }
+    .dash-status.connected,.dash-status.completed { color:var(--green); border-color:rgba(0,255,136,.25); background:rgba(0,255,136,.06); }
+    .dash-status.needs-review,.dash-status.failed { color:var(--danger); border-color:rgba(255,85,114,.3); background:rgba(255,85,114,.06); }
+    .dash-status.running,.dash-status.awaiting-confirmation { color:var(--accent); border-color:var(--border-strong); background:var(--adim); }
+    .dash-button {
+      min-height:31px; padding:0 10px; color:var(--accent); background:rgba(0,212,255,.06);
+      border:1px solid var(--border-strong); border-radius:2px; cursor:pointer;
+      font:800 8px "Cascadia Mono",Consolas,monospace; letter-spacing:1px;
+    }
+    .dash-button:hover:not(:disabled) { background:rgba(0,212,255,.14); border-color:var(--accent); }
+    .dash-button:disabled { opacity:.35; cursor:not-allowed; }
+    .dash-button.danger { color:var(--danger); border-color:rgba(255,85,114,.3); background:rgba(255,85,114,.04); }
+    .dash-template { display:flex; flex-direction:column; align-items:flex-start; gap:9px; text-align:left; min-height:130px; }
+    .dash-template strong { color:var(--text); font-size:12px; }
+    .dash-template span { color:var(--muted); font-size:10px; line-height:1.55; }
+    .dash-task-form { display:flex; gap:9px; margin:14px 0 17px; }
+    .dash-input {
+      min-width:0; flex:1; min-height:42px; padding:10px 12px;
+      color:var(--text); background:rgba(2,20,29,.95); border:1px solid var(--border-strong);
+      border-radius:2px; font:12px "Segoe UI",sans-serif; outline:none;
+    }
+    .dash-input:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(0,212,255,.08); }
+    .dash-workflow-card { padding:13px 14px; background:rgba(1,13,20,.9); border:1px solid var(--border); border-radius:3px; }
+    .dash-workflow-top { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+    .dash-progress { width:100%; height:4px; margin-top:11px; overflow:hidden; background:rgba(0,212,255,.09); }
+    .dash-progress > span { display:block; height:100%; background:var(--accent); box-shadow:0 0 8px var(--accent); }
+    .dash-step { padding:8px 10px; margin-top:7px; border-left:1px solid var(--border-strong); background:rgba(0,212,255,.025); }
+    .dash-report { margin-top:14px; }
+    .dash-report-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:300px; overflow:auto; padding:12px; color:var(--text); background:rgba(0,0,0,.25); border:1px solid rgba(0,212,255,.13); font:11px/1.7 "Cascadia Mono",Consolas,monospace; }
+    .dash-file { display:flex; align-items:center; gap:12px; padding:11px 13px; background:rgba(0,212,255,.025); border:1px solid rgba(0,212,255,.1); }
+    .dash-file a { color:var(--accent); font-size:11px; font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
+    .dash-file a:hover { text-decoration:underline; }
+    .dash-note { margin-top:13px; padding:11px 13px; color:var(--muted); background:rgba(0,212,255,.035); border:1px solid rgba(0,212,255,.1); font-size:10px; line-height:1.65; }
+    [hidden] { display:none !important; }
+
+    @media (max-width: 820px) {
+      .dash-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .dash-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .dash-two-col { grid-template-columns:minmax(0,1fr); }
+      .dash-nav { padding-inline:10px; }
+    }
+    @media (max-width: 620px) {
+      .dash-nav { gap:5px; padding:7px 8px; }
+      .dash-tab { min-height:32px; padding:0 10px; font-size:7px; letter-spacing:.7px; }
+      .dash-page { padding:13px 9px 18px; }
+      .dash-metrics { gap:7px; }
+      .dash-card { padding:11px; }
+      .dash-metric-value { font-size:23px; }
+      .dash-grid { grid-template-columns:minmax(0,1fr); }
+      .dash-task-form { flex-direction:column; }
+      .dash-task-form .dash-button { min-height:40px; }
+      .dash-workflow-top { align-items:flex-start; }
+      .command-page .console-shell { padding:8px 8px 7px; }
+    }
+
   </style>
 </head>
 <body>
   <div id="toast"></div>
   <header>
-    <div class="logo"><em>J</em>ARVIS</div>
+    <div class="brand-lockup">
+      <div class="brand-mark" aria-hidden="true">J</div>
+      <div class="brand-copy">
+        <div class="logo"><em>J</em>ARVIS</div>
+        <div class="brand-sub">PERSONAL INTELLIGENCE / REMOTE LINK</div>
+      </div>
+    </div>
     <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
     <div class="enc-badge" id="enc">AES-GCM</div>
     <div class="spacer"></div>
     <div class="url">__IP__:__PORT__</div>
   </header>
-  <main id="feed"></main>
+  <nav class="dash-nav" role="tablist" aria-label="JARVIS dashboard pages">
+    <button type="button" class="dash-tab active" data-page="overview" role="tab" aria-selected="true">OVERVIEW</button>
+    <button type="button" class="dash-tab" data-page="apps" role="tab" aria-selected="false">APPS / NETWORK</button>
+    <button type="button" class="dash-tab" data-page="workflows" role="tab" aria-selected="false">WORKFLOWS</button>
+    <button type="button" class="dash-tab" data-page="files" role="tab" aria-selected="false">FILES</button>
+    <button type="button" class="dash-tab" data-page="command" role="tab" aria-selected="false">COMMAND</button>
+    <button type="button" class="dash-tab" data-page="settings" role="tab" aria-selected="false">SETTINGS</button>
+  </nav>
+      <div class="voice-monitor" id="voice-status" aria-live="polite">
+        <span class="voice-monitor-label">VOICE CHANNEL</span>
+        <span class="voice-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span class="voice-state" id="voice-state">STANDBY · TAP MIC</span>
+      </div>
+  <div class="dash-pages">
+    <section id="page-overview" class="dash-page active" aria-label="JARVIS overview">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">SYSTEM OVERVIEW / LIVE LINK</div>
+          <h1 class="dash-title">Welcome back.</h1>
+          <p class="dash-subtitle">Your JARVIS desktop session, connected applications, workflows and transferred files in one place.</p>
+        </div>
+        <div class="dash-meta" id="overview-updated">WAITING FOR LOCAL STATUS</div>
+      </div>
+      <div class="dash-metrics" id="overview-metrics">
+        <div class="dash-card"><div class="dash-metric-label">Connected apps</div><div class="dash-metric-value">—</div></div>
+        <div class="dash-card"><div class="dash-metric-label">Active workflows</div><div class="dash-metric-value">—</div></div>
+        <div class="dash-card"><div class="dash-metric-label">Uploaded files</div><div class="dash-metric-value">—</div></div>
+        <div class="dash-card"><div class="dash-metric-label">Recent activity</div><div class="dash-metric-value">—</div></div>
+      </div>
+      <div class="dash-two-col">
+        <section class="dash-panel">
+          <div class="dash-panel-title">Recent activity</div>
+          <div class="dash-list" id="overview-activity"><div class="dash-empty">Loading local JARVIS activity…</div></div>
+        </section>
+        <section class="dash-panel">
+          <div class="dash-panel-title">Your JARVIS link</div>
+          <div class="dash-row">
+            <div class="dash-row-copy">
+              <div class="dash-row-title">Private paired session</div>
+              <div class="dash-row-detail">This browser is paired with your running JARVIS desktop. The Windows HUD remains the approval authority for consequential actions.</div>
+            </div>
+            <span class="dash-status connected">PAIRED</span>
+          </div>
+          <div class="dash-note">Connect or repair an app from the desktop Plugins Hub. This dashboard only displays integrations actually discovered by your local JARVIS installation.</div>
+        </section>
+      </div>
+    </section>
+
+    <section id="page-apps" class="dash-page" aria-label="Connected applications">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">APP NETWORK / LOCAL CONNECTORS</div>
+          <h1 class="dash-title">Connected applications</h1>
+          <p class="dash-subtitle">Live status from the JARVIS plugin registry. A saved setting alone is not shown as connected; a successful connection check is required.</p>
+        </div>
+        <button type="button" class="dash-button" id="apps-refresh">REFRESH</button>
+      </div>
+      <div class="dash-grid" id="apps-grid"><div class="dash-empty">Loading local integrations…</div></div>
+      <div class="dash-note">To add an account, reconnect a service or change plugin settings, open the Plugins Hub on your JARVIS desktop. Secrets and connection settings are not exposed in this browser view.</div>
+    </section>
+
+    <section id="page-workflows" class="dash-page" aria-label="Connected app workflows">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">AUTOMATION / GEMINI WORKFLOWS</div>
+          <h1 class="dash-title">What should JARVIS work on?</h1>
+          <p class="dash-subtitle">Start a multi-step task across your connected applications. Protected changes still wait for your explicit approval on the Windows JARVIS HUD.</p>
+        </div>
+        <button type="button" class="dash-button" id="workflows-refresh">REFRESH</button>
+      </div>
+      <div class="dash-panel">
+        <div class="dash-panel-title">Guided templates</div>
+        <div class="dash-grid" id="workflow-templates">
+          <button type="button" class="dash-panel dash-template" disabled><strong>Inbox Brief</strong><span>Summarize recent email and identify follow-ups. Requires a verified Google Workspace connection.</span><span>CHECKING CONNECTION…</span></button>
+          <button type="button" class="dash-panel dash-template" disabled><strong>Schedule Prep</strong><span>Review upcoming calendar events and prepare a daily schedule. Requires Google Workspace.</span><span>CHECKING CONNECTION…</span></button>
+          <button type="button" class="dash-panel dash-template" disabled><strong>Project Pulse</strong><span>Review repository activity and open work. Requires GitHub or Repository Hub.</span><span>CHECKING CONNECTION…</span></button>
+        </div>
+        <form class="dash-task-form" id="workflow-form">
+          <input class="dash-input" id="workflow-task" maxlength="4000" autocomplete="off" placeholder="Describe a task for JARVIS across your connected apps…">
+          <button type="submit" class="dash-button">START WORKFLOW</button>
+        </form>
+        <div class="dash-meta" id="workflow-feedback" role="status">Only enabled and verified integrations can be used.</div>
+      </div>
+      <section class="dash-panel" style="margin-top:14px">
+        <div class="dash-panel-title">Workflow history</div>
+        <div class="dash-list" id="workflow-list"><div class="dash-empty">No saved workflows are available yet.</div></div>
+      </section>
+      <section class="dash-panel dash-report" id="workflow-report-panel" hidden>
+        <div class="dash-panel-title" id="workflow-report-title">Workflow report</div>
+        <pre class="dash-report-text" id="workflow-report-text"></pre>
+      </section>
+      <div class="dash-note">The browser can start, pause, resume or cancel a workflow. It cannot approve external writes. Review any Windows HUD confirmation on the desktop before JARVIS performs that action. Jobs marked NEEDS REVIEW after an interruption are not automatically retried.</div>
+    </section>
+
+    <section id="page-files" class="dash-page" aria-label="JARVIS files">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">LOCAL STORAGE / TRANSFERRED FILES</div>
+          <h1 class="dash-title">Your files</h1>
+          <p class="dash-subtitle">Files transferred to the JARVIS desktop through this paired session.</p>
+        </div>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="dash-button" id="files-upload">UPLOAD FILES</button>
+          <button type="button" class="dash-button" id="files-refresh">REFRESH</button>
+        </div>
+      </div>
+      <section class="dash-panel">
+        <div class="dash-panel-title">JARVIS uploads</div>
+        <div class="dash-list" id="files-list"><div class="dash-empty">Loading transferred files…</div></div>
+      </section>
+      <div class="dash-note">The dashboard only lists the dedicated JARVIS uploads folder. It does not expose arbitrary folders or provide remote file deletion.</div>
+    </section>
+
+    <section id="page-settings" class="dash-page" aria-label="JARVIS session settings">
+      <div class="dash-page-head">
+        <div>
+          <div class="dash-kicker">PREFERENCES / SESSION SECURITY</div>
+          <h1 class="dash-title">Settings & security</h1>
+          <p class="dash-subtitle">Manage this paired browser session and the devices trusted by your local JARVIS desktop.</p>
+        </div>
+        <span class="dash-status connected">LOCAL SESSION</span>
+      </div>
+      <div class="dash-two-col">
+        <section class="dash-panel">
+          <div class="dash-panel-title">Current connection</div>
+          <div class="dash-row">
+            <div class="dash-row-copy">
+              <div class="dash-row-title">This browser</div>
+              <div class="dash-row-detail">Paired to the running JARVIS desktop using a private session token. Voice and command traffic use the authenticated local dashboard connection.</div>
+            </div>
+            <span class="dash-status connected">PAIRED</span>
+          </div>
+          <div class="dash-note">Your desktop remains the authority for app credentials and approval of consequential actions. This page never displays connector secrets.</div>
+        </section>
+        <section class="dash-panel">
+          <div class="dash-panel-title">Trusted devices</div>
+          <div class="dash-row">
+            <div class="dash-row-copy">
+              <div class="dash-row-title">Revoke other paired devices</div>
+              <div class="dash-row-detail">Remove saved device pairings and end their active dashboard sessions. This browser stays connected.</div>
+            </div>
+          </div>
+          <button type="button" class="dash-button danger" id="devices-revoke">REVOKE OTHER DEVICES</button>
+          <div class="dash-meta" id="settings-feedback" role="status" aria-live="polite">No security changes requested.</div>
+        </section>
+      </div>
+      <div class="dash-note">To connect, disconnect or repair individual applications, use the Plugins Hub on the JARVIS desktop. App-specific preferences remain managed by their native connectors.</div>
+    </section>
+
+    <section id="page-command" class="dash-page command-page" aria-label="JARVIS command stream">
+  <div class="console-shell">
+    <aside class="hud-rail" aria-hidden="true">
+      <div class="rail-overline">CORE SYSTEM / 01</div>
+      <div class="reactor">
+        <div class="reactor-ring reactor-ring-a"></div>
+        <div class="reactor-ring reactor-ring-b"></div>
+        <div class="reactor-ring reactor-ring-c"></div>
+        <div class="reactor-core">J</div>
+      </div>
+      <div class="rail-caption">J.A.R.V.I.S.</div>
+      <div class="rail-sub">REMOTE INTERFACE</div>
+      <div class="rail-divider"></div>
+      <div class="rail-data"><span>CHANNEL</span><b>COMMAND / 01</b></div>
+      <div class="rail-data"><span>CRYPTO</span><b>AES-GCM</b></div>
+      <div class="rail-note">CONTROL SURFACE<br>PHONE COMPANION</div>
+    </aside>
+    <section class="conversation-panel" aria-label="JARVIS conversation">
+      <div class="panel-head">
+        <div>
+          <span class="panel-overline">INTERACTION CHANNEL</span>
+          <span class="panel-title">COMMAND STREAM</span>
+        </div>
+        <span class="panel-index">SESSION / 01</span>
+      </div>
+      <main id="feed"></main>
+    </section>
+  </div>
+
+    </section>
+  </div>
   <footer>
+    <div class="composer-mark" aria-hidden="true"><span>INPUT TERMINAL</span><b>COMMAND</b></div>
     <input id="inp" placeholder="Send a command to JARVIS…" autocomplete="off">
-    <label class="btn-attach" for="file-inp" title="Send file">📎</label>
+    <label class="btn-attach" for="file-inp" title="Send file" tabindex="0">📎</label>
     <input type="file" id="file-inp" multiple accept="*/*" style="display:none">
-    <button id="mic-btn" onclick="doMic()" title="Voice command">🎤</button>
+    <button id="mic-btn" onclick="doMic()" title="Voice command" aria-label="Start voice input" aria-pressed="false">🎤</button>
+    <button class="btn-interrupt" id="interrupt-btn" type="button" onclick="doInterrupt()" title="Interrupt JARVIS speech" aria-label="Interrupt JARVIS speech">⏹ <span>INTERRUPT</span></button>
     <button class="btn btn-wake" id="wake" onclick="doWake()">WAKE</button>
     <button class="btn btn-send" onclick="doSend()">SEND</button>
   </footer>
@@ -251,12 +811,15 @@
     ws.onclose   = () => sys('Connection lost — refresh to reconnect.');
     ws.onerror   = () => sys('Connection error.');
     ws.onmessage = (e) => {
-      const m = JSON.parse(e.data);
+      let m;
+      try { m = JSON.parse(e.data); }
+      catch (_) { sys('Ignored an unreadable dashboard event.'); return; }
+      if (!m || typeof m !== 'object') return;
       if (m.type === 'log')           append(m.speaker, m.text);
       if (m.type === 'status')        setStatus(m.state);
       if (m.type === 'wake')          sys('Wake word detected — connecting…');
       if (m.type === 'sys')           sys(m.text);
-      if (m.type === 'file_received') _onFileReceived(m);
+      if (m.type === 'file_received') { _onFileReceived(m); _refreshDashboard(); }
     };
 
     function setStatus(s) {
@@ -414,19 +977,52 @@
       const txt = inp.value.trim();
       if (!txt) return;
       inp.value = '';
+      _showDashboardPage('command');
       append('user', txt);
-      const enc  = await _encrypt(txt);
-      const body = enc ? { enc } : { text: txt };
-      _authFetch('/api/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
+      try {
+        const enc = await _encrypt(txt);
+        const body = enc ? { enc } : { text: txt };
+        const response = await _authFetch('/api/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        let payload = {};
+        try { payload = await response.json(); } catch (_) {}
+        if (!response.ok) {
+          throw new Error(payload.error || ('Command request failed (' + response.status + ').'));
+        }
+        sys('Command delivered to the local JARVIS session.');
+      } catch (error) {
+        const message = error && error.message
+          ? error.message : 'Could not send the command to JARVIS.';
+        sys('Command not delivered: ' + message);
+        toast('COMMAND NOT SENT');
+      }
     }
 
     function doWake() {
       sys('Sending wake signal…');
       _authFetch('/api/wake', { method: 'POST' });
+    }
+
+    async function doInterrupt() {
+      const button = document.getElementById('interrupt-btn');
+      button.disabled = true;
+      try {
+        const response = await _authFetch('/api/interrupt', { method: 'POST' });
+        let payload = {};
+        try { payload = await response.json(); } catch (_) {}
+        if (!response.ok) throw new Error(payload.error || 'Interrupt request failed.');
+        sys('Interrupt signal sent to JARVIS.');
+        toast('INTERRUPT SENT');
+      } catch (error) {
+        const message = error && error.message ? error.message : 'Interrupt request failed.';
+        sys(message);
+        toast(message);
+      } finally {
+        button.disabled = false;
+      }
     }
 
     document.getElementById('inp').addEventListener('keydown', e => {
@@ -448,11 +1044,33 @@
     let _audioCtx = null;
     let _micStm   = null;
     let _audioNd  = null;
+    let _audioMute = null;
+
+    // Keep capture nodes in the active audio graph without monitoring the
+    // microphone through the phone speaker. Some browsers suspend processing
+    // when an AudioWorklet/ScriptProcessor has no path to the destination.
+    function _connectSilentAudioNode(node, ctx) {
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      node.connect(mute);
+      mute.connect(ctx.destination);
+      _audioMute = mute;
+    }
+
+    function _setVoiceStatus(label, active) {
+      const status = document.getElementById('voice-status');
+      const text = document.getElementById('voice-state');
+      if (status) status.classList.toggle('is-live', Boolean(active));
+      if (text) text.textContent = label;
+      micBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
 
     function _micIdle() {
       micBtn.innerHTML = '🎤';
       micBtn.title     = 'Voice — tap to speak';
+      micBtn.setAttribute('aria-label', 'Start voice input');
       micBtn.classList.remove('recording');
+      _setVoiceStatus('STANDBY · TAP MIC', false);
     }
 
     // Float32 PCM → resample to 16 kHz + convert to Int16
@@ -503,18 +1121,22 @@
       if (_voiceWs) { _stopVoice(); return; }
 
       if (!navigator.mediaDevices?.getUserMedia) {
+        _setVoiceStatus('MICROPHONE API UNAVAILABLE', false);
         _showVoiceSetup();
         return;
       }
+      _setVoiceStatus('REQUESTING MICROPHONE', false);
       let stream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
         });
       } catch (e) {
-        sys(e.name === 'NotAllowedError'
+        const message = e.name === 'NotAllowedError'
           ? 'Microphone denied — tap the address bar lock and allow microphone.'
-          : 'Mic error: ' + e.message);
+          : 'Mic error: ' + e.message;
+        sys(message);
+        _setVoiceStatus('MICROPHONE UNAVAILABLE', false);
         return;
       }
 
@@ -555,6 +1177,7 @@
             }
           };
           src.connect(nd);
+          _connectSilentAudioNode(nd, ctx);
           _audioNd = nd;
         } catch (_) {
           // ScriptProcessor fallback (deprecated, still works everywhere)
@@ -562,13 +1185,16 @@
           sp.onaudioprocess = e => {
             if (ws.readyState === 1) ws.send(_f32toPcm16(e.inputBuffer.getChannelData(0), rate));
           };
-          src.connect(sp); sp.connect(ctx.destination);
+          src.connect(sp);
+          _connectSilentAudioNode(sp, ctx);
           _audioNd = sp;
         }
 
         micBtn.innerHTML = '⏹';
-        micBtn.title     = 'Tap to stop';
+        micBtn.title     = 'Tap to stop voice input';
+        micBtn.setAttribute('aria-label', 'Stop voice input');
         micBtn.classList.add('recording');
+        _setVoiceStatus('MICROPHONE LIVE · SPEAK NOW', true);
         sys('Voice live — speak now');
         toast('🎤 Live');
       };
@@ -583,6 +1209,7 @@
 
     function _stopVoice() {
       if (_audioNd)  { try { _audioNd.disconnect(); }  catch (_) {}; _audioNd  = null; }
+      if (_audioMute) { try { _audioMute.disconnect(); } catch (_) {}; _audioMute = null; }
       if (_audioCtx) { try { _audioCtx.close(); }      catch (_) {}; _audioCtx = null; }
       if (_micStm)   { _micStm.getTracks().forEach(t => t.stop()); _micStm = null; }
       if (_voiceWs)  {
@@ -591,6 +1218,394 @@
       }
       _micIdle();
     }
+  
+    // ── Dashboard pages: authenticated, local-only views ─────────────────────
+    function _dashText(tag, className, value) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      node.textContent = value === undefined || value === null ? '' : String(value);
+      return node;
+    }
+
+    function _dashAppendText(parent, value) {
+      parent.appendChild(document.createTextNode(
+        value === undefined || value === null ? '' : String(value)
+      ));
+    }
+
+    function _dashClear(node) {
+      while (node && node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function _showDashboardPage(name) {
+      const safeName = ['overview', 'apps', 'workflows', 'files', 'command', 'settings'].includes(name)
+        ? name : 'overview';
+      document.querySelectorAll('.dash-page').forEach(page => {
+        page.classList.toggle('active', page.id === 'page-' + safeName);
+      });
+      document.querySelectorAll('.dash-tab').forEach(tab => {
+        const active = tab.dataset.page === safeName;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      if (safeName === 'command') {
+        const commandInput = document.getElementById('inp');
+        if (commandInput) commandInput.focus({ preventScroll: true });
+      }
+    }
+
+    document.querySelectorAll('.dash-tab').forEach(tab => {
+      tab.addEventListener('click', () => _showDashboardPage(tab.dataset.page));
+    });
+
+    let _dashboardRefreshBusy = false;
+    let _dashboardPayload = {
+      overview: null, integrations: [], workflows: [], files: []
+    };
+
+    async function _dashboardFetch(path, options) {
+      const response = await _authFetch(path, options || {});
+      let payload = {};
+      try { payload = await response.json(); } catch (_) {}
+      if (!response.ok) {
+        throw new Error(payload.error || ('Dashboard request failed (' + response.status + ').'));
+      }
+      return payload;
+    }
+
+    function _metricCard(label, value, note) {
+      const card = _dashText('div', 'dash-card', '');
+      card.appendChild(_dashText('div', 'dash-metric-label', label));
+      card.appendChild(_dashText('div', 'dash-metric-value', value));
+      card.appendChild(_dashText('div', 'dash-metric-note', note || 'LOCAL JARVIS STATUS'));
+      return card;
+    }
+
+    function _renderOverview() {
+      const data = _dashboardPayload.overview || {};
+      const metrics = document.getElementById('overview-metrics');
+      const activity = document.getElementById('overview-activity');
+      _dashClear(metrics);
+      metrics.appendChild(_metricCard(
+        'CONNECTED APPS',
+        Number(data.integrations_connected || 0),
+        (Number(data.integrations_enabled || 0)) + ' enabled / ' + (Number(data.integrations_total || 0)) + ' discovered'
+      ));
+      metrics.appendChild(_metricCard('ACTIVE WORKFLOWS', Number(data.workflows_active || 0), 'PERSISTED LOCAL JOBS'));
+      metrics.appendChild(_metricCard('UPLOADED FILES', Number(data.files_total || 0), 'JARVIS UPLOADS FOLDER'));
+      metrics.appendChild(_metricCard('RECENT EVENTS', Number(data.activity_total || 0), 'BOUNDED SESSION ACTIVITY'));
+      const updated = document.getElementById('overview-updated');
+      if (updated) updated.textContent = 'UPDATED ' + new Date().toLocaleTimeString();
+      _dashClear(activity);
+      const rows = Array.isArray(data.recent_activity) ? data.recent_activity : [];
+      if (!rows.length) {
+        activity.appendChild(_dashText('div', 'dash-empty', 'No recent activity has been reported by the local JARVIS session.'));
+        return;
+      }
+      rows.forEach(item => {
+        const row = _dashText('div', 'dash-row', '');
+        const copy = _dashText('div', 'dash-row-copy', '');
+        copy.appendChild(_dashText('div', 'dash-row-title', item.text || 'JARVIS event'));
+        copy.appendChild(_dashText('div', 'dash-row-detail', String(item.speaker || 'system').toUpperCase() + ' · ' + String(item.type || 'EVENT').toUpperCase()));
+        row.appendChild(copy);
+        activity.appendChild(row);
+      });
+    }
+
+    function _renderApps() {
+      const grid = document.getElementById('apps-grid');
+      _dashClear(grid);
+      const apps = Array.isArray(_dashboardPayload.integrations) ? _dashboardPayload.integrations : [];
+      if (!apps.length) {
+        grid.appendChild(_dashText('div', 'dash-empty', 'No plugin integrations were reported by the local JARVIS registry.'));
+        return;
+      }
+      apps.forEach(app => {
+        const card = _dashText('article', 'dash-card', '');
+        const status = String(app.connection_status || 'NOT VERIFIED');
+        const badgeClass = status === 'CONNECTED' ? 'dash-status connected' : 'dash-status';
+        const top = _dashText('div', 'dash-workflow-top', '');
+        top.appendChild(_dashText('div', 'dash-row-title', app.name || 'Unnamed app'));
+        top.appendChild(_dashText('span', badgeClass, status));
+        card.appendChild(top);
+        card.appendChild(_dashText('div', 'dash-row-detail', app.description || 'No description supplied by this plugin.'));
+        card.appendChild(_dashText('div', 'dash-row-detail',
+          app.connection_detail || (app.enabled ? 'Connection has not been verified.' : 'Plugin is disabled.')));
+        if (!app.enabled || !app.valid || status !== 'CONNECTED') {
+          card.appendChild(_dashText('div', 'dash-row-detail', 'Open the desktop Plugins Hub to configure or verify this integration.'));
+        } else {
+          card.appendChild(_dashText('div', 'dash-row-detail', 'Ready for workflows in this local JARVIS session.'));
+        }
+        grid.appendChild(card);
+      });
+    }
+
+    const _workflowTemplates = [
+      {
+        title: 'Inbox Brief',
+        description: 'Summarize recent email and identify follow-ups.',
+        task: 'Review my recent inbox messages and prepare a concise briefing with important items and follow-ups. Do not send anything.',
+        allOf: ['google_workspace']
+      },
+      {
+        title: 'Schedule Prep',
+        description: 'Review upcoming calendar events and prepare a schedule.',
+        task: 'Review my upcoming calendar events and prepare a concise schedule briefing. Do not create or modify events.',
+        allOf: ['google_workspace']
+      },
+      {
+        title: 'Project Pulse',
+        description: 'Review repository activity and open work.',
+        task: 'Review my connected repository activity and summarize open issues and recent changes.',
+        anyOf: ['github', 'repository_hub']
+      }
+    ];
+
+    function _integrationConnected(name) {
+      return _dashboardPayload.integrations.some(item =>
+        item.name === name && item.valid === true && item.enabled === true
+        && item.connection_status === 'CONNECTED'
+      );
+    }
+
+    function _templateReady(template) {
+      const allReady = (template.allOf || []).every(_integrationConnected);
+      const anyReady = !(template.anyOf && template.anyOf.length)
+        || template.anyOf.some(_integrationConnected);
+      return allReady && anyReady;
+    }
+
+    function _renderTemplates() {
+      const grid = document.getElementById('workflow-templates');
+      _dashClear(grid);
+      _workflowTemplates.forEach(template => {
+        const ready = _templateReady(template);
+        const card = _dashText('button', 'dash-panel dash-template', '');
+        card.type = 'button';
+        card.disabled = !ready;
+        card.appendChild(_dashText('strong', '', template.title));
+        card.appendChild(_dashText('span', '', template.description));
+        card.appendChild(_dashText('span', '', ready
+          ? 'VERIFIED INTEGRATION AVAILABLE'
+          : 'CONNECT AND VERIFY THIS APP IN THE DESKTOP PLUGINS HUB'));
+        card.addEventListener('click', () => {
+          const input = document.getElementById('workflow-task');
+          input.value = template.task;
+          input.focus();
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    function _workflowActionButton(label, jobId, action, danger) {
+      const button = _dashText('button', danger ? 'dash-button danger' : 'dash-button', label);
+      button.type = 'button';
+      button.addEventListener('click', () => _controlDashboardWorkflow(jobId, action));
+      return button;
+    }
+
+    async function _controlDashboardWorkflow(jobId, action) {
+      const feedback = document.getElementById('workflow-feedback');
+      try {
+        await _dashboardFetch('/api/workflows/' + encodeURIComponent(jobId) + '/' + action, { method: 'POST' });
+        feedback.textContent = 'Requested ' + action + ' for ' + jobId + '.';
+        await _refreshDashboard();
+      } catch (error) {
+        feedback.textContent = error.message || 'The workflow control failed.';
+      }
+    }
+
+    function _renderWorkflows() {
+      const list = document.getElementById('workflow-list');
+      _dashClear(list);
+      const jobs = Array.isArray(_dashboardPayload.workflows) ? _dashboardPayload.workflows : [];
+      if (!jobs.length) {
+        list.appendChild(_dashText('div', 'dash-empty', 'No saved workflows yet. Choose a verified template or describe a task above.'));
+        return;
+      }
+      jobs.forEach(job => {
+        const card = _dashText('article', 'dash-workflow-card', '');
+        const top = _dashText('div', 'dash-workflow-top', '');
+        top.appendChild(_dashText('div', 'dash-row-title', job.title || 'Connected-app workflow'));
+        const status = String(job.status || 'unknown');
+        const statusClass = status === 'completed' ? 'dash-status completed'
+          : (status === 'needs_review' || status === 'failed' || status === 'partial')
+            ? 'dash-status needs-review'
+            : status === 'running' || status === 'awaiting_confirmation'
+              ? 'dash-status running' : 'dash-status';
+        top.appendChild(_dashText('span', statusClass, status.replace(/_/g, ' ')));
+        top.appendChild(_dashText('span', 'dash-meta',
+          String(job.current_step || 0) + ' / ' + String(job.step_count || 0) + ' STEPS'));
+        card.appendChild(top);
+        const total = Math.max(0, Number(job.step_count || 0));
+        const current = Math.min(total, Math.max(0, Number(job.current_step || 0)));
+        const progress = _dashText('div', 'dash-progress', '');
+        const fill = _dashText('span', '', '');
+        fill.style.width = (total ? Math.round(current / total * 100) : 0) + '%';
+        progress.appendChild(fill);
+        card.appendChild(progress);
+
+        (Array.isArray(job.steps) ? job.steps : []).forEach(step => {
+          const row = _dashText('div', 'dash-step', '');
+          row.appendChild(_dashText('div', 'dash-row-title',
+            String(step.tool || 'Connector') + ' · ' + String(step.state || 'planned')));
+          if (step.purpose) row.appendChild(_dashText('div', 'dash-row-detail', step.purpose));
+          if (step.result) row.appendChild(_dashText('div', 'dash-row-detail', step.result));
+          if (step.note) row.appendChild(_dashText('div', 'dash-row-detail', step.note));
+          card.appendChild(row);
+        });
+
+        const actions = _dashText('div', 'dash-workflow-top', '');
+        if (job.report) {
+          const view = _dashText('button', 'dash-button', 'VIEW REPORT');
+          view.type = 'button';
+          view.addEventListener('click', () => {
+            document.getElementById('workflow-report-title').textContent = job.title || 'Workflow report';
+            document.getElementById('workflow-report-text').textContent = job.report || '';
+            document.getElementById('workflow-report-panel').hidden = false;
+          });
+          actions.appendChild(view);
+        }
+        if (['queued', 'planning', 'running', 'awaiting_confirmation'].includes(status)) {
+          actions.appendChild(_workflowActionButton('PAUSE', job.job_id, 'pause', false));
+          actions.appendChild(_workflowActionButton('CANCEL', job.job_id, 'cancel', true));
+        } else if (status === 'paused') {
+          actions.appendChild(_workflowActionButton('RESUME', job.job_id, 'resume', false));
+          actions.appendChild(_workflowActionButton('CANCEL', job.job_id, 'cancel', true));
+        } else if (status === 'needs_review') {
+          actions.appendChild(_dashText('span', 'dash-row-detail', 'REVIEW ON THE JARVIS DESKTOP · NO AUTOMATIC RETRY'));
+        }
+        if (actions.childNodes.length) {
+          const spacer = _dashText('div', 'dash-row-detail', '');
+          spacer.style.flex = '1';
+          actions.appendChild(spacer);
+          card.appendChild(actions);
+        }
+        list.appendChild(card);
+      });
+    }
+
+    function _renderFiles() {
+      const list = document.getElementById('files-list');
+      _dashClear(list);
+      const files = Array.isArray(_dashboardPayload.files) ? _dashboardPayload.files : [];
+      if (!files.length) {
+        list.appendChild(_dashText('div', 'dash-empty', 'No files have been transferred to this JARVIS session.'));
+        return;
+      }
+      files.forEach(file => {
+        const row = _dashText('div', 'dash-file', '');
+        const icon = _dashText('span', '', '▤');
+        icon.style.color = 'var(--accent)';
+        row.appendChild(icon);
+        const copy = _dashText('div', 'dash-row-copy', '');
+        const link = _dashText('a', '', file.name || 'Unnamed file');
+        link.href = '/uploads/' + encodeURIComponent(String(file.name || '')) + '?token=' + encodeURIComponent(_authToken);
+        link.download = String(file.name || 'download');
+        copy.appendChild(link);
+        copy.appendChild(_dashText('div', 'dash-row-detail',
+          _fmtSize(Number(file.size || 0)) + ' · ' +
+          (file.modified ? new Date(Number(file.modified) * 1000).toLocaleString() : 'Date unavailable')));
+        row.appendChild(copy);
+        list.appendChild(row);
+      });
+    }
+
+    function _renderDashboard() {
+      _renderOverview();
+      _renderApps();
+      _renderTemplates();
+      _renderWorkflows();
+      _renderFiles();
+    }
+
+    async function _refreshDashboard() {
+      if (_dashboardRefreshBusy || !_authToken) return;
+      _dashboardRefreshBusy = true;
+      try {
+        const results = await Promise.all([
+          _dashboardFetch('/api/overview'),
+          _dashboardFetch('/api/integrations'),
+          _dashboardFetch('/api/workflows'),
+          _dashboardFetch('/api/files')
+        ]);
+        _dashboardPayload.overview = results[0];
+        _dashboardPayload.integrations = Array.isArray(results[1].integrations) ? results[1].integrations : [];
+        _dashboardPayload.workflows = Array.isArray(results[2].workflows) ? results[2].workflows : [];
+        _dashboardPayload.files = Array.isArray(results[3].files) ? results[3].files : [];
+        _renderDashboard();
+      } catch (error) {
+        const message = error && error.message ? error.message : 'Dashboard refresh failed.';
+        const feedback = document.getElementById('workflow-feedback');
+        if (feedback) feedback.textContent = message;
+        const activity = document.getElementById('overview-activity');
+        if (activity) {
+          _dashClear(activity);
+          activity.appendChild(_dashText('div', 'dash-empty', message));
+        }
+      } finally {
+        _dashboardRefreshBusy = false;
+      }
+    }
+
+    document.getElementById('workflow-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const input = document.getElementById('workflow-task');
+      const feedback = document.getElementById('workflow-feedback');
+      const task = String(input.value || '').trim();
+      if (!task) {
+        feedback.textContent = 'Describe what JARVIS should work on first.';
+        input.focus();
+        return;
+      }
+      if (task.length > 4000) {
+        feedback.textContent = 'Workflow tasks are limited to 4,000 characters.';
+        return;
+      }
+      feedback.textContent = 'Queueing workflow…';
+      try {
+        const result = await _dashboardFetch('/api/workflows', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ task })
+        });
+        feedback.textContent = 'Workflow queued: ' + String(result.job_id || '');
+        input.value = '';
+        await _refreshDashboard();
+      } catch (error) {
+        feedback.textContent = error.message || 'The workflow could not be started.';
+      }
+    });
+
+    document.getElementById('apps-refresh').addEventListener('click', _refreshDashboard);
+    document.getElementById('workflows-refresh').addEventListener('click', _refreshDashboard);
+    document.getElementById('files-refresh').addEventListener('click', _refreshDashboard);
+    document.getElementById('files-upload').addEventListener('click', () => {
+      document.getElementById('file-inp').click();
+    });
+
+    document.getElementById('devices-revoke').addEventListener('click', async () => {
+      const feedback = document.getElementById('settings-feedback');
+      const button = document.getElementById('devices-revoke');
+      if (!window.confirm('Revoke all other paired devices and end their active sessions? This browser will remain connected.')) return;
+      button.disabled = true;
+      feedback.textContent = 'Revoking other device sessions…';
+      try {
+        const result = await _dashboardFetch('/api/revoke-devices', { method: 'POST' });
+        feedback.textContent = 'Security updated. ' + Number(result.revoked || 0) +
+          ' saved device pairings removed; ' + Number(result.sessions_ended || 0) +
+          ' other active sessions ended.';
+        toast('DEVICE ACCESS UPDATED');
+      } catch (error) {
+        feedback.textContent = error && error.message ? error.message : 'Could not update device access.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    setInterval(_refreshDashboard, 30000);
+    _refreshDashboard();
+
   </script>
 </body>
 </html>

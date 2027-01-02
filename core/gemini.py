@@ -712,7 +712,8 @@ def _provider_call(model: str, contents, config, timeout_ms: int):
 
 def call(contents, tier: str = FAST, config=None,
          timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "",
-         provider: str = "", vision: bool = False, extra_body: dict | None = None):
+         provider: str = "", vision: bool = False, extra_body: dict | None = None,
+         gemini_only: bool = False):
     """Run one generation, walking the ladder until one answers.
 
     `vision=True`: the request IS a picture (plugins written for Torvis pass
@@ -728,29 +729,34 @@ def call(contents, tier: str = FAST, config=None,
     """
     # `tier` is normally FAST or SMART. Anything else is taken to be an explicit
     # model name — screen_agent lets the user pick one in its settings — and it
-    # is tried first, with the reasoning ladder behind it. So a user's choice is
-    # honoured, and a user's choice that is having an outage still degrades to
-    # something that answers instead of to nothing.
+    # is tried first, with the reasoning ladder behind it. Workflow-only calls
+    # must not smuggle a provider through this explicit-tier path either.
+    if gemini_only and str(tier).startswith(PROVIDER_PREFIX):
+        tier = SMART
     ladder = _LADDERS.get(tier)
     if ladder is None:
         ladder = (tier,) + tuple(m for m in _LADDERS[SMART] if m != tier)
 
-    # A configured provider joins the ladder — behind Gemini by default, in
-    # front of it when the user has asked for that. One config read; on an
-    # install with no provider this is an empty tuple and nothing changes.
-    rungs = _provider_rungs(tier)
-    if rungs:
-        ladder = (rungs + tuple(ladder)) if _provider_first() \
-            else (tuple(ladder) + rungs)
+    # Workflow callers may require Gemini as their sole reasoning provider.
+    # Do not even read provider settings in that mode: workflow prompts and
+    # connector results must never be sent to a configured sidecar, including
+    # one explicitly selected by a caller.
+    if gemini_only:
+        rungs = ()
+        provider = ""
+    else:
+        # A configured provider joins the ladder — behind Gemini by default,
+        # in front of it when the user has asked for that.
+        rungs = _provider_rungs(tier)
+        if rungs:
+            ladder = (rungs + tuple(ladder)) if _provider_first() \
+                else (tuple(ladder) + rungs)
 
-    # A service the caller chose for THIS job — dev_agent's coding model — goes
-    # in front of everything, because somebody picked it on purpose. The rest
-    # of the ladder stays behind it, so a service that is down still ends in an
-    # answer rather than in nothing.
-    if provider:
-        chosen = PROVIDER_PREFIX + provider
-        rungs = (chosen,) + tuple(r for r in rungs if r != chosen)
-        ladder = (chosen,) + tuple(m for m in ladder if m != chosen)
+        # A service explicitly chosen for this call goes in front of the ladder.
+        if provider:
+            chosen = PROVIDER_PREFIX + provider
+            rungs = (chosen,) + tuple(r for r in rungs if r != chosen)
+            ladder = (chosen,) + tuple(m for m in ladder if m != chosen)
 
     if vision and not provider:
         # Gemini reads pictures; a provider the user added may not.
@@ -821,21 +827,24 @@ def call(contents, tier: str = FAST, config=None,
 
 
 def text(contents, tier: str = FAST, config=None,
-         timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "", default: str = "") -> str:
+         timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "", default: str = "",
+         gemini_only: bool = False) -> str:
     """`call`, reduced to the reply text. `default` when nothing answered."""
     resp = call(contents, tier=tier, config=config,
-                timeout_ms=timeout_ms, key=key)
+                timeout_ms=timeout_ms, key=key, gemini_only=gemini_only)
     if resp is None:
         return default
     return (getattr(resp, "text", None) or "").strip() or default
 
 
 def as_json(contents, tier: str = FAST, config=None,
-            timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "", default=None):
+            timeout_ms: int = DEFAULT_TIMEOUT_MS, key: str = "", default=None,
+            gemini_only: bool = False):
     """`text`, parsed as JSON, tolerating the fences, reasoning and prose a
     model wraps it in. `default` when nothing answered or the answer would not
     parse. See parse_json."""
-    raw = text(contents, tier=tier, config=config, timeout_ms=timeout_ms, key=key)
+    raw = text(contents, tier=tier, config=config, timeout_ms=timeout_ms, key=key,
+                gemini_only=gemini_only)
     if not raw:
         return default
     value = parse_json(raw, default=_MISSING)

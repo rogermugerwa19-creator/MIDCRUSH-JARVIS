@@ -726,10 +726,20 @@ class DashboardServer:
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
         self._clients: set[WebSocket]     = set()
+        # Every authenticated WebSocket is tied to its pairing token so a
+        # device revocation can close already-open command and microphone links.
+        self._session_sockets: dict[WebSocket, str] = {}
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue()
         self._wake_callback               = None
+        self._interrupt_callback          = None
         self._connect_callback            = None
+        # The native app supplies local callbacks after its plugin registry is
+        # ready. The paired browser never receives registry objects or secrets.
+        self._integrations_callback       = None
+        self._workflows_callback          = None
+        self._start_workflow_callback     = None
+        self._control_workflow_callback   = None
         self._pending_keys: dict[str, float] = {}
         self._throttle                    = _Throttle()
         self._device_sessions: dict[str, dict] = {}  # device_token → {session_key}
@@ -828,6 +838,23 @@ class DashboardServer:
     def set_connect_callback(self, fn) -> None:
         self._connect_callback = fn
 
+    def set_interrupt_callback(self, fn) -> None:
+        """Connect the paired remote interrupt control to the live session."""
+        self._interrupt_callback = fn
+
+    def set_dashboard_callbacks(self, integrations=None, workflows=None,
+                                start_workflow=None, control_workflow=None) -> None:
+        """Connect the paired dashboard to the live local app capabilities.
+
+        These callbacks are optional so the dashboard can still start in a
+        standalone/test context. Their returned values are filtered again
+        before any response is sent to a paired browser.
+        """
+        self._integrations_callback = integrations
+        self._workflows_callback = workflows
+        self._start_workflow_callback = start_workflow
+        self._control_workflow_callback = control_workflow
+
     # ── broadcast ────────────────────────────────────────────────────────
 
     async def broadcast(self, msg: dict) -> None:
@@ -868,6 +895,115 @@ class DashboardServer:
         def _who(req: Request) -> str:
             """The client address a throttle counts against."""
             return (getattr(getattr(req, "client", None), "host", "") or "unknown")
+
+        def _callback_value(callback, label: str):
+            if not callable(callback):
+                return None
+            try:
+                return callback()
+            except Exception as exc:
+                # Do not echo raw provider exceptions into the remote dashboard.
+                print(f"[Dashboard] {label} callback failed: {type(exc).__name__}")
+                return None
+
+        def _safe_integrations(raw=None) -> list[dict]:
+            if raw is None:
+                raw = _callback_value(self._integrations_callback, "integrations")
+            if not isinstance(raw, (list, tuple)):
+                return []
+            safe = []
+            for item in raw:
+                if not isinstance(item, dict):
+                    continue
+                safe.append({
+                    "name": str(item.get("name") or "")[:64],
+                    "description": str(item.get("description") or "")[:500],
+                    "valid": bool(item.get("valid")),
+                    "enabled": bool(item.get("enabled")),
+                    "builtin": bool(item.get("builtin")),
+                    "connection_status": str(item.get("connection_status") or "NOT VERIFIED")[:40],
+                    "connection_detail": str(item.get("connection_detail") or "")[:300],
+                })
+            return safe
+
+        def _safe_workflows(raw=None) -> list[dict]:
+            if raw is None:
+                raw = _callback_value(self._workflows_callback, "workflows")
+            if not isinstance(raw, (list, tuple)):
+                return []
+            safe = []
+            for job in raw[:8]:
+                if not isinstance(job, dict):
+                    continue
+                steps = []
+                for index, step in enumerate(job.get("steps") or []):
+                    if not isinstance(step, dict):
+                        continue
+                    try:
+                        number = int(step.get("step", index + 1))
+                    except (TypeError, ValueError):
+                        number = index + 1
+                    steps.append({
+                        "step": max(1, number),
+                        "tool": str(step.get("tool") or "connector")[:64],
+                        "purpose": str(step.get("purpose") or "")[:240],
+                        "state": str(step.get("state") or "planned")[:32],
+                        "result": str(step.get("result") or "")[:1000],
+                        "note": str(step.get("note") or "")[:320],
+                    })
+                try:
+                    current_step = max(0, int(job.get("current_step") or 0))
+                except (TypeError, ValueError):
+                    current_step = 0
+                try:
+                    step_count = max(0, int(job.get("step_count") or len(steps)))
+                except (TypeError, ValueError):
+                    step_count = len(steps)
+                safe.append({
+                    "job_id": str(job.get("job_id") or "")[:48],
+                    "title": str(job.get("title") or "Connected-app workflow")[:80],
+                    "status": str(job.get("status") or "unknown")[:32],
+                    "created": job.get("created"),
+                    "updated": job.get("updated"),
+                    "current_step": current_step,
+                    "step_count": step_count,
+                    "current_tool": str(job.get("current_tool") or "")[:64],
+                    "report": str(job.get("report") or "")[:12_000],
+                    "steps": steps[:6],
+                })
+            return safe
+
+        def _recent_activity(limit: int = 10) -> list[dict]:
+            safe = []
+            for entry in reversed(self._history[-300:]):
+                if not isinstance(entry, dict):
+                    continue
+                kind = str(entry.get("type") or "")[:24]
+                if kind == "file_received":
+                    name = Path(str(entry.get("name") or "file")).name[:120]
+                    try:
+                        size = max(0, int(entry.get("size") or 0))
+                    except (TypeError, ValueError):
+                        size = 0
+                    text = f"File received: {name} ({size} bytes)"
+                    speaker = "system"
+                elif kind in {"log", "sys", "status"}:
+                    text = str(entry.get("text") or entry.get("state") or "")[:500]
+                    speaker = str(entry.get("speaker") or "system")[:24]
+                else:
+                    continue
+                if not text:
+                    continue
+                safe.append({"type": kind, "speaker": speaker, "text": text})
+                if len(safe) >= limit:
+                    break
+            return safe
+
+        def _file_count() -> int:
+            try:
+                return sum(1 for path in self._uploads_dir.iterdir() if path.is_file())
+            except OSError:
+                return 0
 
         @app.get("/login", response_class=HTMLResponse)
         async def login_page():
@@ -1002,15 +1138,185 @@ class DashboardServer:
             # The caller's own token is kept, or pressing the button would log
             # out the person who pressed it.
             mine  = req.headers.get("authorization", "").removeprefix("Bearer ").strip()
-            count = len(self._device_sessions)
+            current_key = self._token_keys.get(mine)
+            # Keep this browser's remembered pairing when its token can be
+            # linked to a device session. Other device pairings are revoked.
+            kept_devices = {
+                device: session
+                for device, session in self._device_sessions.items()
+                if current_key is not None
+                and session.get("session_key") == current_key
+            }
+            count = len(self._device_sessions) - len(kept_devices)
             live  = len(self._tokens) - (1 if mine in self._tokens else 0)
-            self._device_sessions.clear()
+            self._device_sessions = kept_devices
             keep = self._tokens.get(mine)
             self._tokens.clear()
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
+            self._aes_cache = {
+                key: value for key, value in self._aes_cache.items()
+                if current_key is not None and key == current_key
+            }
             if keep is not None:
                 self._tokens[mine] = keep
+
+            # Token invalidation alone does not terminate a WebSocket that was
+            # accepted earlier. Close every command and phone-audio socket
+            # associated with another token, while preserving this browser.
+            for socket, socket_token in list(self._session_sockets.items()):
+                if socket_token == mine:
+                    continue
+                self._session_sockets.pop(socket, None)
+                self._clients.discard(socket)
+                try:
+                    await socket.close(
+                        code=4001, reason="Paired device access was revoked"
+                    )
+                except Exception:
+                    pass
             return JSONResponse({"ok": True, "revoked": count, "sessions_ended": live})
+
+        @app.get("/api/overview")
+        async def dashboard_overview(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not callable(self._integrations_callback) or not callable(self._workflows_callback):
+                return JSONResponse(
+                    {"error": "Dashboard data callbacks are not available in this session."},
+                    status_code=503,
+                )
+            raw_integrations = _callback_value(self._integrations_callback, "integrations")
+            raw_workflows = _callback_value(self._workflows_callback, "workflows")
+            if not isinstance(raw_integrations, (list, tuple)) or not isinstance(raw_workflows, (list, tuple)):
+                return JSONResponse(
+                    {"error": "Dashboard data could not be read from the local app."},
+                    status_code=503,
+                )
+            integrations = _safe_integrations(raw_integrations)
+            workflows = _safe_workflows(raw_workflows)
+            active_states = {"queued", "planning", "running", "awaiting_confirmation", "paused"}
+            recent = _recent_activity()
+            return JSONResponse({
+                "integrations_total": len(integrations),
+                "integrations_enabled": sum(1 for item in integrations if item["enabled"]),
+                "integrations_connected": sum(
+                    1 for item in integrations
+                    if item["enabled"] and item["valid"]
+                    and item["connection_status"] == "CONNECTED"
+                ),
+                "workflows_active": sum(1 for job in workflows if job["status"] in active_states),
+                "workflows_total": len(workflows),
+                "files_total": _file_count(),
+                "activity_total": len(self._history),
+                "recent_activity": recent,
+            })
+
+        @app.get("/api/integrations")
+        async def dashboard_integrations(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not callable(self._integrations_callback):
+                return JSONResponse(
+                    {"error": "Integration data is not available in this session."},
+                    status_code=503,
+                )
+            raw = _callback_value(self._integrations_callback, "integrations")
+            if not isinstance(raw, (list, tuple)):
+                return JSONResponse(
+                    {"error": "Integration data could not be read from the local app."},
+                    status_code=503,
+                )
+            return JSONResponse({"integrations": _safe_integrations(raw)})
+
+        @app.get("/api/workflows")
+        async def dashboard_workflows(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not callable(self._workflows_callback):
+                return JSONResponse(
+                    {"error": "Workflow history is not available in this session."},
+                    status_code=503,
+                )
+            raw = _callback_value(self._workflows_callback, "workflows")
+            if not isinstance(raw, (list, tuple)):
+                return JSONResponse(
+                    {"error": "Workflow history could not be read from the local app."},
+                    status_code=503,
+                )
+            return JSONResponse({"workflows": _safe_workflows(raw)})
+
+        @app.post("/api/workflows")
+        async def dashboard_start_workflow(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not callable(self._start_workflow_callback):
+                return JSONResponse(
+                    {"error": "Workflow start is not available in this session."},
+                    status_code=503,
+                )
+            try:
+                body = await req.json()
+            except Exception:
+                return JSONResponse({"error": "A JSON task body is required."}, status_code=400)
+            if not isinstance(body, dict) or not isinstance(body.get("task"), str):
+                return JSONResponse({"error": "A workflow task string is required."}, status_code=400)
+            task = " ".join(body["task"].split())
+            if not task:
+                return JSONResponse({"error": "The workflow task is empty."}, status_code=400)
+            if len(task) > 4000:
+                return JSONResponse({"error": "Workflow tasks are limited to 4,000 characters."}, status_code=413)
+            try:
+                job_id = str(
+                    await asyncio.to_thread(self._start_workflow_callback, task) or ""
+                ).strip()
+            except Exception as exc:
+                print(f"[Dashboard] workflow start failed: {type(exc).__name__}")
+                return JSONResponse({"error": "The local workflow runner could not start this task."}, status_code=503)
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", job_id):
+                return JSONResponse({"error": "The local workflow runner returned an invalid job ID."}, status_code=503)
+            asyncio.create_task(self.broadcast({
+                "type": "sys", "text": f"Browser queued workflow {job_id}."
+            }))
+            return JSONResponse({"ok": True, "job_id": job_id}, status_code=202)
+
+        @app.post("/api/workflows/{job_id}/{operation}")
+        async def dashboard_control_workflow(job_id: str, operation: str, req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", job_id or ""):
+                return JSONResponse({"error": "Invalid workflow ID."}, status_code=400)
+            if operation not in {"pause", "resume", "cancel"}:
+                return JSONResponse(
+                    {"error": "Only pause, resume or cancel are supported."},
+                    status_code=400,
+                )
+            if not callable(self._control_workflow_callback):
+                return JSONResponse(
+                    {"error": "Workflow controls are not available in this session."},
+                    status_code=503,
+                )
+            try:
+                # Cancellation can finalize a saved workflow and summarize it;
+                # keep that work off the FastAPI event loop so WebSockets/voice
+                # traffic continue to be serviced during the operation.
+                changed = bool(await asyncio.to_thread(
+                    self._control_workflow_callback, job_id, operation
+                ))
+            except Exception as exc:
+                print(f"[Dashboard] workflow control failed: {type(exc).__name__}")
+                return JSONResponse({"error": "The local workflow control failed."}, status_code=503)
+            if not changed:
+                return JSONResponse(
+                    {"error": "This workflow cannot be controlled in its current state."},
+                    status_code=409,
+                )
+            asyncio.create_task(self.broadcast({
+                "type": "sys", "text": f"Browser requested workflow {operation}: {job_id}."
+            }))
+            return JSONResponse({
+                "ok": True, "job_id": job_id, "operation": operation,
+                "status": "requested",
+            })
 
         @app.post("/api/command")
         async def command(req: Request):
@@ -1039,6 +1345,27 @@ class DashboardServer:
                 self._wake_callback()
             return JSONResponse({"ok": True})
 
+        @app.post("/api/interrupt")
+        async def interrupt_ep(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            if not callable(self._interrupt_callback):
+                return JSONResponse(
+                    {"error": "Remote interrupt is not available in this session."},
+                    status_code=503,
+                )
+            try:
+                # The dashboard and voice engine share the asyncio loop. Invoke
+                # the engine callback here so its audio queue/state stays ordered.
+                self._interrupt_callback()
+            except Exception as exc:
+                print(f"[Dashboard] remote interrupt failed: {type(exc).__name__}")
+                return JSONResponse({"error": "The local interrupt could not be applied."}, status_code=503)
+            asyncio.create_task(self.broadcast({
+                "type": "sys", "text": "Remote interrupt requested."
+            }))
+            return JSONResponse({"ok": True})
+
         # ── Phone mic real-time audio → Gemini Live ──────────────────────────
 
         @app.websocket("/ws/phone-audio")
@@ -1048,6 +1375,7 @@ class DashboardServer:
                 await websocket.close(code=4001)
                 return
             await websocket.accept()
+            self._session_sockets[websocket] = tok
             asyncio.create_task(self.broadcast(
                 {"type": "sys", "text": "Phone microphone live."}
             ))
@@ -1063,6 +1391,7 @@ class DashboardServer:
             except WebSocketDisconnect:
                 pass
             finally:
+                self._session_sockets.pop(websocket, None)
                 asyncio.create_task(self.broadcast(
                     {"type": "sys", "text": "Phone microphone stopped."}
                 ))
@@ -1138,7 +1467,12 @@ class DashboardServer:
                     key=lambda p: p.stat().st_mtime,
                     reverse=True,
                 ):
-                    files.append({"name": f.name, "size": f.stat().st_size})
+                    stat = f.stat()
+                    files.append({
+                        "name": f.name,
+                        "size": stat.st_size,
+                        "modified": stat.st_mtime,
+                    })
             except Exception:
                 pass
             return JSONResponse({"files": files})
@@ -1163,6 +1497,7 @@ class DashboardServer:
                 return
             await websocket.accept()
             self._clients.add(websocket)
+            self._session_sockets[websocket] = tok
             for entry in self._history[-50:]:
                 try:
                     await websocket.send_json(entry)
@@ -1182,6 +1517,7 @@ class DashboardServer:
                 pass
             finally:
                 self._clients.discard(websocket)
+                self._session_sockets.pop(websocket, None)
 
         return app
 

@@ -37,8 +37,10 @@ from __future__ import annotations
 
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Iterator, Optional
 
 # A pending confirmation is abandoned after this long. Chosen to outlast a
 # normal "hang on, let me look at the screen" pause without leaving a live
@@ -59,10 +61,16 @@ class _Pending:
     # (plugins/screen_agent) is released at once.
     report:    Optional[Callable[[str], None]] = None
     on_cancel: Optional[Callable[[], None]] = None
+    workflow_id: str = ""
+    on_resolution: Optional[Callable[[str, bool], None]] = None
 
 
 _pending: Optional[_Pending] = None
 _lock = threading.Lock()
+_WorkflowOwner = tuple[str, Callable[[str, bool], None]]
+_workflow_owner: ContextVar[Optional[_WorkflowOwner]] = ContextVar(
+    "jarvis_confirmation_workflow_owner", default=None
+)
 
 # Set once at startup by main.py. Signature: (title, detail) -> None for show,
 # and () -> None for hide. Both are marshalled onto the Qt thread by the UI.
@@ -94,6 +102,34 @@ def _call(fn, *args) -> None:
         print(f"[Confirm] callback failed: {type(e).__name__}: {e}")
 
 
+@contextmanager
+def workflow_context(workflow_id: str,
+                     on_resolution: Callable[[str, bool], None]) -> Iterator[None]:
+    """Associate confirmation requests made in this scope with one workflow.
+
+    The context is local to the connector invocation; it does not grant approval.
+    Only the UI's CONFIRM action can make the external action run.
+    """
+    owner = str(workflow_id or "").strip()
+    if not owner or not callable(on_resolution):
+        raise ValueError("A workflow confirmation needs an ID and resolution callback.")
+    token = _workflow_owner.set((owner, on_resolution))
+    try:
+        yield
+    finally:
+        _workflow_owner.reset(token)
+
+
+def _notify_resolution(pending: _Pending, result: str, accepted: bool) -> None:
+    """Deliver a single completion/cancellation result to the owning workflow."""
+    _call(pending.on_resolution, str(result), bool(accepted))
+
+
+def _notify_cancelled(pending: _Pending, reason: str) -> None:
+    _call(pending.on_cancel)
+    _notify_resolution(pending, reason, False)
+
+
 def request(key: str, title: str, detail: str, run: Callable[[], str],
             report: Optional[Callable[[str], None]] = None,
             on_cancel: Optional[Callable[[], None]] = None,
@@ -111,25 +147,52 @@ def request(key: str, title: str, detail: str, run: Callable[[], str],
     rather than reading an English string verbatim."""
     global _pending
 
+    owner = _workflow_owner.get()
+    workflow_id, on_resolution = owner if owner is not None else ("", None)
+
     if _show_cb is None:
         # No interface bound (headless, or a very early call). Refuse rather
         # than silently performing something irreversible.
+        message = (f"I cannot confirm '{title}' right now because the interface is "
+                   "not available, so I have not done it.")
         _call(on_cancel)
-        return (f"I cannot confirm '{title}' right now because the interface is "
-                f"not available, so I have not done it.")
+        _call(on_resolution, message, False)
+        return message
 
+    pending = _Pending(
+        key=key, title=title, detail=detail, run=run, at=time.monotonic(),
+        report=report, on_cancel=on_cancel, workflow_id=workflow_id,
+        on_resolution=on_resolution,
+    )
+    expired: Optional[_Pending] = None
+    conflict = False
     with _lock:
-        _pending = _Pending(key=key, title=title, detail=detail,
-                            run=run, at=time.monotonic(),
-                            report=report, on_cancel=on_cancel)
+        if _pending is not None and time.monotonic() - _pending.at > TIMEOUT_SECONDS:
+            expired, _pending = _pending, None
+        if _pending is not None:
+            conflict = True
+        else:
+            _pending = pending
+
+    if expired is not None:
+        _log(f"SYS: Confirmation expired — {expired.title}")
+        _notify_cancelled(expired, "expired")
+
+    if conflict:
+        message = "Another action is already awaiting confirmation. Resolve it before requesting another action."
+        _call(on_cancel)
+        _call(on_resolution, "another confirmation is already pending", False)
+        return message
 
     try:
         _show_cb(title, detail)
     except Exception as e:
         with _lock:
-            _pending = None
-        _call(on_cancel)
-        return f"Could not ask for confirmation: {e}. Nothing was done."
+            if _pending is pending:
+                _pending = None
+        message = f"Could not ask for confirmation: {e}. Nothing was done."
+        _notify_cancelled(pending, message)
+        return message
 
     _log(f"SYS: Awaiting confirmation — {title}")
     return (
@@ -161,12 +224,12 @@ def resolve(accepted: bool) -> None:
 
     if time.monotonic() - p.at > TIMEOUT_SECONDS:
         _log(f"SYS: Confirmation expired — {p.title}")
-        _call(p.on_cancel)
+        _notify_cancelled(p, "expired")
         return
 
     if not accepted:
         _log(f"SYS: Cancelled — {p.title}")
-        _call(p.on_cancel)
+        _notify_cancelled(p, "cancelled")
         return
 
     def _worker():
@@ -177,6 +240,7 @@ def resolve(accepted: bool) -> None:
             result = f"It failed: {e}"
             _log(f"ERR: {p.title} failed — {e}")
         _call(p.report, str(result))
+        _notify_resolution(p, str(result), True)
 
     threading.Thread(target=_worker, daemon=True,
                      name=f"confirm-{p.key}").start()
@@ -193,18 +257,35 @@ def pending_title() -> str:
 
 
 def withdraw(key: str) -> bool:
-    """Take a waiting question of this `key` off the screen without running
-    it (its asker stopped). True when there was one."""
+    """Take a waiting question of this `key` off the screen without running it."""
     global _pending
     with _lock:
         if _pending is None or _pending.key != key:
             return False
-        _pending = None
+        pending, _pending = _pending, None
     if _hide_cb:
         try:
             _hide_cb()
         except Exception:
             pass
+    _notify_cancelled(pending, "withdrawn")
+    return True
+
+
+def withdraw_workflow(workflow_id: str) -> bool:
+    """Withdraw only the confirmation currently owned by this workflow."""
+    global _pending
+    owner = str(workflow_id or "").strip()
+    with _lock:
+        if _pending is None or _pending.workflow_id != owner:
+            return False
+        pending, _pending = _pending, None
+    if _hide_cb:
+        try:
+            _hide_cb()
+        except Exception:
+            pass
+    _notify_cancelled(pending, "workflow cancelled")
     return True
 
 

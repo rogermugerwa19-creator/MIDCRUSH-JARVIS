@@ -35,11 +35,19 @@ The upstream README and source tree describe these capabilities:
 
 The two projects have different strengths. MIDCRUSH-JARVIS already covers most of the upstream's practical assistant features and goes further on PC interaction, browser automation, repository access and connected apps.
 
-## Feature not currently matched
+## Gesture shortcuts implemented on the feature branch
 
-**Hand-gesture shortcuts:** the upstream has a MediaPipe hand recognizer. Its documented uses are primarily controlling its own globe/dashboard, switching panels/media, and triggering voice listen/sleep. This is not a general-purpose mouse/keyboard controller and should not be presented as one.
+The safe microphone/speech subset is now implemented independently in `core/gesture_shortcuts.py`, using the OpenCV Zoo hand ONNX assets already stored in `models/hands/` and the shared camera manager:
 
-It is not copied in this batch. A new always-on camera/MediaPipe dependency would add CPU use and privacy surface to this Windows assistant, and the upstream repository tree does not expose an explicit top-level licence file. If implemented later, it should be an independently written, optional feature, off by default, with a visible camera indicator, an obvious stop control, and no gesture that confirms destructive or external actions.
+- **Open palm (held steadily):** request listening / unmute.
+- **Closed fist (held steadily):** mute.
+- **Two-finger peace pose (held steadily):** interrupt JARVIS speech.
+- Ambiguous poses are ignored; dwell, cooldown and release-to-rearm prevent accidental repeats.
+- The feature is OFF by default. Enabling it explicitly starts a local camera worker and a visible CAMERA ON status; STOP and application shutdown request release.
+- The worker refuses to start when another process is already using the camera. Frames remain in memory and are not saved or sent to an external model.
+- The only permitted actions are listen, mute and interrupt. It cannot navigate the desktop, approve external operations, unlock the computer, or perform destructive actions. Open-palm unmute is blocked while video audio has auto-muted the microphone.
+
+This does not yet reproduce every gesture interaction in the upstream video/project: hand-driven globe rotation, panel swipes and media-track navigation remain outside the current safe subset. The exact YouTube reference URL is not available in this development context, so matching that specific video should be considered provisional until its URL is checked.
 
 ## MIDCRUSH-JARVIS findings and fixes
 
@@ -51,8 +59,8 @@ It is not copied in this batch. A new always-on camera/MediaPipe dependency woul
 
 ### Remaining weakness to address next
 
-1. **Workspace has two deliberately separate execution paths.** The foreground Workspace action is still handed to the active JARVIS session, so its status confirms acceptance rather than completion. This batch adds a separate persistent background-research path with task IDs, status lookup, cancellation requests, automatic checkpoint/recovery and report delivery. That background engine is deliberately restricted to research and task-folder files; it cannot control the desktop or operate connected-app plugins. Full multi-step PC/plugin orchestration with durable progress and approval state remains the major architecture gap.
-2. **Gesture control remains a candidate feature, not an implemented capability.** It needs a separately designed, opt-in implementation and performance tests on modest Windows hardware.
+1. **Workspace now has a bounded connected-app workflow path, but not yet a durable all-action agent.** The new `workflow_assistant` plans and executes up to six sequential reads through enabled Google Workspace, GitHub, GitLab/Bitbucket, Jira, Azure DevOps, Forgejo, Supabase, Discord and WhatsApp Personal status connectors. Its schema is independently allowlisted, rejects extra arguments and write operations, stops on failed or uncertain connector results, and summarizes the returned data in the content panel. Job state is session-scoped and is not recovered after restart. The persistent background-research engine remains separate and cannot invoke app plugins or control the desktop. Durable multi-step workflows that combine approved writes with computer actions and recoverable approval state remain future work.
+2. **Full gesture navigation remains a gap.** The safe local microphone/speech shortcuts are now implemented on the feature branch. Rotating the HUD globe, swiping between panels/media, and performance measurements on modest Windows hardware remain future work.
 3. **Remote write operations remain intentionally restricted.** Repository connectors are read-only. Messaging sends and other consequential operations must continue through existing approval flows.
 
 ## Safety and architecture decisions
@@ -67,3 +75,8 @@ It is not copied in this batch. A new always-on camera/MediaPipe dependency woul
 The Workspace overlay now exposes **QUEUE RESEARCH**, **CHECK TASK** and **CANCEL TASK** controls. Queueing uses the existing persistent `researcher` agent with a bounded 15-minute default, panel delivery and `origin=workspace`. The status and cancellation helpers filter strictly to Workspace-originated tasks. Cancellation is reported as a request at the next safe round boundary; an already-dispatched request may finish. The foreground **SEND TASK TO JARVIS** path remains separate and continues to state that session acceptance is not task completion.
 
 The Gemini-key change is covered by an offline regression test that verifies legacy migration, settings writes, cloud-sync writes and readback. The test uses a mocked protection boundary so it does not require a live account or disclose a real key.
+
+
+## Gesture Shortcuts implementation — 2026-12-31
+
+The feature branch now includes opt-in local gesture shortcuts. The hand detector is lazy-loaded only after the switch is enabled, uses the existing OpenCV Zoo ONNX models, refuses an already-busy camera, and reports camera status through Qt signals. Tests cover pure pose classification, debounce, unknown-pose rejection, camera ownership/release, UI signal wiring and the video auto-mute guard. GitHub Actions Python validation and the 59-step Windows regression workflow passed on the implementation revision. Hardware inference with a physical webcam and live visual matching against the user's YouTube reference remain outstanding.
