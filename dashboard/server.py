@@ -1138,11 +1138,19 @@ class DashboardServer:
             # The caller's own token is kept, or pressing the button would log
             # out the person who pressed it.
             mine  = req.headers.get("authorization", "").removeprefix("Bearer ").strip()
-            count = len(self._device_sessions)
-            live  = len(self._tokens) - (1 if mine in self._tokens else 0)
-            self._device_sessions.clear()
-            keep = self._tokens.get(mine)
             current_key = self._token_keys.get(mine)
+            # Keep this browser's remembered pairing when its token can be
+            # linked to a device session. Other device pairings are revoked.
+            kept_devices = {
+                device: session
+                for device, session in self._device_sessions.items()
+                if current_key is not None
+                and session.get("session_key") == current_key
+            }
+            count = len(self._device_sessions) - len(kept_devices)
+            live  = len(self._tokens) - (1 if mine in self._tokens else 0)
+            self._device_sessions = kept_devices
+            keep = self._tokens.get(mine)
             self._tokens.clear()
             self._token_keys = {k: v for k, v in self._token_keys.items() if k == mine}
             self._aes_cache = {
