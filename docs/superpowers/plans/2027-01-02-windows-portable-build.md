@@ -12,12 +12,15 @@
 
 ## Current execution status (2027-01-02)
 
-- Final feature-branch head at the time of this update: `4cc5a2bc1d8fe5276775c18ca3ffd29ec7c85278`.
-- Python validation passed on this head: run `53235089332`.
-- Windows desktop/action regression passed on this head: run `53235089379`.
-- Windows portable build run `53235089329` is still executing the PyInstaller build step. Its smoke test, ZIP creation and artifact upload have not yet completed; do not treat the package as delivered until those steps succeed.
-- The package smoke test previously caught a PowerShell GUI-process exit-code issue; the workflow now uses `Start-Process -Wait -PassThru` to read the frozen executable's exit status.
-- Playwright's filesystem-relative Node driver is collected explicitly; the smoke test checks both `node.exe` and `package/cli.js` paths before allowing artifact creation.
+- Packaged application source revision: `4a3692790b8f47fb85ff741c31cbfc5979ce1cda`.
+- Python validation passed on this revision: run `53235390205`.
+- Windows desktop/action regression passed on this revision: run `53235390201`.
+- Windows portable package run `53235390248` completed successfully. The PyInstaller build, launch-free frozen-executable smoke test, ZIP creation and artifact upload all passed.
+- Uploaded artifact: `MIDCRUSH-JARVIS-windows-x64` (283,310,540 bytes), artifact ID `18440735409`.
+- Artifact SHA-256: `814ffcd50e303906ca1c630719b6741d1778bf86848ede00110c80b377db64c5`. GitHub Actions retention expires on 2027-01-16 at 02:27:33 UTC.
+- The package is an unsigned Windows x64 onedir ZIP, not an installer or a published Release. It does not include Playwright browser binaries.
+- Playwright's filesystem-relative Node driver is collected explicitly; the smoke test checks both `node.exe` and `package/cli.js` paths before artifact creation.
+- The plan update recorded after the build is documentation-only; it does not change the packaged application source revision.
 
 ## Global Constraints
 
@@ -84,17 +87,17 @@
 - Modify: `.github/workflows/python-validation.yml` only if test registration needs adjustment.
 
 - [x] **Step 1: Create a Windows x64 Actions workflow** for pull requests to `main` and manual dispatch.
-- [ ] **Step 2: Install the declared application requirements and PyInstaller 6**, build from the spec, and run `dist/MIDCRUSH-JARVIS/MIDCRUSH-JARVIS.exe --package-smoke-test`.
+- [x] **Step 2: Install the declared application requirements and PyInstaller 6**, build from the spec, and run `dist/MIDCRUSH-JARVIS/MIDCRUSH-JARVIS.exe --package-smoke-test` (Windows runner passed).
 - [x] **Step 3: Add first-run notes** explaining extraction, first-run Gemini key setup, keeping the folder together, and the Playwright browser limitation.
-- [ ] **Step 4: Zip the whole onedir folder** as `MIDCRUSH-JARVIS-windows-x64.zip` and upload it as a workflow artifact.
-- [ ] **Step 5: Trigger the workflow and inspect the actual result**; fix any build or smoke-test failures with a new failing test where behavior changes.
+- [x] **Step 4: Zip the whole onedir folder** as `MIDCRUSH-JARVIS-windows-x64.zip` and upload it as a workflow artifact.
+- [x] **Step 5: Trigger the workflow and inspect the actual result**; the package build, smoke test, ZIP and artifact upload all passed.
 
 ### Task 4: Verify, review and record
 
 - [x] **Step 1: Run the full Python validation workflow** and the existing Windows desktop/action regression workflow on the latest head.
-- [ ] **Step 2: Verify the Windows package workflow succeeds**, including the executable smoke-test and uploaded artifact metadata.
+- [x] **Step 2: Verify the Windows package workflow succeeds**, including the executable smoke-test and uploaded artifact metadata.
 - [x] **Step 3: Review spec data paths, dynamic imports, secrets exclusion, CLI ordering and first-run notes.**
-- [ ] **Step 4: Record exact workflow run IDs, artifact name, final commit and unperformed device checks in this plan.
+- [x] **Step 4: Record exact workflow run IDs, artifact name, packaged source commit and unperformed device checks in this plan.
 - [x] **Step 5: Keep PR #21 open, draft and unmerged.**
 
 ## Execution Notes
@@ -102,3 +105,15 @@
 - Execution method: native implementation through the connected GitHub repository tools, Context7 PyInstaller documentation, and Superpowers TDD/verification.
 - No local shell or local Windows desktop is available in this session. Build execution and smoke testing therefore run on GitHub's hosted Windows runner; physical-device testing remains a separate user-side check.
 - The user explicitly asked to proceed with the packaging/build milestone. Continue without another method-selection checkpoint.
+
+
+## Verified delivery and remaining device checks
+
+- Windows package workflow run: `53235390248` — success.
+- Python validation run: `53235390205` — success.
+- Windows desktop/action regression run: `53235390201` — success.
+- Artifact: `MIDCRUSH-JARVIS-windows-x64`, ID `18440735409`, 283,310,540 bytes, expires 2027-01-16 02:27:33 UTC.
+- Artifact SHA-256: `814ffcd50e303906ca1c630719b6741d1778bf86848ede00110c80b377db64c5`.
+- Verified in CI: the frozen EXE package smoke test completed with exit code 0; the ZIP artifact was uploaded.
+- Not verified on the user's own computer: live microphone and speaker operation, webcam gesture recognition, GPU/display driver compatibility, browser automation after installing browser binaries, Google OAuth consent, and real connected-account operations.
+- Keep PR #21 open, draft and unmerged until target-device testing and review are complete.
