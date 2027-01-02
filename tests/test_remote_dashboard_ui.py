@@ -86,6 +86,20 @@ class RemoteDashboardUITests(unittest.TestCase):
         self.assertIn("set_interrupt_callback", server)
         self.assertIn("set_interrupt_callback(self.interrupt)", main)
 
+    def test_remote_command_reports_delivery_errors(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        do_send = source[source.index("async function doSend()"):source.index("function doWake()")]
+        self.assertIn("await _authFetch('/api/command'", do_send)
+        self.assertIn("if (!response.ok)", do_send)
+        self.assertIn("Command not delivered:", do_send)
+        self.assertIn("Command delivered to the local JARVIS session.", do_send)
+
+    def test_websocket_ignores_malformed_events_without_crashing(self):
+        source = (STATIC / "app.html").read_text(encoding="utf-8")
+        handler = source[source.index("ws.onmessage ="):source.index("function setStatus")]
+        self.assertIn("try { m = JSON.parse(e.data); }", handler)
+        self.assertIn("Ignored an unreadable dashboard event.", handler)
+
     def test_remote_dashboard_settings_can_revoke_other_devices(self):
         source = (STATIC / "app.html").read_text(encoding="utf-8")
         self.assertIn('data-page="settings"', source)
