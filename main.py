@@ -2768,6 +2768,7 @@ class JarvisLive:
             from plugins import workflow_assistant
             self._dashboard = DashboardServer()
             self._dashboard.set_connect_callback(self._on_phone_connected)
+            self._dashboard.set_interrupt_callback(self.interrupt)
             self._dashboard.set_dashboard_callbacks(
                 integrations=self._plugin_registry.list_for_ui,
                 workflows=lambda: workflow_assistant.list_jobs(limit=8),
